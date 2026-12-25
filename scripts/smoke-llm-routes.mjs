@@ -14,17 +14,17 @@
 //   --briefing-model-<provider>=<id>  override only the briefing model for <provider>
 //
 // Model overrides accept user-facing IDs from utils/models.js MODEL_REGISTRY
-// (e.g. 'claude-opus-5.5', 'gemini-3.8-flash', 'gpt-6.1-sol'). The smoke script
+// (e.g. 'claude-opus-5.6', 'gemini-helium', 'gpt-6.2-sol'). The smoke script
 // passes them through to the API routes; each route's handler resolves the
 // apiId via MODEL_REGISTRY before calling the provider.
 //
 // Examples:
 //   # test only Anthropic with Sonnet (has adaptive thinking) instead of
 //   # the default Haiku
-//   node scripts/smoke-llm-routes.mjs --providers=anthropic --model-anthropic=claude-sonnet-5.5
+//   node scripts/smoke-llm-routes.mjs --providers=anthropic --model-anthropic=claude-sonnet-5.6
 //
 //   # test a specific route on one provider with a specific model
-//   node scripts/smoke-llm-routes.mjs --only=synthesize --providers=google --model-google=gemini-4-argon
+//   node scripts/smoke-llm-routes.mjs --only=synthesize --providers=google --model-google=gemini-4-carbon
 //
 // Loads .env.local, calls each handler in-process with callModelMode: 'live',
 // and reports PASS/FAIL per (route, provider). Uses minimum-viable payloads
@@ -107,9 +107,9 @@ const PROVIDERS = [
   {
     name: 'google',
     envKey: 'GOOGLE_AI_API_KEY',
-    batchModel: resolveModel('google', 'batch', 'gemini-3.5-flash-lite'),
+    batchModel: resolveModel('google', 'batch', 'gemini-helium'),
     briefingProvider: 'google',
-    briefingModel: resolveModel('google', 'briefing', 'gemini-3.5-flash-lite'),
+    briefingModel: resolveModel('google', 'briefing', 'gemini-helium'),
   },
   {
     name: 'openai',

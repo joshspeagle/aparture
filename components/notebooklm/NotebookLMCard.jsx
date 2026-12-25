@@ -2,7 +2,7 @@ import { Download, FileAudio, Loader2 } from 'lucide-react';
 import Card from '../ui/Card.jsx';
 import Button from '../ui/Button.jsx';
 import Select from '../ui/Select.jsx';
-import { AVAILABLE_MODELS } from '../../utils/models.js';
+import ModelSelect from '../ui/ModelSelect.jsx';
 import {
   PODCAST_LENGTHS,
   PODCAST_LENGTH_IDS,
@@ -88,17 +88,11 @@ export default function NotebookLMCard({
         </label>
         <label>
           Model
-          <Select
+          <ModelSelect
             value={notebookLMModel}
             onChange={(e) => setNotebookLMModel(e.target.value)}
             disabled={disabled}
-          >
-            {AVAILABLE_MODELS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </Select>
+          />
         </label>
       </div>
 

@@ -15,7 +15,7 @@
 // arrays) are dropped from the hot blob — they live only on disk now.
 
 import { useEffect, useRef } from 'react';
-import { DEFAULT_MODEL_ID, MODEL_REGISTRY } from '../utils/models.js';
+import { DEFAULT_MODEL_ID, DEFAULT_STAGE_MODELS, MODEL_REGISTRY } from '../utils/models.js';
 import { safeSetItem } from '../lib/persistence/safeStorage.js';
 import { encodePasswordHeader } from '../lib/auth/passwordHeader.js';
 import { buildHotEntry, buildColdEntry } from '../lib/session/buildHotEntry.js';
@@ -41,24 +41,55 @@ function generateSessionId() {
 // config migration alone can't fix it. Values must be registered ids: the
 // models test asserts it, so a later removal can't strand a mapping.
 export const RETIRED_MODEL_REMAP = {
-  // 2026-07 refresh
-  'claude-haiku-3.5': 'claude-haiku-4.5',
+  // Anthropic: each model moves to the current one in its line. Opus stops at
+  // 5.5: Opus 5.6 rejects every request from an org on zero data retention,
+  // and a migration must not break a config that works. Fable already had that
+  // requirement.
+  'claude-fable-5': 'claude-fable-5.2',
+  'claude-fable-5.1': 'claude-fable-5.2',
   'claude-opus-4.1': 'claude-opus-5.5',
   'claude-opus-4.5': 'claude-opus-5.5',
-  'claude-sonnet-4.5': 'claude-sonnet-5.5',
-  // 2026-10 refresh: the registry keeps current + previous generation.
-  // Most replacements cost the same or less. The two Gemini previews move
-  // to models that cost more at list price (Argon also needs a paid tier).
-  'claude-opus-4.8': 'claude-opus-5.5',
-  'claude-opus-4.7': 'claude-opus-5.5',
   'claude-opus-4.6': 'claude-opus-5.5',
-  'claude-sonnet-4.6': 'claude-sonnet-5.5',
-  'gpt-5.4': 'gpt-6.1-sol',
+  'claude-opus-4.7': 'claude-opus-5.5',
+  'claude-opus-4-8': 'claude-opus-5.5',
+  'claude-opus-4.8': 'claude-opus-5.5',
+  'claude-opus-5': 'claude-opus-5.5',
+  'claude-sonnet-4': 'claude-sonnet-5.6',
+  'claude-sonnet-4.5': 'claude-sonnet-5.6',
+  'claude-sonnet-4.6': 'claude-sonnet-5.6',
+  'claude-sonnet-5': 'claude-sonnet-5.6',
+  'claude-sonnet-5.5': 'claude-sonnet-5.6',
+  'claude-haiku-3.5': 'claude-haiku-5.5',
+  'claude-haiku-4.5': 'claude-haiku-5.5',
+  // OpenAI: the same rule. Models from before the tier names go to Sol, their
+  // small versions to Luna.
+  'gpt-6-astra': 'gpt-6.3-astra',
+  'gpt-5': 'gpt-6.2-sol',
+  'gpt-5.2': 'gpt-6.2-sol',
+  'gpt-5.4': 'gpt-6.2-sol',
+  'gpt-5.6-sol': 'gpt-6.2-sol',
+  'gpt-6.1-sol': 'gpt-6.2-sol',
+  'gpt-5.6-terra': 'gpt-6.1-terra',
+  'gpt-5-mini': 'gpt-6-luna',
+  'gpt-5-nano': 'gpt-6-luna',
   'gpt-5.4-mini': 'gpt-6-luna',
-  'gpt-5.4-nano': 'gpt-6-luna', // deprecated 2026-10-01, shuts down 2027-04-01
-  'gemini-3.5-flash': 'gemini-3.6-flash', // deprecated; Google already routes it there
-  'gemini-3-flash': 'gemini-3.8-flash', // preview; Google names 3.6 Flash and newer as successors
-  'gemini-3.1-pro': 'gemini-4-argon', // preview; Argon is the GA flagship
+  'gpt-5.4-nano': 'gpt-6-luna',
+  'gpt-5.6-luna': 'gpt-6-luna',
+  // Google: the upgrade targets on its model-choice page, except that
+  // Flash-Lite models go to Helium too, at a higher price, because Aparture
+  // no longer offers a Flash model. Neon and Carbon need a paid key.
+  'gemini-2.5-flash': 'gemini-helium',
+  'gemini-2.5-flash-lite': 'gemini-helium',
+  'gemini-2.5-pro': 'gemini-helium',
+  'gemini-3-flash': 'gemini-helium',
+  'gemini-3.1-flash-lite': 'gemini-helium',
+  'gemini-3.5-flash': 'gemini-helium',
+  'gemini-3.5-flash-lite': 'gemini-helium',
+  'gemini-3.6-flash': 'gemini-helium',
+  'gemini-3.8-flash': 'gemini-helium',
+  'gemini-3-pro': 'gemini-4-neon',
+  'gemini-3.1-pro': 'gemini-4-neon',
+  'gemini-4-argon': 'gemini-4-carbon',
 };
 
 // Every config slot that names a model.
@@ -80,8 +111,11 @@ function remapRetiredModels(config) {
   }
 }
 
+// The podcast model is saved with the podcast settings, outside config.
+const { notebookLMModel: _podcastModel, ...PIPELINE_MODEL_DEFAULTS } = DEFAULT_STAGE_MODELS;
+
 export const DEFAULT_CONFIG = {
-  version: 11,
+  version: 12,
   // Neutral first-run defaults (2026-07): fresh installs get a small starter
   // category set and the bracketed fill-in profile template instead of a
   // personal research profile. The old shipped profile lives on as the
@@ -115,35 +149,27 @@ export const DEFAULT_CONFIG = {
   // resolves provider and key from the model id it receives). Empty disables
   // the fallback leg, degrading 'fallback' to 'skip'.
   refusalFallbackModel: '',
+  // Every pipeline model slot: filterModel, scoringModel, postProcessingModel,
+  // pdfModel, quickSummaryModel, briefingModel. Change defaults in
+  // STAGE_MODELS (utils/models.js).
+  ...PIPELINE_MODEL_DEFAULTS,
   useQuickFilter: true,
-  filterModel: 'gemini-3.5-flash-lite',
   filterBatchSize: 3,
   // Number of filter batches fired in parallel. Clamped 1–20 in pipeline.js.
   filterConcurrency: 3,
   categoriesToScore: ['YES', 'MAYBE'],
-  scoringModel: 'gemini-3.6-flash',
   scoringBatchSize: 3,
   // Number of scoring batches fired in parallel. Clamped 1–20 in pipeline.js.
   scoringConcurrency: 3,
   enableScorePostProcessing: true,
   postProcessingCount: 50,
   postProcessingBatchSize: 5,
-  postProcessingModel: 'gemini-3.6-flash',
   // Number of post-processing (Stage 3.5) batches fired in parallel. Clamped 1–20.
   postProcessingConcurrency: 3,
-  // The two reading-and-writing slots get Google's most capable Flash
-  // model; the high-volume triage slots stay on cheaper ones.
-  pdfModel: 'gemini-3.8-flash',
   // Stage 3 parallel analysis width. Default 3 is safe across provider tiers
   // (Anthropic Tier 1 with cache warmup; Google/OpenAI have headroom). Clamped
   // 1–20 in pipeline.js.
   pdfAnalysisConcurrency: 3,
-  briefingModel: 'gemini-3.8-flash',
-  // Quick summaries compress each full PDF analysis into a ~300-word pre-read.
-  // Small/cheap text-only model is appropriate (input is the text of the full
-  // report, not the PDF). Flash-Lite by default; fall back to briefingModel if
-  // this slot is unset in a legacy config.
-  quickSummaryModel: 'gemini-3.5-flash-lite',
   // Number of quick-summary calls fired in parallel during briefing prep.
   // Provider rate limits are the practical ceiling; default 5 is conservative.
   quickSummaryConcurrency: 5,
@@ -236,6 +262,30 @@ export function migrateLegacyConfig(config) {
     return null;
   }
 
+  // The two shape conversions below copy old model ids into the current slots,
+  // so they run before the version steps that remap retired ids.
+
+  // Two-model → three-model setup
+  if (config.screeningModel && !config.scoringModel) {
+    config.filterModel = DEFAULT_CONFIG.filterModel;
+    config.scoringModel = config.screeningModel;
+    config.pdfModel = config.deepAnalysisModel;
+    config.filterBatchSize = 3;
+    config.scoringBatchSize = config.batchSize || 3;
+    config.useQuickFilter = false;
+    config.categoriesToScore = ['YES', 'MAYBE'];
+    delete config.screeningModel;
+    delete config.deepAnalysisModel;
+  }
+
+  // Single-model → three-model setup
+  if (config.selectedModel) {
+    config.filterModel = DEFAULT_CONFIG.filterModel;
+    config.scoringModel = DEFAULT_CONFIG.scoringModel;
+    config.pdfModel = config.selectedModel;
+    delete config.selectedModel;
+  }
+
   // v2 → v3: introduces arxivIngestion key. v2 users predate the new default,
   // so give them the same 'auto' default as fresh installs — they can opt out
   // via advanced settings if the breaker fallback ever surprises them.
@@ -277,23 +327,9 @@ export function migrateLegacyConfig(config) {
     config.version = 8;
   }
 
-  // v8 → v9: 2026-07 model-registry refresh. Removed Anthropic entries are
-  // remapped to their closest current-generation equivalent in every model
-  // slot: claude-haiku-3.5's apiId was retired upstream (live 404 since
-  // 2026-02-19), claude-opus-4.1 retires 2026-08-05, and claude-opus-4.5 /
-  // claude-sonnet-4.5 predate adaptive thinking (400 against the current
-  // Anthropic adapter). Google defaults also moved to GA gemini-3.5-flash,
-  // but existing preview selections are left alone — they still work.
-  if (config.version === 8) {
-    remapRetiredModels(config);
-    config.version = 9;
-  }
-
-  // v9 → v10: 2026-10 model-registry refresh (see RETIRED_MODEL_REMAP).
-  // Selections that are still registered, including the old defaults, are
-  // left alone.
-  if (config.version === 9) {
-    remapRetiredModels(config);
+  // v8 → v9 and v9 → v10: the 2026-07 and 2026-10 model refreshes. The latest
+  // refresh, at the end, remaps every id those two removed.
+  if (config.version === 8 || config.version === 9) {
     config.version = 10;
   }
 
@@ -304,25 +340,12 @@ export function migrateLegacyConfig(config) {
     config.version = 11;
   }
 
-  // Two-model → three-model setup
-  if (config.screeningModel && !config.scoringModel) {
-    config.filterModel = 'gemini-3.1-flash-lite';
-    config.scoringModel = config.screeningModel;
-    config.pdfModel = config.deepAnalysisModel;
-    config.filterBatchSize = 3;
-    config.scoringBatchSize = config.batchSize || 3;
-    config.useQuickFilter = false;
-    config.categoriesToScore = ['YES', 'MAYBE'];
-    delete config.screeningModel;
-    delete config.deepAnalysisModel;
-  }
-
-  // Single-model → three-model setup
-  if (config.selectedModel) {
-    config.filterModel = 'gemini-3.1-flash-lite';
-    config.scoringModel = 'gemini-3.6-flash';
-    config.pdfModel = config.selectedModel;
-    delete config.selectedModel;
+  // v11 → v12: 2026-12 model refresh (see RETIRED_MODEL_REMAP). The previous
+  // Google defaults left the registry, so configs that kept them move to
+  // Helium. The next refresh takes over this call in its own version step.
+  if (config.version === 11) {
+    remapRetiredModels(config);
+    config.version = 12;
   }
 
   return config;

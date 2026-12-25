@@ -18,7 +18,7 @@ _In the code:_ the three gate checkpoints in `lib/analyzer/stages/startProcessin
 
 ## 3. Spending follows relevance
 
-Lightweight models screen the full daily volume while higher-capacity models read only the shortlisted candidates. Every pipeline stage reads from an independent model slot whose defaults are selected from the model registry's pricing and capability metadata: fast, low-cost models handle high-volume abstract filtering and quick summaries, while stronger models handle abstract scoring, full-text PDF reading, and briefing synthesis. You can reassign any slot per stage, and provider prompt caching alongside cross-run duplicate detection ensure that you never pay twice to process the same prefix or paper.
+Early stages read only abstracts, and only the shortlisted candidates get a full read. Every pipeline stage reads from an independent model slot, so a small model can screen the full daily volume while a stronger model reads the shortlist. The defaults use one Google model throughout. Provider prompt caching reduces the cost of repeated prefixes on the models where Aparture uses it, and cross-run duplicate detection removes papers from earlier runs before any model call.
 
 _In the code:_ `utils/models.js` (model registry with per-model pricing), `lib/analyzer/applyDedupe.js` (90-day seen-papers deduplication), and the provider caching adapters in `lib/llm/`.
 

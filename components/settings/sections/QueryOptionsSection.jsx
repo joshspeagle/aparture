@@ -1,6 +1,6 @@
 import Input from '../../ui/Input.jsx';
 import Select from '../../ui/Select.jsx';
-import { AVAILABLE_MODELS } from '../../../utils/models.js';
+import ModelSelect from '../../ui/ModelSelect.jsx';
 import {
   integerInputPropsFor,
   SECTION_TITLE_STYLE,
@@ -80,21 +80,15 @@ export default function QueryOptionsSection({ config, setConfig, processing }) {
           <label htmlFor="setting-refusalFallbackModel" style={FIELD_LABEL_STYLE}>
             Fallback Model
           </label>
-          <Select
+          <ModelSelect
             id="setting-refusalFallbackModel"
             value={config.refusalFallbackModel ?? ''}
             onChange={(e) =>
               setConfig((prev) => ({ ...prev, refusalFallbackModel: e.target.value }))
             }
             disabled={processing.isRunning || (config.refusalPolicy ?? 'skip') !== 'fallback'}
-          >
-            <option value="">None</option>
-            {AVAILABLE_MODELS.map((model) => (
-              <option key={model.id} value={model.id}>
-                {model.name}
-              </option>
-            ))}
-          </Select>
+            emptyLabel="None"
+          />
           <p style={HELP_TEXT_STYLE}>Only used by the fallback policy</p>
         </div>
       </div>

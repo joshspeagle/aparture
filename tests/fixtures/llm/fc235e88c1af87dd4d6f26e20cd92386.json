@@ -1,10 +1,10 @@
 {
-  "hash": "bc942c6c4d4f76f7628d4e2dfc4e3cef",
+  "hash": "fc235e88c1af87dd4d6f26e20cd92386",
   "input": {
     "apiKey": "test-key",
     "cacheable": false,
     "cachePrefix": "",
-    "model": "claude-haiku-4-5",
+    "model": "claude-haiku-5-5",
     "prompt": "Fix this JSON response.",
     "provider": "anthropic"
   },

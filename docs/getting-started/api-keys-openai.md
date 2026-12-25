@@ -1,6 +1,6 @@
 # OpenAI (GPT) API key
 
-Running Aparture with GPT models requires an OpenAI API key stored in `.env.local`. If you have not chosen a provider yet, [Google AI](/getting-started/api-keys-google) offers the fastest initial setup because Aparture's default model slots use Gemini models covered by Google's free tier.
+Running Aparture with GPT models requires an OpenAI API key stored in `.env.local`. If you have not chosen a provider yet, [Google AI](/getting-started/api-keys-google) offers the fastest initial setup because Aparture's default model slots all use Gemini Helium.
 
 Before you start, note how OpenAI handles prepaid billing and prompt caching:
 
@@ -48,10 +48,10 @@ Because Aparture's default model slots all point to Google Gemini models, switch
 
 1. Start or restart `npm run dev` and log in to the web UI.
 2. Open the **Settings** panel.
-3. Change the `pdfModel` slot to `gpt-6.1-sol` so Stage 4 routes through OpenAI.
+3. Change the `pdfModel` slot to `gpt-6.2-sol` so Stage 4 routes through OpenAI.
 4. In the Control Panel, run the [API Setup Check](/getting-started/verify-setup#step-0-api-setup-check-free) (which verifies your OpenAI key and model access against the models metadata endpoint at zero cost) and then run the [Minimal API Test](/getting-started/verify-setup) to exercise a full structured-output request.
 
-On the five-paper Minimal API Test (with `gpt-6.1-sol` on `pdfModel` and the remaining slots on their Google defaults), expect a base cost of roughly $0.50 plus reasoning tokens.
+On the five-paper Minimal API Test (with `gpt-6.2-sol` on `pdfModel` and the remaining slots on their Google defaults), expect a base cost of roughly $0.50 plus reasoning tokens.
 
 If `OPENAI_API_KEY` is unset or misspelled in `.env.local`, the activity log reports `no API key for openai: set OPENAI_API_KEY in .env.local and restart the server`. A malformed or revoked key returns `401 invalid_api_key`, an account with zero prepaid balance returns `429 insufficient_quota`, and a restricted model returns `model_not_found`.
 
@@ -59,23 +59,24 @@ If `OPENAI_API_KEY` is unset or misspelled in `.env.local`, the activity log rep
 
 You can configure each pipeline stage's model independently in Settings (see [Model selection](/concepts/model-selection)). The table below lists the recommended all-OpenAI lineup:
 
-| Stage                               | Model         |
-| ----------------------------------- | ------------- |
-| Filter (`filterModel`)              | `gpt-6-luna`  |
-| Scoring (`scoringModel`)            | `gpt-6.1-sol` |
-| PDF analysis (`pdfModel`)           | `gpt-6.1-sol` |
-| Briefing (`briefingModel`)          | `gpt-6.1-sol` |
-| Quick summary (`quickSummaryModel`) | `gpt-6-luna`  |
-| Podcast outline (`notebookLMModel`) | `gpt-6.1-sol` |
+| Stage                                   | Model         |
+| --------------------------------------- | ------------- |
+| Filter (`filterModel`)                  | `gpt-6-luna`  |
+| Scoring (`scoringModel`)                | `gpt-6.2-sol` |
+| Post-processing (`postProcessingModel`) | `gpt-6.2-sol` |
+| PDF analysis (`pdfModel`)               | `gpt-6.2-sol` |
+| Briefing (`briefingModel`)              | `gpt-6.2-sol` |
+| Quick summary (`quickSummaryModel`)     | `gpt-6-luna`  |
+| Podcast outline (`notebookLMModel`)     | `gpt-6.2-sol` |
 
-::: warning Post-processing stays on Google unless you change it
-Stage 3.5 post-processing uses `postProcessingModel`, which defaults to `gemini-3.6-flash` independently of your other slot choices. If you do not have a Google API key configured, select a GPT model under **Review Model** inside **Enable Post-Processing** in Settings (or disable post-processing) so Stage 3.5 batches do not fail.
+::: warning Set the Review Model too
+Stage 3.5 post-processing uses `postProcessingModel`, which stays on its Google default (`gemini-helium`) when you change the other slots. Select `gpt-6.2-sol` under **Review Model** inside **Enable Post-Processing** in Settings (or disable post-processing) so Stage 3.5 batches do not fail without a Google key.
 :::
 
 You can adjust the recommended lineup for higher synthesis quality or lower PDF cost:
 
-- **Higher synthesis capacity on the briefing (`gpt-6-astra`):** `gpt-6-astra` costs five times as much per token as `gpt-6.1-sol`, but because `briefingModel` runs once per briefing (plus the audit), assigning it to `briefingModel` increases the 100-paper reference run below from ~$2.11 to ~$3.37.
-- **Lower cost on PDF analysis (`gpt-6-luna`):** Assigning `gpt-6-luna` to `pdfModel` reduces the 20-paper PDF stage on the reference run from ~$1.50 to under $0.10; inspect a few generated full reports to confirm that its technical depth fits your needs.
+- **Higher synthesis capacity on the briefing (`gpt-6.3-astra`):** `gpt-6.3-astra` costs four times as much per token as `gpt-6.2-sol`, but because `briefingModel` runs once per briefing (plus the audit), assigning it to `briefingModel` increases the 100-paper reference run below from ~$2.14 to ~$3.09.
+- **Lower cost on PDF analysis (`gpt-6.1-terra` or `gpt-6-luna`):** On the 20-paper PDF stage of the reference run, `gpt-6.1-terra` reduces the cost from ~$1.50 to ~$0.75, and `gpt-6-luna` reduces it to under $0.10; inspect a few generated full reports to confirm that the technical depth fits your needs.
 
 ## 7. Cost estimate
 
@@ -85,36 +86,30 @@ OpenAI bills per million tokens (MTok) separately for input and output, with rea
 
 Standard-tier pricing for all OpenAI models in Aparture's registry (for prompts up to 272K tokens) is listed below:
 
-| Model                                              | Input ($/MTok) | Cached input ($/MTok) | Output ($/MTok) |
-| -------------------------------------------------- | -------------: | --------------------: | --------------: |
-| `gpt-6-astra`                                      |         $10.00 |                 $1.00 |          $50.00 |
-| `gpt-6.1-sol` (recommended scoring, PDF, briefing) |          $2.00 |                 $0.10 |          $10.00 |
-| `gpt-6-luna` (recommended filter + quick summary)  |          $0.10 |                 $0.01 |           $0.50 |
-| `gpt-5.6-sol`\*                                    |          $5.00 |                 $0.40 |          $30.00 |
-| `gpt-5.6-terra`                                    |          $2.00 |                 $0.20 |          $12.00 |
-| `gpt-5.6-luna`                                     |          $0.20 |                 $0.02 |           $1.20 |
+| Model                                                      | Input ($/MTok) | Cached input ($/MTok) | Output ($/MTok) |
+| ---------------------------------------------------------- | -------------: | --------------------: | --------------: |
+| `gpt-6.3-astra`                                            |          $8.00 |                 $0.40 |          $40.00 |
+| `gpt-6.2-sol` (recommended scoring, review, PDF, briefing) |          $2.00 |                 $0.10 |          $10.00 |
+| `gpt-6.1-terra`                                            |          $1.00 |                 $0.05 |           $5.00 |
+| `gpt-6-luna` (recommended filter + quick summary)          |          $0.10 |                 $0.01 |           $0.50 |
 
-\* `gpt-5.6-sol` carries a promotional rate of $4 / $20 per MTok through at least 2026-11-21, which Aparture's cost estimator uses automatically until that date.
+Saved configurations that use a retired GPT model move automatically to its replacement on startup; see [the list of removed models](/concepts/model-selection#models-removed-from-the-registry).
 
-The October 2026 registry refresh replaced `gpt-5.4`, `gpt-5.4-mini`, and `gpt-5.4-nano`, migrating saved configurations automatically to `gpt-6.1-sol` (from `gpt-5.4`) and `gpt-6-luna` (from `gpt-5.4-mini` and `gpt-5.4-nano`) on startup.
-
-**Automatic prompt caching:** OpenAI automatically caches repeated prompt prefixes of 1,024 tokens or more for 30 minutes after each use, billing cached input tokens at the middle column's rate. Because the shared rubric and profile prefix represents a smaller fraction of each call than the variable abstracts or PDF content, caching provides a modest discount; the worked estimates below report uncached list prices.
+**Automatic prompt caching:** OpenAI automatically caches repeated prompt prefixes of 1,024 tokens or more for 30 minutes after each use, billing cached input tokens at the middle column's rate and cache writes at 1.25 times the input rate. Because the shared rubric and profile prefix represents a smaller fraction of each call than the variable abstracts or PDF content, caching provides a modest discount; the worked estimates below report uncached list prices.
 
 ### Worked calculation: 100 input papers (OpenAI lineup)
 
 In this reference scenario, 100 papers are fetched, 50 pass the filter for scoring and post-processing, and 20 undergo full-PDF analysis (below the default cap of 30). Token counts reflect the application's planning estimates prior to reasoning tokens:
 
-| Stage                       | Model             | Input tokens | Output tokens | Cost at list price                |
-| --------------------------- | ----------------- | ------------ | ------------- | --------------------------------- |
-| Filter (100 abstracts)      | GPT-6 Luna        | ~50,000      | ~10,000       | 50k × $0.10 + 10k × $0.50 = $0.01 |
-| Scoring (50 abstracts)      | GPT-6.1 Sol       | ~40,000      | ~10,000       | 40k × $2 + 10k × $10 = $0.18      |
-| Post-processing (50 papers) | Gemini 3.6 Flash† | ~35,000      | ~6,000        | 35k × $1.50 + 6k × $7.50 = $0.10  |
-| PDF analysis (20 papers)    | GPT-6.1 Sol       | ~600,000     | ~30,000       | 600k × $2 + 30k × $10 = $1.50     |
-| Quick summaries (20)        | GPT-6 Luna        | ~40,000      | ~6,000        | 40k × $0.10 + 6k × $0.50 = $0.01  |
-| Briefing synthesis + audit  | GPT-6.1 Sol       | ~108,000     | ~10,000       | 108k × $2 + 10k × $10 = $0.32     |
-| **Total, list price**       |                   |              |               | **~$2.11**                        |
-
-† Disabling Stage 3.5 post-processing when running without a Google key reduces the reference total to roughly $2.01.
+| Stage                       | Model       | Input tokens | Output tokens | Cost at list price                |
+| --------------------------- | ----------- | ------------ | ------------- | --------------------------------- |
+| Filter (100 abstracts)      | GPT-6 Luna  | ~50,000      | ~10,000       | 50k × $0.10 + 10k × $0.50 = $0.01 |
+| Scoring (50 abstracts)      | GPT-6.2 Sol | ~40,000      | ~10,000       | 40k × $2 + 10k × $10 = $0.18      |
+| Post-processing (50 papers) | GPT-6.2 Sol | ~35,000      | ~6,000        | 35k × $2 + 6k × $10 = $0.13       |
+| PDF analysis (20 papers)    | GPT-6.2 Sol | ~600,000     | ~30,000       | 600k × $2 + 30k × $10 = $1.50     |
+| Quick summaries (20)        | GPT-6 Luna  | ~40,000      | ~6,000        | 40k × $0.10 + 6k × $0.50 = $0.01  |
+| Briefing synthesis + audit  | GPT-6.2 Sol | ~108,000     | ~10,000       | 108k × $2 + 10k × $10 = $0.32     |
+| **Total, list price**       |             |              |               | **~$2.14**                        |
 
 Individual rows are rounded to the nearest cent. After a run completes, the Download Report card displays the exact cost from the tokens used, including reasoning tokens.
 
@@ -122,9 +117,9 @@ Individual rows are rounded to the nearest cent. After a run completes, the Down
 
 Filtering and abstract scoring scale linearly with harvested paper volume, while Stage 4 PDF analysis is bounded by the default cap of 30 papers:
 
-- **50 papers in** (10 PDFs): ~$1.10 at list price.
-- **100 papers in** (20 PDFs): ~$2.11 at list price (the reference calculation above).
-- **250 papers in** (30 PDFs, capped): ~$3.26 at list price, where PDF analysis plateaus at 30 papers while filtering and scoring scale with input volume.
+- **50 papers in** (10 PDFs): ~$1.12 at list price.
+- **100 papers in** (20 PDFs): ~$2.14 at list price (the reference calculation above).
+- **250 papers in** (30 PDFs, capped): ~$3.30 at list price, where PDF analysis plateaus at 30 papers while filtering and scoring scale with input volume.
 
 ## 8. Common gotchas
 
@@ -143,4 +138,4 @@ Once your key is configured and the server is restarted, proceed to [Verify your
 
 ---
 
-_Pricing snapshot taken 2026-10-17 from the model registry. Verify current pricing at [developers.openai.com/api/docs/pricing](https://developers.openai.com/api/docs/pricing) and live organization limits at [platform.openai.com/settings/organization/limits](https://platform.openai.com/settings/organization/limits)._
+_Pricing snapshot taken 2026-12-25 from the model registry. Verify current pricing at [developers.openai.com/api/docs/pricing](https://developers.openai.com/api/docs/pricing) and live organization limits at [platform.openai.com/settings/organization/limits](https://platform.openai.com/settings/organization/limits)._

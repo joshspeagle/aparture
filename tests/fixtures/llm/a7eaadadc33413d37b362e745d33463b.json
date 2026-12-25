@@ -1,7 +1,7 @@
 {
-  "hash": "41adb26e3e9cdac0b30f367fe9ac2f76",
+  "hash": "a7eaadadc33413d37b362e745d33463b",
   "input": {
-    "model": "gemini-4-argon",
+    "model": "gemini-4-carbon",
     "prompt": "NOTEBOOKLM_TEST_FIXTURE",
     "provider": "google"
   },

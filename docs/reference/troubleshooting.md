@@ -328,8 +328,6 @@ npx playwright install chromium
 
 Aparture honors `Retry-After` headers from all providers and pauses all concurrent workers for a provider via a shared barrier whenever any worker receives HTTP 429, 503, or Anthropic's 529 (because provider rate limits apply at the project or organization level). The retry ladder honors `Retry-After` up to 60 seconds, or uses exponential backoff with $\pm 20\%$ jitter capped at 30 seconds across up to `maxRetries` attempts (default 4, for 5 total attempts). At the end of each stage, the activity log reports how many batches experienced rate limiting so you can tune concurrency or tier settings.
 
-When a stage uses a Gemini Flash-Lite model with a batch count and concurrency that would exceed roughly 60 requests per minute, Aparture logs a pre-flight notice before the stage starts and recovers automatically through the rate-limit barrier if throttled.
-
 In the activity log, HTTP 429 responses appear as `<provider>: rate limited (429)` and Anthropic HTTP 529 responses appear as `anthropic: overloaded (529)` (indicating temporary provider capacity load that resolves automatically), while the terminal prints the raw response body:
 
 - **Anthropic 429** (`anthropic: rate limited (429)`):
@@ -339,7 +337,7 @@ In the activity log, HTTP 429 responses appear as `<provider>: rate limited (429
 - **OpenAI 429** (`openai: rate limited (429)`):
   - _"Rate limit reached for requests":_ Handled automatically by the client retry loop and `Retry-After` backoff; lower concurrency in Settings if your account is on the initial usage tier.
   - _"You exceeded your current quota":_ Indicates a zero prepaid credit balance or reached monthly spend cap; check billing status at [platform.openai.com](https://platform.openai.com).
-- **Google 429** (`google: rate limited (429)` with `RESOURCE_EXHAUSTED`): The raw error body names the specific quota reached. Because Google enforces rate limits per Cloud project and per model (visible at [aistudio.google.com](https://aistudio.google.com/)), medium-to-large runs can reach free-tier limits; keep the Stage 2 quick filter enabled, lower concurrency, or link a billing account.
+- **Google 429** (`google: rate limited (429)` with `RESOURCE_EXHAUSTED`): The raw error body names the specific quota reached. Because Google enforces rate limits per Cloud project and per model (visible at [aistudio.google.com](https://aistudio.google.com/)), a free-tier project runs out of requests during a normal run (see [Google setup](/getting-started/api-keys-google#free-tier)). A daily limit does not clear by retrying; link a billing account, or wait for the limit to reset at midnight Pacific time. For a per-minute limit on a paid project, lower concurrency.
 - **HTTP 429 during Stage 4 (PDF analysis):** Stage 4 defaults to 3 concurrent workers (`pdfAnalysisConcurrency`). If 429 errors occur on PDF calls, lower **Settings → Parallel PDF Calls** to `2` or `1` (or raise it up to `20` on high-tier paid accounts).
 - **HTTP 429 during quick-summary fan-out:** Briefing preparation runs quick summaries at concurrency 5 (`quickSummaryConcurrency`). If 429 errors occur during quick summaries, lower **Parallel Quick-Summary Calls** under **Settings → Advanced Options → Briefing Options**.
 
@@ -373,7 +371,7 @@ If safety refusals occur repeatedly:
 
 Because briefing synthesis (`/api/synthesize`) combines all final-round papers into a single call, a safety refusal during synthesis cannot skip a single paper and instead reports an explicit failure so you can regenerate the briefing on another `briefingModel`.
 
-**Note on Claude Fable HTTP 400 errors:** `claude-fable-5.1` and `claude-fable-5` require your Anthropic organization's data retention to be set to 30 days; under zero-data-retention settings, every request fails with HTTP 400.
+**Note on HTTP 400 errors from Claude Fable and Opus 5.6:** `claude-fable-5.2` and `claude-opus-5.6` require your Anthropic organization's data retention to be set to 30 days; under zero-data-retention settings, every request fails with HTTP 400. Switch the slot to `claude-opus-5.5` or `claude-sonnet-5.6`, which have no such requirement.
 
 ### Context overflow
 
@@ -384,7 +382,7 @@ Because briefing synthesis (`/api/synthesize`) combines all final-round papers i
 
 This error indicates that the prompt plus paper content exceeded the selected model's context window, most commonly during Stage 4 full-PDF analysis on long manuscripts.
 
-Switch `pdfModel` in Settings to a 1M-context model ([Model selection](/concepts/model-selection)), or for abstract stages reduce `scoringBatchSize` (default `3`).
+Dismiss that paper at Gate 2, or for abstract stages reduce `scoringBatchSize` (default `3`).
 
 ### Cost spike mid-run
 

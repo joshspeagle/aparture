@@ -1,10 +1,10 @@
 {
-  "hash": "24f8e8dbddca093c7701806b801ff77a",
+  "hash": "f841758210da1609b2a75610670a6ff5",
   "input": {
     "apiKey": null,
     "cachePrefix": "",
     "cacheable": false,
-    "model": "claude-haiku-4-5",
+    "model": "claude-haiku-5-5",
     "prompt": "SCORE_ABSTRACTS_TEST_FIXTURE",
     "provider": "anthropic",
     "structuredOutput": {

@@ -94,7 +94,7 @@ describe('readInitialConfig', () => {
       })
     );
     const config = readInitialConfig();
-    expect(config.version).toBe(11);
+    expect(config.version).toBe(DEFAULT_CONFIG.version);
     expect(config.scoringCriteria).toBe('my hand-written research profile');
     expect(config.selectedCategories).toEqual(['astro-ph.GA', 'astro-ph.SR', 'stat.ME']);
     expect(config.scoringCriteria).not.toBe(DEFAULT_CONFIG.scoringCriteria);
@@ -378,7 +378,7 @@ describe('useAnalyzerPersistence — load effect notebookLM model repair (C4)', 
   // the v8→v9 config migration never touches it. The load effect must apply
   // the shared retired-model remap itself, and fall back to the default for
   // IDs the registry no longer knows.
-  it("remaps a retired stored notebookLM model ('claude-haiku-3.5' → 'claude-haiku-4.5')", async () => {
+  it("remaps a retired stored notebookLM model ('claude-haiku-3.5' → 'claude-haiku-5.5')", async () => {
     window.localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({
@@ -389,7 +389,7 @@ describe('useAnalyzerPersistence — load effect notebookLM model repair (C4)', 
     const props = makeProps();
     renderHook(() => useAnalyzerPersistence(props));
     await waitFor(() => {
-      expect(props.setNotebookLMModel).toHaveBeenCalledWith('claude-haiku-4.5');
+      expect(props.setNotebookLMModel).toHaveBeenCalledWith('claude-haiku-5.5');
     });
   });
 
@@ -413,13 +413,13 @@ describe('useAnalyzerPersistence — load effect notebookLM model repair (C4)', 
       STORAGE_KEY,
       JSON.stringify({
         config: DEFAULT_CONFIG,
-        notebookLM: { duration: 20, model: 'claude-opus-5', content: null },
+        notebookLM: { duration: 20, model: 'claude-opus-5.6', content: null },
       })
     );
     const props = makeProps();
     renderHook(() => useAnalyzerPersistence(props));
     await waitFor(() => {
-      expect(props.setNotebookLMModel).toHaveBeenCalledWith('claude-opus-5');
+      expect(props.setNotebookLMModel).toHaveBeenCalledWith('claude-opus-5.6');
     });
   });
 });
@@ -866,14 +866,14 @@ describe('migrateLegacyConfig — retired-model remaps (v8 → v9 → v10)', () 
       notebookLMModel: 'claude-sonnet-4.5',
     };
     const result = migrateLegacyConfig(v8Config);
-    expect(result.version).toBe(11);
-    expect(result.filterModel).toBe('claude-haiku-4.5');
-    expect(result.scoringModel).toBe('claude-sonnet-5.5');
+    expect(result.version).toBe(DEFAULT_CONFIG.version);
+    expect(result.filterModel).toBe('claude-haiku-5.5');
+    expect(result.scoringModel).toBe('claude-sonnet-5.6');
     expect(result.postProcessingModel).toBe('claude-opus-5.5');
     expect(result.pdfModel).toBe('claude-opus-5.5');
     expect(result.briefingModel).toBe('claude-opus-5.5');
-    expect(result.quickSummaryModel).toBe('claude-haiku-4.5');
-    expect(result.notebookLMModel).toBe('claude-sonnet-5.5');
+    expect(result.quickSummaryModel).toBe('claude-haiku-5.5');
+    expect(result.notebookLMModel).toBe('claude-sonnet-5.6');
   });
 
   it('remaps the 2026-10 removals across every model slot, including the refusal fallback', () => {
@@ -889,32 +889,90 @@ describe('migrateLegacyConfig — retired-model remaps (v8 → v9 → v10)', () 
       refusalFallbackModel: 'gpt-5.4',
     };
     const result = migrateLegacyConfig(v9Config);
-    expect(result.version).toBe(11);
+    expect(result.version).toBe(DEFAULT_CONFIG.version);
     expect(result).toMatchObject({
       filterModel: 'gpt-6-luna',
-      scoringModel: 'gemini-3.6-flash',
+      scoringModel: 'gemini-helium',
       postProcessingModel: 'gpt-6-luna',
       pdfModel: 'claude-opus-5.5',
-      briefingModel: 'gemini-4-argon',
-      quickSummaryModel: 'gemini-3.8-flash',
-      notebookLMModel: 'claude-sonnet-5.5',
-      refusalFallbackModel: 'gpt-6.1-sol',
+      briefingModel: 'gemini-4-neon',
+      quickSummaryModel: 'gemini-helium',
+      notebookLMModel: 'claude-sonnet-5.6',
+      refusalFallbackModel: 'gpt-6.2-sol',
     });
+  });
+
+  it('remaps the 2026-12 removals, keeping zero-retention orgs off Opus 5.6', () => {
+    const v11Config = {
+      version: 11,
+      filterModel: 'gemini-2.5-flash',
+      scoringModel: 'gemini-2.5-pro',
+      postProcessingModel: 'claude-sonnet-5',
+      pdfModel: 'claude-opus-5',
+      briefingModel: 'gemini-4-argon',
+      quickSummaryModel: 'gpt-5.6-sol',
+      notebookLMModel: 'claude-fable-5',
+      refusalFallbackModel: 'gpt-6-astra',
+    };
+    expect(migrateLegacyConfig(v11Config)).toMatchObject({
+      version: DEFAULT_CONFIG.version,
+      filterModel: 'gemini-helium',
+      scoringModel: 'gemini-helium',
+      postProcessingModel: 'claude-sonnet-5.6',
+      pdfModel: 'claude-opus-5.5',
+      briefingModel: 'gemini-4-carbon',
+      quickSummaryModel: 'gpt-6.2-sol',
+      notebookLMModel: 'claude-fable-5.2',
+      refusalFallbackModel: 'gpt-6.3-astra',
+    });
+  });
+
+  it('remaps ids that the pre-v3 config shapes carry into the current slots', () => {
+    expect(
+      migrateLegacyConfig({
+        version: 2,
+        screeningModel: 'gemini-2.5-flash',
+        deepAnalysisModel: 'gemini-2.5-pro',
+      })
+    ).toMatchObject({
+      filterModel: DEFAULT_CONFIG.filterModel,
+      scoringModel: 'gemini-helium',
+      pdfModel: 'gemini-helium',
+    });
+    expect(migrateLegacyConfig({ version: 2, selectedModel: 'claude-opus-5' })).toMatchObject({
+      scoringModel: DEFAULT_CONFIG.scoringModel,
+      pdfModel: 'claude-opus-5.5',
+    });
+  });
+
+  it('moves the previous Google defaults, and every other Flash model, to Helium', () => {
+    const v11Config = {
+      version: 11,
+      filterModel: 'gemini-3.5-flash-lite',
+      scoringModel: 'gemini-3.6-flash',
+      postProcessingModel: 'gemini-3.8-flash',
+      pdfModel: 'gemini-3.6-flash',
+      briefingModel: 'gemini-3.6-flash',
+      quickSummaryModel: 'gemini-3.1-flash-lite',
+      refusalFallbackModel: 'gemini-2.5-flash-lite',
+    };
+    const { version: _version, ...slots } = migrateLegacyConfig(v11Config);
+    expect(new Set(Object.values(slots))).toEqual(new Set(['gemini-helium']));
   });
 
   it('leaves still-registered model selections untouched', () => {
     const v9Config = {
       version: 9,
-      filterModel: 'gemini-3.1-flash-lite',
-      scoringModel: 'gemini-3.6-flash',
-      pdfModel: 'claude-opus-5',
-      briefingModel: 'gpt-5.6-terra',
-      quickSummaryModel: 'gemini-2.5-flash-lite',
+      filterModel: 'gpt-6-luna',
+      scoringModel: 'gemini-4-hydrogen',
+      postProcessingModel: 'claude-sonnet-5.6',
+      pdfModel: 'claude-opus-5.5',
+      briefingModel: 'gemini-4-neon',
+      quickSummaryModel: 'claude-haiku-5.5',
       refusalFallbackModel: '',
     };
     const result = migrateLegacyConfig({ ...v9Config });
-    expect(result.version).toBe(11);
-    expect(result).toMatchObject({ ...v9Config, version: 11 });
+    expect(result).toMatchObject({ ...v9Config, version: DEFAULT_CONFIG.version });
   });
 
   it('v10 → v11 turns automatic proposals on, keeping an explicit off', () => {
@@ -926,7 +984,7 @@ describe('migrateLegacyConfig — retired-model remaps (v8 → v9 → v10)', () 
   it('chains from older versions through the remap (v7 with a retired model)', () => {
     const v7Config = { version: 7, pdfModel: 'claude-opus-4.1' };
     const result = migrateLegacyConfig(v7Config);
-    expect(result.version).toBe(11);
+    expect(result.version).toBe(DEFAULT_CONFIG.version);
     expect(result.pauseBeforeDeepAnalysis).toBe(true);
     expect(result.pdfModel).toBe('claude-opus-5.5');
   });
@@ -937,16 +995,19 @@ describe('DEFAULT_CONFIG', () => {
     expect(DEFAULT_CONFIG.pauseBeforeDeepAnalysis).toBe(true);
   });
 
-  it('defaults model slots to GA models (no preview-only heavy slots)', () => {
-    expect(DEFAULT_CONFIG.version).toBe(11);
-    expect(DEFAULT_CONFIG.scoringModel).toBe('gemini-3.6-flash');
-    expect(DEFAULT_CONFIG.postProcessingModel).toBe('gemini-3.6-flash');
-    expect(DEFAULT_CONFIG.pdfModel).toBe('gemini-3.8-flash');
-    expect(DEFAULT_CONFIG.briefingModel).toBe('gemini-3.8-flash');
-    // The Lite slots were previously unpinned, so a silent change here would
-    // not have failed anything — which is exactly the rot this test exists
-    // to catch.
-    expect(DEFAULT_CONFIG.filterModel).toBe('gemini-3.5-flash-lite');
-    expect(DEFAULT_CONFIG.quickSummaryModel).toBe('gemini-3.5-flash-lite');
+  it('uses Helium in every model slot, and carries no podcast slot', () => {
+    expect(DEFAULT_CONFIG.version).toBe(12);
+    for (const slot of [
+      'filterModel',
+      'scoringModel',
+      'postProcessingModel',
+      'pdfModel',
+      'quickSummaryModel',
+      'briefingModel',
+    ]) {
+      expect(DEFAULT_CONFIG[slot], slot).toBe('gemini-helium');
+    }
+    // It persists with the podcast settings; a copy here would be ignored.
+    expect(DEFAULT_CONFIG).not.toHaveProperty('notebookLMModel');
   });
 });

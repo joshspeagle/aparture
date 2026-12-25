@@ -38,7 +38,7 @@ function buildRefusalResponse() {
       code: 'CONTENT_REFUSAL',
       error: 'anthropic declined this request (cyber)',
       provider: 'anthropic',
-      model: 'claude-opus-5',
+      model: 'claude-opus-5.6',
       category: 'cyber',
       raw: 'cyber',
     }),
@@ -69,7 +69,7 @@ function setupStore(configOverrides = {}) {
     reactContext: {
       profile: { content: 'test profile content' },
       config: {
-        pdfModel: 'claude-opus-5',
+        pdfModel: 'claude-opus-5.6',
         scoringModel: 'claude-haiku-4.5',
         filterModel: 'claude-haiku-4.5',
         briefingModel: 'claude-haiku-4.5',
@@ -204,7 +204,7 @@ describe('pipeline — safety-refusal policy', () => {
         if (typeof url === 'string' && url.includes('/api/analyze-pdf')) {
           modelsTried.push(body.model);
           // The primary model always refuses; the fallback always succeeds.
-          if (body.model === 'claude-opus-5') return buildRefusalResponse();
+          if (body.model === 'claude-opus-5.6') return buildRefusalResponse();
           return buildSuccessPDFResponse('fallback-analysed paper');
         }
         throw new Error(`Unexpected fetch URL: ${url}`);
@@ -399,7 +399,7 @@ describe('pipeline — safety-refusal policy', () => {
       const pipeline = setupStore({
         pdfModel: 'gemini-3.6-flash',
         refusalPolicy: 'fallback',
-        refusalFallbackModel: 'claude-opus-5',
+        refusalFallbackModel: 'claude-opus-5.6',
         pdfAnalysisConcurrency: 5,
         maxDeepAnalysis: 5,
       });

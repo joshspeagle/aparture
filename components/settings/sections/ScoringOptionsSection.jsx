@@ -1,7 +1,6 @@
 import Checkbox from '../../ui/Checkbox.jsx';
 import Input from '../../ui/Input.jsx';
-import Select from '../../ui/Select.jsx';
-import { AVAILABLE_MODELS } from '../../../utils/models.js';
+import ModelSelect from '../../ui/ModelSelect.jsx';
 import { integerInputPropsFor, FIELD_LABEL_STYLE, HELP_TEXT_STYLE } from '../shared.js';
 
 export default function ScoringOptionsSection({ config, setConfig, processing }) {
@@ -98,7 +97,7 @@ export default function ScoringOptionsSection({ config, setConfig, processing })
           <label htmlFor="setting-postProcessingModel" style={FIELD_LABEL_STYLE}>
             Review Model
           </label>
-          <Select
+          <ModelSelect
             id="setting-postProcessingModel"
             value={config.postProcessingModel ?? config.scoringModel}
             onChange={(e) => {
@@ -106,13 +105,7 @@ export default function ScoringOptionsSection({ config, setConfig, processing })
               setConfig((prev) => ({ ...prev, postProcessingModel }));
             }}
             disabled={processing.isRunning}
-          >
-            {AVAILABLE_MODELS.map((model) => (
-              <option key={model.id} value={model.id}>
-                {model.name}
-              </option>
-            ))}
-          </Select>
+          />
           <p style={HELP_TEXT_STYLE}>Runs the consistency review; pick one your API keys cover</p>
         </div>
       )}
