@@ -80,7 +80,7 @@ arXiv announces new papers in batches on Sunday to Thursday evenings. Each batch
 
 The briefing header states the announcement dates of its papers. These are UTC dates, one day after the evening on which arXiv sends the announcement.
 
-The covered date moves forward when a briefing is saved, or when a run finishes and finds nothing relevant. A stopped run leaves it alone and loses nothing. The next run requests the last covered date again, because a run can land while arXiv is still publishing that day's records. The [seen-papers index](../using/tuning-the-pipeline.md#duplicate-detection) removes the repeats.
+The covered date moves forward when a briefing is saved, or when a run finishes and finds nothing relevant. In the second case, the papers of the newest announcement stay unseen, so you can adjust your criteria and screen them once more. A stopped run leaves it alone and loses nothing. The next run requests the last covered date again, because a run can land while arXiv is still publishing that day's records. The [seen-papers index](../using/tuning-the-pipeline.md#duplicate-detection) removes the repeats.
 
 The Atom API reports submission times alone. On that path, Aparture estimates each paper's announcement date from arXiv's published schedule, so a paper that moderators held for several days can be missed. Aparture requests at most 300 papers at a time from the Atom API and splits a longer list into shorter time ranges.
 

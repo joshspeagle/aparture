@@ -678,8 +678,8 @@ async function cmdRecord(flags) {
       seen[p.id] = runDate;
     }
   }
-  // The next fetch continues from the newest announcement briefed here.
-  if (briefing) advanceCovered(seen, candidates.coverage?.through);
+  // The next fetch continues from the newest announcement recorded here.
+  advanceCovered(seen, candidates.coverage?.through);
   const cutoffDate = shiftIsoDate(runDate, -SEEN_WINDOW_DAYS);
   let pruned = 0;
   for (const [id, date] of Object.entries(seen)) {

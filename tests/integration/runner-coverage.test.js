@@ -87,15 +87,10 @@ describe('runner announcement coverage', () => {
     expect(announced(fetchOn('2026-12-22', '--latest-only'))).toEqual(['2026-12-22']);
   });
 
-  it('keeps the covered date without a briefing, and never moves it back', () => {
+  it('never moves the covered date back', () => {
     writeSeen({ _coveredThrough: '2026-12-21' });
     const later = fetchOn('2026-12-22');
-    runner('record', '--run', later.run, '--state', state);
-    expect(seen()._coveredThrough).toBe('2026-12-21');
-    expect(seen()['2026-12-22.1']).toBe('2026-12-22');
-
     writeSeen({ _coveredThrough: '2026-12-23' });
-    brief(later.run);
     runner('record', '--run', later.run, '--state', state);
     expect(seen()._coveredThrough).toBe('2026-12-23');
   });

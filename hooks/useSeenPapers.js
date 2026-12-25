@@ -304,39 +304,45 @@ export function useSeenPapers({ password = '' } = {}) {
   // Persists via safeSetItem; quota failures log but preserve in-memory
   // state for the session.
   // `covered` (YYYY-MM-DD, optional) only ever moves forward.
-  const recordRun = useCallback((papers, runTimestamp, covered = null) => {
-    const ts = Number.isFinite(runTimestamp) ? runTimestamp : Date.now();
-    const stampIso = isoDateUTC(ts);
-    setIndex((prev) => {
-      const next = { ...prev };
-      let anyChange = false;
-      for (const paper of papers ?? []) {
-        const id = paper?.id;
-        if (!id || id.startsWith('_')) continue;
-        // First-wins: only record if this arxivId hasn't been seen before.
-        if (!next[id]) {
-          next[id] = stampIso;
-          anyChange = true;
+  const recordRun = useCallback(
+    (papers, runTimestamp, covered = null) => {
+      const ts = Number.isFinite(runTimestamp) ? runTimestamp : Date.now();
+      const stampIso = isoDateUTC(ts);
+      setIndex((prev) => {
+        const next = { ...prev };
+        let anyChange = false;
+        for (const paper of papers ?? []) {
+          const id = paper?.id;
+          if (!id || id.startsWith('_')) continue;
+          // First-wins: only record if this arxivId hasn't been seen before.
+          if (!next[id]) {
+            next[id] = stampIso;
+            anyChange = true;
+          }
         }
-      }
-      if (advanceCovered(next, covered)) anyChange = true;
-      // If nothing changed, return the same reference so React skips
-      // re-renders and we avoid an unnecessary persist round-trip.
-      if (!anyChange) return prev;
-      const pruned = pruneOldEntries(next, Date.now());
-      // Do NOT stamp _migratedAt here. The migration effect is the sole owner
-      // of the (_migratedAt, _dedupeVersion) sentinel pair, and it always sets
-      // both together. A recordRun firing during the migration window (before
-      // the effect resolves) used to stamp _migratedAt alone — leaving
-      // _dedupeVersion absent → initialVersion=0 + _migratedAt present on next
-      // mount → isVersionUpgrade=true → a full localStorage-clearing rebuild
-      // that erased these very entries. Omitting the stamp keeps the two
-      // sentinels from ever desyncing; pruneOldEntries already carries forward
-      // any sentinels already present in `prev`.
-      persistIndex(pruned);
-      return pruned;
-    });
-  }, []);
+        // Until the migration has read the earlier briefings, a run can start
+        // without knowing which date they covered. It then leaves the date to
+        // the migration, so the next run still catches up on that gap.
+        if (ready && advanceCovered(next, covered)) anyChange = true;
+        // If nothing changed, return the same reference so React skips
+        // re-renders and we avoid an unnecessary persist round-trip.
+        if (!anyChange) return prev;
+        const pruned = pruneOldEntries(next, Date.now());
+        // Do NOT stamp _migratedAt here. The migration effect is the sole owner
+        // of the (_migratedAt, _dedupeVersion) sentinel pair, and it always sets
+        // both together. A recordRun firing during the migration window (before
+        // the effect resolves) used to stamp _migratedAt alone — leaving
+        // _dedupeVersion absent → initialVersion=0 + _migratedAt present on next
+        // mount → isVersionUpgrade=true → a full localStorage-clearing rebuild
+        // that erased these very entries. Omitting the stamp keeps the two
+        // sentinels from ever desyncing; pruneOldEntries already carries forward
+        // any sentinels already present in `prev`.
+        persistIndex(pruned);
+        return pruned;
+      });
+    },
+    [ready]
+  );
 
   return { index, ready, recordRun };
 }

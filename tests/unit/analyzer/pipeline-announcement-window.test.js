@@ -144,20 +144,22 @@ describe('pipeline — a run that finds nothing relevant', () => {
   const coverage = { from: '2026-12-21', newest: '2026-12-22', through: '2026-12-22' };
 
   async function runWith(
-    verdicts,
-    { categoriesToScore = ['YES', 'MAYBE'], isDryRun = false } = {}
+    reply,
+    { categoriesToScore = ['YES', 'MAYBE'], isDryRun = false, useQuickFilter = true } = {}
   ) {
     const pipeline = setup({
       seenPapersIndex: { _coveredThrough: '2026-12-18' },
       papers,
       coverage,
-      config: { useQuickFilter: true, batchSize: 10, categoriesToScore },
+      config: { useQuickFilter, batchSize: 10, categoriesToScore },
     });
     const recordCovered = vi.fn();
     const { setReactContext, reactContext } = state();
     setReactContext({ ...reactContext, recordCovered });
-    if (verdicts) {
-      const data = { verdicts: verdicts.map((verdict, i) => ({ paperIndex: i + 1, verdict })) };
+    if (reply) {
+      const data = Array.isArray(reply)
+        ? { verdicts: reply.map((verdict, i) => ({ paperIndex: i + 1, verdict })) }
+        : reply;
       global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => data }));
     }
     await pipeline.startProcessing(isDryRun);
@@ -166,10 +168,24 @@ describe('pipeline — a run that finds nothing relevant', () => {
 
   it('moves the covered date, so the next run does not screen these days again', async () => {
     const recordCovered = await runWith(['NO', 'NO']);
-    expect(recordCovered).toHaveBeenCalledExactlyOnceWith('2026-12-22');
+    // The newest announcement's paper stays unseen.
+    expect(recordCovered).toHaveBeenCalledExactlyOnceWith('2026-12-22', [
+      expect.objectContaining({ id: 'a' }),
+    ]);
     expect(state().processing.errors[0]).toMatch(
       /passed the initial filter.*continues from Dec 22/
     );
+  });
+
+  it('moves the covered date when every score is 0', async () => {
+    const scores = papers.map((_, i) => ({
+      paperIndex: i + 1,
+      score: 0,
+      justification: 'Outside the profile.',
+    }));
+    const recordCovered = await runWith({ scores }, { useQuickFilter: false });
+    expect(recordCovered).toHaveBeenCalledOnce();
+    expect(state().processing.errors).toEqual([expect.stringMatching(/scored above 0/)]);
   });
 
   it('leaves the date alone when a paper got no verdict', async () => {

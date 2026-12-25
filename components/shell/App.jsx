@@ -300,7 +300,7 @@ export default function App() {
       briefingHistory,
       seenPapersIndex: seenPapers.index,
       seenPapersReady: seenPapers.ready,
-      recordCovered: (covered) => recordSeenRun([], Date.now(), covered),
+      recordCovered: (covered, papers) => recordSeenRun(papers, Date.now(), covered),
     });
   }, [
     profile,

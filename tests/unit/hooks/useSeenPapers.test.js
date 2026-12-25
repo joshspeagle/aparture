@@ -530,6 +530,7 @@ describe('useSeenPapers — migration-window concurrency (regression: audit-2d)'
           status: 200,
           json: async () => ({
             timestamp: Date.parse('2026-05-10T00:00:00Z'),
+            generationMetadata: { coverage: { through: '2026-05-08' } },
             briefing: { papers: [{ arxivId: 'migrated.001' }] },
           }),
         };
@@ -546,7 +547,8 @@ describe('useSeenPapers — migration-window concurrency (regression: audit-2d)'
     act(() => {
       result.current.recordRun(
         [{ id: 'recorded-during-window.999' }],
-        Date.parse('2026-05-18T00:00:00Z')
+        Date.parse('2026-05-18T00:00:00Z'),
+        '2026-05-18'
       );
     });
     expect(result.current.index['recorded-during-window.999']).toBe('2026-05-18');
@@ -560,6 +562,10 @@ describe('useSeenPapers — migration-window concurrency (regression: audit-2d)'
     // ...AND the entry recorded during the window survived (would be clobbered
     // by a wholesale setIndex(pruned) on migration completion).
     expect(result.current.index['recorded-during-window.999']).toBe('2026-05-18');
+
+    // The covered date is the earlier briefing's, so the next run still
+    // catches up on the days between.
+    expect(result.current.index._coveredThrough).toBe('2026-05-08');
 
     // localStorage reflects the merged result, not just the migrated set.
     const persisted = JSON.parse(window.localStorage.getItem('aparture-seen-papers-index'));

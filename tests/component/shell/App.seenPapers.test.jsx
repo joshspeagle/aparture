@@ -105,10 +105,11 @@ describe('App — seen-papers index wiring', () => {
     expect(storedIndex()._coveredThrough).toBe('2026-10-15');
   });
 
-  it('a run that found nothing relevant advances the covered date alone', async () => {
+  it('a run that found nothing relevant advances the covered date', async () => {
     const ctx = await renderReady();
-    await act(async () => ctx.recordCovered('2026-10-15'));
+    await act(async () => ctx.recordCovered('2026-10-15', [{ id: '2610.00006' }]));
     expect(storedIndex()._coveredThrough).toBe('2026-10-15');
+    expect(storedIndex()).toHaveProperty('2610.00006');
   });
 
   it('a dry-run briefing leaves the index alone', async () => {
