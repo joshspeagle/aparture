@@ -207,6 +207,32 @@ const MODELS = [
     outputPerMTok: 7.5,
     description: 'Substitute for Helium, which replaced it at the same price',
   },
+
+  // xAI has no low-cost model; 4.3 takes the 'small' role as the cheaper of the
+  // two. Its long-prompt price starts at exactly 200K tokens.
+  {
+    id: 'grok-4.7',
+    apiId: 'grok-4.7',
+    name: 'Grok 4.7',
+    provider: 'xAI',
+    role: 'main',
+    inputPerMTok: 2,
+    outputPerMTok: 6,
+    longPrompt: { above: 199_999, factor: 2 },
+    description: "xAI's most capable model, recommended for all text work. Always reasons",
+  },
+  {
+    id: 'grok-4.3',
+    apiId: 'grok-4.3',
+    name: 'Grok 4.3',
+    provider: 'xAI',
+    role: 'small',
+    inputPerMTok: 1.25,
+    outputPerMTok: 2.5,
+    longPrompt: { above: 199_999, factor: 2 },
+    description:
+      'Lower-priced Grok that reasons less. Small Claude and GPT models cost less for filtering and summaries',
+  },
 ];
 
 // The model each stage uses when one provider runs the whole pipeline, keyed
@@ -240,6 +266,15 @@ const STAGE_MODELS = {
     briefingModel: 'gpt-6.2-sol',
     notebookLMModel: 'gpt-6.2-sol',
   },
+  xAI: {
+    filterModel: 'grok-4.3',
+    scoringModel: 'grok-4.7',
+    postProcessingModel: 'grok-4.7',
+    pdfModel: 'grok-4.7',
+    quickSummaryModel: 'grok-4.3',
+    briefingModel: 'grok-4.7',
+    notebookLMModel: 'grok-4.7',
+  },
 };
 
 // The default for every slot on a fresh install, and the fallback wherever a
@@ -256,8 +291,8 @@ const AVAILABLE_MODELS = MODELS;
 const getModel = (modelId) => MODEL_REGISTRY[modelId];
 
 // Registry provider for a user-facing model id ('Anthropic' | 'OpenAI' |
-// 'Google'), or null when the id isn't registered. Callers own their own
-// fallback: the API routes default to Google, and the client-side barrier
+// 'Google' | 'xAI'), or null when the id isn't registered. Callers own their
+// own fallback: the API routes default to Google, and the client-side barrier
 // key in lib/analyzer/stages/support.js mirrors that so acquire/signal land
 // on the same rate-limit barrier.
 const providerForModel = (modelId) => {
