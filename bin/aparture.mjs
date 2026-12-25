@@ -86,6 +86,13 @@ async function cmdFetch(flags) {
   const { ensureDomParser, headlessPassword, createArxivFetch } =
     await import('../lib/headless/runtime.js');
   const { buildHarvestWindow } = await import('../lib/arxiv/window.js');
+  const {
+    announcementDaysSince,
+    coverageOf,
+    coveredThrough,
+    formatCoverage,
+    withoutCaughtUpRepeats,
+  } = await import('../lib/arxiv/coverage.js');
   const { harvest } = await import('../lib/arxiv/ingest.js');
   const { harvestOai } = await import('../lib/arxiv/harvestOai.js');
   const { fetchAtom } = await import('../lib/arxiv/fetchAtom.js');
@@ -109,10 +116,18 @@ async function cmdFetch(flags) {
   }
 
   const now = flags.now ? new Date(flags.now) : new Date();
-  const window = buildHarvestWindow(config, now);
+  const seenIndex = readJson(flags.seen, {});
+  const window = buildHarvestWindow(config, {
+    now,
+    coveredThrough: coveredThrough(seenIndex),
+    latestOnly: flags['latest-only'] === true,
+  });
   log(
     `harvesting ${window.selectedSubcategories.length} categories, ` +
-      `OAI window ${window.from}..${window.until}, ${window.targetDaysBack} day(s) of content`
+      (window.since
+        ? `papers announced since ${window.since} ` +
+          `(about ${announcementDaysSince(window.since, window.today)} announcements)`
+        : `the newest ${window.targetDaysBack} announcement(s)`)
   );
 
   const result = await harvest(window, {
@@ -123,19 +138,24 @@ async function cmdFetch(flags) {
     fetchAtomImpl: (args) => fetchAtom({ ...args, fetchImpl: routeFetch }),
   });
 
-  const seenIndex = readJson(flags.seen, {});
   const keepDuplicates = flags['keep-duplicates'] === true;
-  const dedupe = applyDedupe(result.papers, seenIndex, !keepDuplicates);
+  const found = keepDuplicates
+    ? withoutCaughtUpRepeats(result.papers, seenIndex, result.coverage)
+    : result.papers;
+  const dedupe = applyDedupe(found, seenIndex, !keepDuplicates);
 
   const perCategory = {};
   for (const p of dedupe.kept) {
     perCategory[p.fetchedCategory] = (perCategory[p.fetchedCategory] ?? 0) + 1;
   }
-  const v1Dates = [...new Set(dedupe.kept.map((p) => p.published))].sort();
+  const coverage = coverageOf(dedupe.kept, result.coverage);
+  const announced = coverage?.from ? formatCoverage(coverage.from, coverage.to) : '-';
+  const v1Dates = [...new Set(dedupe.kept.map((p) => p.published.slice(0, 10)))].sort();
 
   const out = {
     generatedAt: new Date().toISOString(),
     window,
+    coverage,
     modeUsed: result.modeUsed,
     v1Dates,
     counts: {
@@ -148,7 +168,7 @@ async function cmdFetch(flags) {
     papers: dedupe.kept.map((p) => ({ ...p, links: paperLinks(p.id) })),
   };
   log(
-    `${out.counts.kept} papers (v1 ${v1Dates[0] ?? '-'}..${v1Dates.at(-1) ?? '-'}; ` +
+    `${out.counts.kept} papers (announced ${announced}; ` +
       `${out.counts.duplicates} duplicates removed; mode ${result.modeUsed})`
   );
   writeOut(flags.out, out);
@@ -633,6 +653,8 @@ async function cmdRender(flags) {
 const SEEN_WINDOW_DAYS = 90;
 
 async function cmdRecord(flags) {
+  const { advanceCovered } = await import('../lib/arxiv/coverage.js');
+  const { shiftIsoDate } = await import('../lib/arxiv/window.js');
   const runDir = flags.run;
   if (!runDir) throw new Error('record: --run <run dir> is required');
   const stateDir = flags.state ?? path.resolve(runDir, '..', '..');
@@ -640,6 +662,10 @@ async function cmdRecord(flags) {
   const briefing = readJson(path.join(runDir, 'briefing.json'), null);
   const validation = readJson(path.join(runDir, 'validation.json'), null);
   if (!candidates) throw new Error('record: no candidates.json in the run directory');
+  // Refuse before seen.json is written, so the papers can be fetched again.
+  if (briefing && validation && !validation.ok) {
+    throw new Error('record: refusing to archive a briefing that failed validation');
+  }
   const runDate = briefing?.date ?? path.basename(runDir);
 
   // seen.json: earliest date wins; prune to the rolling window.
@@ -652,9 +678,9 @@ async function cmdRecord(flags) {
       seen[p.id] = runDate;
     }
   }
-  const cutoff = new Date(`${runDate}T00:00:00Z`);
-  cutoff.setUTCDate(cutoff.getUTCDate() - SEEN_WINDOW_DAYS);
-  const cutoffDate = cutoff.toISOString().slice(0, 10);
+  // The next fetch continues from the newest announcement briefed here.
+  if (briefing) advanceCovered(seen, candidates.coverage?.through);
+  const cutoffDate = shiftIsoDate(runDate, -SEEN_WINDOW_DAYS);
   let pruned = 0;
   for (const [id, date] of Object.entries(seen)) {
     if (!id.startsWith('_') && date < cutoffDate) {
@@ -666,9 +692,6 @@ async function cmdRecord(flags) {
 
   let archived = null;
   if (briefing) {
-    if (validation && !validation.ok) {
-      throw new Error('record: refusing to archive a briefing that failed validation');
-    }
     const dir = path.join(stateDir, 'briefings');
     fs.mkdirSync(dir, { recursive: true });
     archived = path.join(dir, `${runDate}.json`);
@@ -734,9 +757,13 @@ Commands:
   fetch     Harvest arXiv for the configured categories, drop papers already
             seen, and write candidates JSON.
             --categories a,b,c | --config <config.json>
-            --days N            days of content (default 1)
+            --days N            newest announcements to include (default 1).
+                                Every announcement since the last recorded
+                                briefing is included as well, up to 30 days
+            --latest-only       the newest announcement alone
             --semantics submitted-only|submitted-or-updated
-            --seen <seen.json>  arxivId -> first-seen date; matches are dropped
+            --seen <seen.json>  first-seen dates and the covered announcement
+                                date; papers listed there are dropped
             --keep-duplicates   keep matches instead of dropping them
             --out <file>        output JSON (default stdout)
             --chunks N          also write N plain-text chunks for parallel triage
@@ -766,8 +793,9 @@ Commands:
             --model <name>      the writing model, named in the colophon
             --standalone        a full HTML document that opens directly
                                 in a browser (default: the page body only)
-  record    Add harvested ids to seen.json (90-day window), archive the
-            briefing into <state>/briefings/. Refuses a failed validation.
+  record    Add harvested ids (90-day window) and the covered announcement
+            date to seen.json, and archive the briefing into
+            <state>/briefings/. Refuses a failed validation.
             --run <run dir> [--state <dir>] [--prune-run]
   ingest    Turn the briefing page's feedback documents into events in
             <state>/feedback.jsonl (idempotent via feedback-cursor.json).

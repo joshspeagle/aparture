@@ -107,6 +107,16 @@ describe('parseOaiRecord', () => {
     const paper = parseOaiRecord(parseFirstRecord(xml));
     expect(paper.published).toBe('2023-09-18');
     expect(paper.updated).toBe('2026-05-05');
+    expect(paper.revised).toBe(true);
+  });
+
+  it('keeps the announcement date and recognizes a first version', () => {
+    const xml = buildRecordXml({
+      versions: [{ seq: 'v1', date: 'Mon, 27 Apr 2026 12:00:00 GMT' }],
+    });
+    const paper = parseOaiRecord(parseFirstRecord(xml));
+    expect(paper.announced).toBe('2026-04-29');
+    expect(paper.revised).toBe(false);
   });
 
   it('handles single author and no commas', () => {

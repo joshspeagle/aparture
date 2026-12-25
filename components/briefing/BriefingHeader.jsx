@@ -1,4 +1,5 @@
 import TestModeBadge from '../ui/TestModeBadge.jsx';
+import { formatCoverage } from '../../lib/arxiv/coverage.js';
 
 // One-line claims-check status for the reading view, so an unaudited or
 // flagged briefing is visible without opening "Generation details".
@@ -22,6 +23,7 @@ export default function BriefingHeader({
   date,
   papersInFocus,
   papersScreened,
+  coverage = null,
   readingTimeMinutes,
   testMode = false,
   audit = null,
@@ -40,7 +42,9 @@ export default function BriefingHeader({
             predating generationMetadata.papersScreened) — omit the segment
             rather than showing a misleading "0 screened". */}
         {papersInFocus} papers in focus ·{' '}
-        {papersScreened != null && <>{papersScreened} screened · </>}~{readingTimeMinutes} min
+        {papersScreened != null && <>{papersScreened} screened · </>}
+        {coverage?.from && <>announced {formatCoverage(coverage.from, coverage.to)} · </>}~
+        {readingTimeMinutes} min
         {audit && (
           <>
             {' · '}

@@ -62,6 +62,8 @@ export default function BriefingView({
   // null (the default) means "not recorded" — BriefingHeader omits the
   // "· N screened" segment rather than rendering a misleading 0.
   papersScreened = null,
+  // { from, to } announcement dates, or null for older briefings.
+  coverage = null,
   testMode = false,
   // { kind, text } from summarizeAudit(generationMetadata), or null.
   audit = null,
@@ -124,6 +126,7 @@ export default function BriefingView({
         date={date}
         papersInFocus={papers.length}
         papersScreened={papersScreened}
+        coverage={coverage}
         readingTimeMinutes={readingTimeMinutes}
         testMode={testMode}
         audit={audit}

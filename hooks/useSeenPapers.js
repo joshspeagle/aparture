@@ -2,7 +2,11 @@
 // read on mount, in-memory state, persist via safeSetItem, prune to a 90-day
 // rolling window on every write.
 //
-// Index shape: { [arxivId]: 'YYYY-MM-DD', _migratedAt: <ms-ts>, _dedupeVersion: <int> }
+// Index shape: { [arxivId]: 'YYYY-MM-DD', _migratedAt: <ms-ts>, _dedupeVersion: <int>,
+//                _coveredThrough: 'YYYY-MM-DD' }
+//   - _coveredThrough is the newest arXiv announcement date covered by a saved
+//     briefing, or by a run that found nothing relevant. The next run
+//     continues from it (lib/arxiv/coverage.js).
 //   - Keys starting with '_' are reserved metadata (skipped by prune + dedupe lookups).
 //   - Values are ISO `YYYY-MM-DD` strings (UTC) so lexicographic compare = date compare.
 //
@@ -27,6 +31,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { safeSetItem } from '../lib/persistence/safeStorage.js';
 import { encodePasswordHeader } from '../lib/auth/passwordHeader.js';
 import { AnalysisWorkerPool } from '../lib/analyzer/rateLimit.js';
+import { COVERED_THROUGH_KEY, advanceCovered } from '../lib/arxiv/coverage.js';
 import { papersFromBriefing } from '../lib/seenPapers/papersFromBriefing.js';
 
 const STORAGE_KEY = 'aparture-seen-papers-index';
@@ -171,6 +176,7 @@ async function migrateFromBriefings({ password, signal }) {
         // Earliest-date-wins: keep the oldest known sighting across briefings.
         if (!existing || iso < existing) merged[arxivId] = iso;
       }
+      if (papers.length > 0) advanceCovered(merged, entry.generationMetadata?.coverage?.through);
     } catch (err) {
       console.warn(`[useSeenPapers migration] briefing ${id} fetch threw:`, err);
       anyFailed = true;
@@ -192,7 +198,7 @@ async function migrateFromBriefings({ password, signal }) {
  * @returns {{
  *   index: Record<string, string>,
  *   ready: boolean,
- *   recordRun: (papers: Array<{id?: string}>, runTimestamp: number) => void,
+ *   recordRun: (papers: Array<{id?: string}>, runTimestamp: number, covered?: string) => void,
  * }}
  *   `index` is the live `{arxivId → ISO date}` map plus `_migratedAt` and
  *   `_dedupeVersion` metadata keys. `ready` flips true once the one-time
@@ -269,6 +275,7 @@ export function useSeenPapers({ password = '' } = {}) {
       // for shared IDs and ignores `_`-prefixed sentinels (re-stamped below).
       setIndex((prev) => {
         const merged = mergeEarliestWins(prev, migrated);
+        advanceCovered(merged, migrated[COVERED_THROUGH_KEY]);
         merged._migratedAt = Date.now();
         merged._dedupeVersion = CURRENT_DEDUPE_VERSION;
         const pruned = pruneOldEntries(merged, Date.now());
@@ -296,7 +303,8 @@ export function useSeenPapers({ password = '' } = {}) {
   // so React skips re-renders and persist round-trips on overlapping runs.
   // Persists via safeSetItem; quota failures log but preserve in-memory
   // state for the session.
-  const recordRun = useCallback((papers, runTimestamp) => {
+  // `covered` (YYYY-MM-DD, optional) only ever moves forward.
+  const recordRun = useCallback((papers, runTimestamp, covered = null) => {
     const ts = Number.isFinite(runTimestamp) ? runTimestamp : Date.now();
     const stampIso = isoDateUTC(ts);
     setIndex((prev) => {
@@ -311,7 +319,8 @@ export function useSeenPapers({ password = '' } = {}) {
           anyChange = true;
         }
       }
-      // If no new IDs were added, return the same reference so React skips
+      if (advanceCovered(next, covered)) anyChange = true;
+      // If nothing changed, return the same reference so React skips
       // re-renders and we avoid an unnecessary persist round-trip.
       if (!anyChange) return prev;
       const pruned = pruneOldEntries(next, Date.now());

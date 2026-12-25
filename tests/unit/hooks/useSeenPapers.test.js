@@ -122,6 +122,19 @@ describe('useSeenPapers — recordRun', () => {
     expect(parsed._migratedAt).toBeDefined();
   });
 
+  it('moves the covered announcement date forward only', () => {
+    const { result } = renderHook(() => useSeenPapers({ password: 'pw' }));
+    const record = (covered) => act(() => result.current.recordRun([], Date.now(), covered));
+    record('2026-05-14');
+    expect(result.current.index._coveredThrough).toBe('2026-05-14');
+    record('2026-05-12');
+    record(undefined);
+    expect(result.current.index._coveredThrough).toBe('2026-05-14');
+    record('2026-05-15');
+    const stored = JSON.parse(window.localStorage.getItem('aparture-seen-papers-index'));
+    expect(stored._coveredThrough).toBe('2026-05-15');
+  });
+
   it('skips paper entries without an id', () => {
     const { result } = renderHook(() => useSeenPapers({ password: 'pw' }));
     act(() => {
@@ -252,6 +265,7 @@ describe('useSeenPapers — migration from existing briefings', () => {
     const briefings = {
       'brief-1': {
         timestamp: Date.parse('2026-05-10T00:00:00Z'),
+        generationMetadata: { coverage: { through: '2026-05-08' } },
         briefing: { papers: [{ arxivId: '2605.14205' }] },
         pipelineArchive: {
           filterResults: {
@@ -263,10 +277,16 @@ describe('useSeenPapers — migration from existing briefings', () => {
       },
       'brief-2': {
         timestamp: Date.parse('2026-05-12T00:00:00Z'),
+        generationMetadata: { coverage: { through: '2026-05-11' } },
         briefing: { papers: [{ arxivId: '2605.14211' }] },
         pipelineArchive: {
           filterResults: { yes: [], maybe: [{ id: '2605.14210' }], no: [] },
         },
+      },
+      'dry-run': {
+        timestamp: Date.parse('2026-05-13T00:00:00Z'),
+        generationMetadata: { testMode: true, coverage: { through: '2026-05-13' } },
+        briefing: { papers: [{ arxivId: '2605.99999' }] },
       },
     };
 
@@ -294,6 +314,8 @@ describe('useSeenPapers — migration from existing briefings', () => {
     expect(result.current.index['2605.14299']).toBe('2026-05-10');
     // Briefed paper from brief-2
     expect(result.current.index['2605.14211']).toBe('2026-05-12');
+    // The newest announcement date of the real briefings.
+    expect(result.current.index._coveredThrough).toBe('2026-05-11');
     expect(result.current.index._migratedAt).toBeDefined();
     expect(result.current.index._dedupeVersion).toBe(3);
   });

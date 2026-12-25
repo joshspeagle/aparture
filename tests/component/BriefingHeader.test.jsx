@@ -34,6 +34,21 @@ describe('BriefingHeader', () => {
     expect(screen.getByText(/~14 min/)).toBeInTheDocument();
   });
 
+  it('states the announcement dates when they were recorded', () => {
+    render(
+      <BriefingHeader
+        date="December 23, 2026"
+        papersInFocus={5}
+        papersScreened={300}
+        coverage={{ from: '2026-12-18', to: '2026-12-22', through: '2026-12-23' }}
+        readingTimeMinutes={14}
+      />
+    );
+    expect(
+      screen.getByText(/300 screened · announced Dec 18 to Dec 22 · ~14 min/)
+    ).toBeInTheDocument();
+  });
+
   it('still renders a genuine zero screened count', () => {
     render(
       <BriefingHeader

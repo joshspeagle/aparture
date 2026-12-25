@@ -56,9 +56,20 @@ describe('papersFromBriefing', () => {
     expect(papersFromBriefing(entry).map((p) => p.id)).toEqual(['b.1']);
   });
 
-  it('returns nothing for test-mode (dry-run) briefings — they must not feed the dedupe index', () => {
+  it('includes the scored papers, the only record of a run without the quick filter', () => {
     const entry = {
-      generationMetadata: { testMode: true },
+      briefing: { papers: [{ arxivId: 'b.1' }] },
+      pipelineArchive: { filterResults: null, scoredPapers: [{ id: 'b.1' }, { id: 's.1' }] },
+    };
+    expect(papersFromBriefing(entry).map((p) => p.id)).toEqual(['b.1', 's.1']);
+  });
+
+  it.each([
+    ['dry runs', { testMode: true }],
+    ['minimal tests', { minimalTest: true }],
+  ])('returns nothing for %s, which must not feed the dedupe index', (_label, metadata) => {
+    const entry = {
+      generationMetadata: metadata,
       briefing: { papers: [{ arxivId: 'real.1' }] },
       pipelineArchive: {
         filterResults: { yes: [{ id: 'y.1' }], maybe: [], no: [{ id: 'n.1' }] },

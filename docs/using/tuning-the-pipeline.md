@@ -191,7 +191,7 @@ Papers are committed to the seen-papers index only when a **briefing is saved** 
 
 When duplicate removal is enabled, note how profile edits and subcategory fill-ups interact with the 90-day index:
 
-- **Profile updates do not resurrect previously filtered papers**: A paper marked `NO` under an earlier profile remains in the 90-day seen-papers index after you broaden your profile; disable **Remove duplicate papers** temporarily for one run if you want to re-evaluate recent days against a newly rewritten profile.
+- **Profile updates do not resurrect previously filtered papers**: A paper marked `NO` under an earlier profile remains in the 90-day seen-papers index after you broaden your profile; disable **Remove duplicate papers** for one run, and raise **Days to Look Back** to the number of announcements you want, to re-evaluate recent papers against a newly rewritten profile.
 - **Subcategory fill-ups run before deduplication**: Because Stage 1 checks `minPapersPerSubcategory` before the in-memory deduplication pass removes previously seen papers, a subcategory whose recent papers were already seen in yesterday's run may end up with fewer than `minPapersPerSubcategory` net papers after deduplication.
 
 ## A few common configurations

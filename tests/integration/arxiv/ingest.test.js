@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest';
 import { harvest } from '../../../lib/arxiv/ingest.js';
+import { buildHarvestWindow } from '../../../lib/arxiv/window.js';
 import { ArxivThrottledError } from '../../../lib/arxiv/errors.js';
 
 // No-op inter-request spacing so multi-request tests don't actually sleep the
@@ -17,6 +18,17 @@ const examplePaper = (id, fetchedCategory) => ({
   categories: [fetchedCategory],
   pdfUrl: `https://export.arxiv.org/pdf/${id}.pdf`,
   fetchedCategory,
+});
+
+// A record as OAI-PMH reports it, with the date arXiv announced it.
+const announcedPaper = (id, category, published, announced, extra = {}) => ({
+  ...examplePaper(id, ''),
+  categories: [category],
+  published,
+  updated: published,
+  announced,
+  revised: false,
+  ...extra,
 });
 
 const baseWindow = {
@@ -328,10 +340,10 @@ describe('ingest.harvest — jittered inter-request spacing', () => {
       .fn()
       .mockResolvedValueOnce([{ ...examplePaper('seed', ''), categories: ['cs.GT'] }])
       .mockResolvedValueOnce([
-        { ...examplePaper('f1', ''), categories: ['cs.GT'] },
-        { ...examplePaper('f2', ''), categories: ['cs.GT'] },
-        { ...examplePaper('f3', ''), categories: ['cs.GT'] },
-        { ...examplePaper('f4', ''), categories: ['cs.GT'] },
+        announcedPaper('f1', 'cs.GT', '2026-04-24', '2026-04-27'),
+        announcedPaper('f2', 'cs.GT', '2026-04-24', '2026-04-27'),
+        announcedPaper('f3', 'cs.GT', '2026-04-24', '2026-04-27'),
+        announcedPaper('f4', 'cs.GT', '2026-04-24', '2026-04-27'),
       ]);
     const sleepImpl = vi.fn().mockResolvedValue();
 
@@ -505,10 +517,10 @@ describe('ingest.harvest — fill-ups', () => {
       .mockResolvedValueOnce([{ ...examplePaper('seed', ''), categories: ['cs.GT'] }])
       // Narrow cs:cs:GT fill-up returns 4 more cs.GT papers
       .mockResolvedValueOnce([
-        { ...examplePaper('f1', ''), categories: ['cs.GT'] },
-        { ...examplePaper('f2', ''), categories: ['cs.GT'] },
-        { ...examplePaper('f3', ''), categories: ['cs.GT'] },
-        { ...examplePaper('f4', ''), categories: ['cs.GT'] },
+        announcedPaper('f1', 'cs.GT', '2026-04-24', '2026-04-27'),
+        announcedPaper('f2', 'cs.GT', '2026-04-24', '2026-04-27'),
+        announcedPaper('f3', 'cs.GT', '2026-04-24', '2026-04-27'),
+        announcedPaper('f4', 'cs.GT', '2026-04-24', '2026-04-27'),
       ]);
 
     const result = await harvest(
@@ -618,6 +630,30 @@ describe('ingest.harvest — cache', () => {
     expect(result.papers).toHaveLength(1);
   });
 
+  it('does not reuse an open-ended OAI harvest on the next day', async () => {
+    const harvestOaiImpl = vi.fn().mockResolvedValue([]);
+    const config = {
+      selectedCategories: ['cs.AI'],
+      arxivIngestion: 'oai-only',
+      arxivCacheTtlMinutes: 1440,
+      lookbackExtensions: [],
+    };
+    for (const now of ['2026-05-06T22:00:00Z', '2026-05-06T23:00:00Z', '2026-05-07T02:00:00Z']) {
+      const window = buildHarvestWindow(config, {
+        now: new Date(now),
+        coveredThrough: '2026-05-05',
+      });
+      await harvest(window, {
+        password: 'pw',
+        abortSignal: { aborted: false },
+        harvestOaiImpl,
+        fetchAtomImpl: vi.fn(),
+        sleepImpl: noSleep,
+      });
+    }
+    expect(harvestOaiImpl).toHaveBeenCalledTimes(2);
+  });
+
   it('atom-only cacheTtlMinutes: 0 disables the broad Atom cache', async () => {
     const atomWindow = {
       ...baseWindow,
@@ -656,12 +692,7 @@ describe('ingest.harvest — windowSemantics', () => {
         published: '2026-04-28',
         updated: '2026-04-28',
       },
-      {
-        ...examplePaper('OLD-V2', ''),
-        categories: ['cs.AI'],
-        published: '2025-01-01',
-        updated: '2026-04-28',
-      },
+      announcedPaper('OLD-V2', 'cs.AI', '2025-01-01', '2026-04-29', { revised: true }),
     ]);
 
     const result = await harvest(
@@ -698,18 +729,8 @@ describe('ingest.harvest — windowSemantics', () => {
         },
       ])
       .mockResolvedValueOnce([
-        {
-          ...examplePaper('NEW-FILLUP', ''),
-          categories: ['cs.GT'],
-          published: '2026-04-26',
-          updated: '2026-04-26',
-        },
-        {
-          ...examplePaper('OLD-V2-IN-FILLUP', ''),
-          categories: ['cs.GT'],
-          published: '2024-01-01',
-          updated: '2026-04-26',
-        },
+        announcedPaper('NEW-FILLUP', 'cs.GT', '2026-04-24', '2026-04-27'),
+        announcedPaper('OLD-V2-IN-FILLUP', 'cs.GT', '2024-01-01', '2026-04-27', { revised: true }),
       ]);
 
     const result = await harvest(
@@ -747,12 +768,7 @@ describe('ingest.harvest — windowSemantics', () => {
         },
       ])
       .mockResolvedValueOnce([
-        {
-          ...examplePaper('OLD-V2-IN-FILLUP', ''),
-          categories: ['cs.GT'],
-          published: '2024-01-01',
-          updated: '2026-04-26',
-        },
+        announcedPaper('OLD-V2-IN-FILLUP', 'cs.GT', '2024-01-01', '2026-04-27', { revised: true }),
       ]);
 
     const result = await harvest(
@@ -786,12 +802,7 @@ describe('ingest.harvest — windowSemantics', () => {
         published: '2026-04-28',
         updated: '2026-04-28',
       },
-      {
-        ...examplePaper('OLD-V2', ''),
-        categories: ['cs.AI'],
-        published: '2025-01-01',
-        updated: '2026-04-28',
-      },
+      announcedPaper('OLD-V2', 'cs.AI', '2025-01-01', '2026-04-29', { revised: true }),
     ]);
 
     const result = await harvest(
@@ -813,531 +824,131 @@ describe('ingest.harvest — windowSemantics', () => {
   });
 });
 
-describe('ingest.harvest — Atom fallback window (un-widened in submitted-only)', () => {
-  // Atom's submittedDate query filters on v1 server-side, so the
-  // announce-lag widening the OAI path needs only burns the 300-result
-  // unpaginated budget on days the user didn't ask for — for cs.LG-scale
-  // categories that silently truncates the target day and can skew the v1
-  // anchor. The Atom driver must receive the UN-widened v1 target window.
-
-  it('atom-only + submitted-only: fetchAtom receives the un-widened target window', async () => {
-    const fetchAtomImpl = vi.fn().mockResolvedValue([
-      {
-        ...examplePaper('A', 'cs.LG'),
-        published: '2026-05-07',
-        updated: '2026-05-07',
-      },
-    ]);
-
-    await harvest(
-      {
-        ...baseWindow,
-        mode: 'atom-only',
-        selectedSubcategories: ['cs.LG'],
-        windowSemantics: 'submitted-only',
-        // Production shape: from is lag-widened 7 days past the 1-day target.
-        from: '2026-04-30',
-        until: '2026-05-07',
-        targetDaysBack: 1,
-      },
-      {
-        password: 'pw',
-        abortSignal: { aborted: false },
-        fetchAtomImpl,
-        harvestOaiImpl: vi.fn(),
-        sleepImpl: noSleep,
-      }
-    );
-
-    // Un-widened: [until - (targetDaysBack - 1), until] = [2026-05-07, 2026-05-07].
-    expect(fetchAtomImpl).toHaveBeenCalledTimes(1);
-    expect(fetchAtomImpl.mock.calls[0][0]).toMatchObject({
-      from: '2026-05-07',
-      until: '2026-05-07',
-    });
+describe('ingest.harvest — Atom requests', () => {
+  // Atom selects on submission date and returns at most 300 papers, so it is
+  // asked for the submission dates that the wanted announcements can hold.
+  const deps = (fetchAtomImpl, harvestOaiImpl = vi.fn()) => ({
+    password: 'pw',
+    abortSignal: { aborted: false },
+    fetchAtomImpl,
+    harvestOaiImpl,
+    sleepImpl: noSleep,
+  });
+  // Thursday. Announcement dates run Monday to Friday.
+  const config = {
+    selectedCategories: ['cs.LG'],
+    arxivIngestion: 'atom-only',
+    arxivCacheTtlMinutes: 0,
+    lookbackExtensions: [],
+  };
+  const now = new Date('2026-05-07T12:00:00Z');
+  const requested = (mock) => mock.mock.calls.map(([{ from, until }]) => [from, until]);
+  const atomPaper = (id, published) => ({
+    ...examplePaper(id, 'cs.LG'),
+    published,
+    updated: published,
+    revised: false,
   });
 
-  it('auto-mode Atom fallback also receives the un-widened window (OAI keeps the widened one)', async () => {
+  it('asks a first run for the submission dates of the newest announcements', async () => {
+    const fetchAtomImpl = vi.fn().mockResolvedValue([atomPaper('A', '2026-05-06T12:00:00Z')]);
+    await harvest(buildHarvestWindow(config, { now }), deps(fetchAtomImpl));
+    expect(requested(fetchAtomImpl)).toEqual([['2026-05-02', '2026-05-07']]);
+  });
+
+  it('asks a later run for everything since the covered announcement', async () => {
+    const fetchAtomImpl = vi.fn().mockResolvedValue([]);
+    const window = buildHarvestWindow(config, { now, coveredThrough: '2026-04-30' });
+    const result = await harvest(window, deps(fetchAtomImpl));
+    expect(requested(fetchAtomImpl)).toEqual([['2026-04-26', '2026-05-07']]);
+    expect(result.coverage.through).toBe('2026-04-30');
+  });
+
+  it('reaches back once more when a first run finds nothing recent', async () => {
+    const fetchAtomImpl = vi
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        atomPaper('NEWEST', '2026-04-30T12:00:00Z'),
+        atomPaper('EARLIER', '2026-04-29T12:00:00Z'),
+      ]);
+    const result = await harvest(buildHarvestWindow(config, { now }), deps(fetchAtomImpl));
+    expect(requested(fetchAtomImpl)).toEqual([
+      ['2026-05-02', '2026-05-07'],
+      ['2026-04-30', '2026-05-07'],
+    ]);
+    expect(result.papers.map((p) => p.id)).toEqual(['NEWEST']);
+  });
+
+  it('uses the same dates when auto mode falls back from OAI', async () => {
     const harvestOaiImpl = vi.fn().mockRejectedValueOnce(new ArxivThrottledError('rate limit'));
-    const fetchAtomImpl = vi.fn().mockResolvedValue([
-      {
-        ...examplePaper('A', 'cs.LG'),
-        published: '2026-05-05',
-        updated: '2026-05-05',
-      },
+    const fetchAtomImpl = vi.fn().mockResolvedValue([atomPaper('A', '2026-05-06T12:00:00Z')]);
+    const window = buildHarvestWindow({ ...config, arxivIngestion: 'auto' }, { now });
+    await harvest(window, deps(fetchAtomImpl, harvestOaiImpl));
+    expect(requested(harvestOaiImpl)).toEqual([['2026-04-30', null]]);
+    expect(requested(fetchAtomImpl)).toEqual([['2026-05-02', '2026-05-07']]);
+  });
+
+  it('halves a full range down to an hour, spacing each request, then warns', async () => {
+    // The range is in UTC wherever the reader is.
+    vi.stubEnv('TZ', 'Pacific/Kiritimati');
+    onTestFinished(() => vi.unstubAllEnvs());
+    const fetchAtomImpl = vi.fn(async ({ from, until, onTruncated }) => {
+      onTruncated?.();
+      return [atomPaper(`${from}-${until}`, '2026-05-06T12:00:00Z')];
+    });
+    const sleepImpl = vi.fn(noSleep);
+    const waitForResume = vi.fn(async () => {});
+    const window = {
+      ...baseWindow,
+      from: '2026-05-07T08:00',
+      until: '2026-05-07T10:00',
+      selectedSubcategories: ['cs.LG'],
+    };
+    await harvest(window, { ...deps(fetchAtomImpl), sleepImpl, waitForResume });
+    // The hour-long requests get no onTruncated, so the driver warns.
+    expect(
+      fetchAtomImpl.mock.calls.map(([a]) => [a.from, a.until, Boolean(a.onTruncated)])
+    ).toEqual([
+      ['2026-05-07T08:00', '2026-05-07T10:00', true],
+      ['2026-05-07T08:00', '2026-05-07T09:00', false],
+      ['2026-05-07T09:00', '2026-05-07T10:00', false],
     ]);
-
-    await harvest(
-      {
-        ...baseWindow,
-        mode: 'auto',
-        selectedSubcategories: ['cs.LG'],
-        windowSemantics: 'submitted-only',
-        from: '2026-04-28',
-        until: '2026-05-07',
-        targetDaysBack: 3,
-      },
-      {
-        password: 'pw',
-        abortSignal: { aborted: false },
-        harvestOaiImpl,
-        fetchAtomImpl,
-        sleepImpl: noSleep,
-      }
-    );
-
-    // The failed OAI attempt got the widened window as-is…
-    expect(harvestOaiImpl.mock.calls[0][0]).toMatchObject({
-      from: '2026-04-28',
-      until: '2026-05-07',
-    });
-    // …while the Atom fallback fetches only the 3-day v1 target.
-    expect(fetchAtomImpl.mock.calls[0][0]).toMatchObject({
-      from: '2026-05-05',
-      until: '2026-05-07',
-    });
-  });
-
-  it('submitted-or-updated keeps the caller-provided window for Atom', async () => {
-    const fetchAtomImpl = vi.fn().mockResolvedValue([]);
-
-    await harvest(
-      {
-        ...baseWindow,
-        mode: 'atom-only',
-        selectedSubcategories: ['cs.LG'],
-        windowSemantics: 'submitted-or-updated',
-        from: '2026-05-05',
-        until: '2026-05-07',
-        targetDaysBack: 3,
-      },
-      {
-        password: 'pw',
-        abortSignal: { aborted: false },
-        fetchAtomImpl,
-        harvestOaiImpl: vi.fn(),
-        sleepImpl: noSleep,
-      }
-    );
-
-    expect(fetchAtomImpl.mock.calls[0][0]).toMatchObject({
-      from: '2026-05-05',
-      until: '2026-05-07',
-    });
-  });
-
-  it('legacy path without targetDaysBack keeps the window as-is', async () => {
-    const fetchAtomImpl = vi.fn().mockResolvedValue([]);
-
-    await harvest(
-      {
-        ...baseWindow,
-        mode: 'atom-only',
-        selectedSubcategories: ['cs.LG'],
-        windowSemantics: 'submitted-only',
-        from: '2026-04-28',
-        until: '2026-04-29',
-      },
-      {
-        password: 'pw',
-        abortSignal: { aborted: false },
-        fetchAtomImpl,
-        harvestOaiImpl: vi.fn(),
-        sleepImpl: noSleep,
-      }
-    );
-
-    expect(fetchAtomImpl.mock.calls[0][0]).toMatchObject({
-      from: '2026-04-28',
-      until: '2026-04-29',
-    });
+    expect(sleepImpl).toHaveBeenCalledTimes(2);
+    expect(waitForResume).toHaveBeenCalledTimes(3);
   });
 });
 
-describe('ingest.harvest — Atom anchor fallback (empty un-widened window)', () => {
-  // The un-widened fast path asks Atom for only [until - (targetDaysBack-1),
-  // until]. On a day with no announcements in that slice (Monday, daysBack=1)
-  // the broad fetch returns zero v1 days and the anchor would default to
-  // window.until — degrading the run into mislabeled fill-up grab-bags. The
-  // orchestrator must re-fetch ONCE with the widened window.from before
-  // computing the anchor.
-
-  it('re-fetches with the widened window when the un-widened broad Atom fetch has zero v1 days, and anchors correctly', async () => {
-    const fetchAtomImpl = vi
-      .fn()
-      // Un-widened [2026-05-07, 2026-05-07]: nothing announced.
-      .mockResolvedValueOnce([])
-      // Widened [2026-04-30, 2026-05-07]: Friday's papers show up.
-      .mockResolvedValueOnce([
-        {
-          ...examplePaper('FRIDAY-A', 'cs.LG'),
-          published: '2026-05-02',
-          updated: '2026-05-02',
-        },
-        {
-          ...examplePaper('THURSDAY-B', 'cs.LG'),
-          published: '2026-05-01',
-          updated: '2026-05-01',
-        },
-      ]);
-
-    const result = await harvest(
-      {
-        ...baseWindow,
-        mode: 'atom-only',
-        selectedSubcategories: ['cs.LG'],
-        windowSemantics: 'submitted-only',
-        from: '2026-04-30',
-        until: '2026-05-07',
-        targetDaysBack: 1,
-      },
-      {
-        password: 'pw',
-        abortSignal: { aborted: false },
-        fetchAtomImpl,
-        harvestOaiImpl: vi.fn(),
-        sleepImpl: noSleep,
-      }
-    );
-
-    expect(fetchAtomImpl).toHaveBeenCalledTimes(2);
-    // First attempt: un-widened fast path.
-    expect(fetchAtomImpl.mock.calls[0][0]).toMatchObject({
-      from: '2026-05-07',
-      until: '2026-05-07',
-    });
-    // Fallback: full widened window.
-    expect(fetchAtomImpl.mock.calls[1][0]).toMatchObject({
-      from: '2026-04-30',
-      until: '2026-05-07',
-    });
-    // Anchor lands on the most recent v1 day WITH content (2026-05-02), and
-    // targetDaysBack=1 keeps only that day.
-    expect(result.papers.map((p) => p.id)).toEqual(['FRIDAY-A']);
-  });
-
-  it('does NOT double-fetch when the un-widened window already has content', async () => {
-    const fetchAtomImpl = vi.fn().mockResolvedValueOnce([
-      {
-        ...examplePaper('TODAY', 'cs.LG'),
-        published: '2026-05-07',
-        updated: '2026-05-07',
-      },
-    ]);
-
-    const result = await harvest(
-      {
-        ...baseWindow,
-        mode: 'atom-only',
-        selectedSubcategories: ['cs.LG'],
-        windowSemantics: 'submitted-only',
-        from: '2026-04-30',
-        until: '2026-05-07',
-        targetDaysBack: 1,
-      },
-      {
-        password: 'pw',
-        abortSignal: { aborted: false },
-        fetchAtomImpl,
-        harvestOaiImpl: vi.fn(),
-        sleepImpl: noSleep,
-      }
-    );
-
-    expect(fetchAtomImpl).toHaveBeenCalledTimes(1);
-    expect(result.papers.map((p) => p.id)).toEqual(['TODAY']);
-  });
-
-  it('auto-mode breaker fallback also gets the widened re-fetch on an empty un-widened window', async () => {
-    const harvestOaiImpl = vi.fn().mockRejectedValueOnce(new ArxivThrottledError('rate limit'));
-    const fetchAtomImpl = vi
-      .fn()
-      // Un-widened fallback fetch: empty.
-      .mockResolvedValueOnce([])
-      // Widened re-fetch: content further back.
-      .mockResolvedValueOnce([
-        {
-          ...examplePaper('OLDER', 'cs.LG'),
-          published: '2026-05-04',
-          updated: '2026-05-04',
-        },
-      ]);
-
-    const result = await harvest(
-      {
-        ...baseWindow,
-        mode: 'auto',
-        selectedSubcategories: ['cs.LG'],
-        windowSemantics: 'submitted-only',
-        from: '2026-04-28',
-        until: '2026-05-07',
-        targetDaysBack: 3,
-      },
-      {
-        password: 'pw',
-        abortSignal: { aborted: false },
-        harvestOaiImpl,
-        fetchAtomImpl,
-        sleepImpl: noSleep,
-      }
-    );
-
-    expect(fetchAtomImpl).toHaveBeenCalledTimes(2);
-    expect(fetchAtomImpl.mock.calls[0][0]).toMatchObject({
-      from: '2026-05-05',
-      until: '2026-05-07',
-    });
-    expect(fetchAtomImpl.mock.calls[1][0]).toMatchObject({
-      from: '2026-04-28',
-      until: '2026-05-07',
-    });
-    // Anchor = 2026-05-04; targetDaysBack=3 → [2026-05-02, 2026-05-04].
-    expect(result.papers.map((p) => p.id)).toEqual(['OLDER']);
-  });
-});
-
-describe('ingest.harvest — targetDaysBack anchor logic', () => {
-  // Builds a paper with explicit v1 date (published).
-  const paperOn = (id, isoDate, fetchedCategory = 'cs.AI') => ({
-    ...examplePaper(id, fetchedCategory),
-    categories: [fetchedCategory],
-    published: isoDate,
-    updated: isoDate,
-  });
-
-  it('anchors v1 target on latest day with content and slices to targetDaysBack', async () => {
-    // Wide OAI fetch [2026-04-20, 2026-05-07] returns papers across many days.
-    // With targetDaysBack=1 and submitted-only: anchor = 2026-05-06 (the latest
-    // v1 day with any selected-category paper); v1 target = [2026-05-06, 2026-05-06].
-    // Older papers (2026-05-04 and 2026-04-30) must be dropped.
+describe('ingest.harvest — fill-up dates', () => {
+  it('covers the announcement dates just before the main window', async () => {
     const harvestOaiImpl = vi
       .fn()
+      .mockResolvedValueOnce([announcedPaper('MAIN', 'cs.GT', '2026-05-06', '2026-05-07')])
       .mockResolvedValueOnce([
-        paperOn('TODAY-A', '2026-05-06'),
-        paperOn('TODAY-B', '2026-05-06'),
-        paperOn('YESTERDAY', '2026-05-04'),
-        paperOn('LAST-WEEK', '2026-04-30'),
+        announcedPaper('IN', 'cs.GT', '2026-05-04', '2026-05-05'),
+        announcedPaper('OUT', 'cs.GT', '2026-04-28', '2026-04-29'),
       ]);
-
-    const result = await harvest(
+    const window = buildHarvestWindow(
       {
-        ...baseWindow,
-        mode: 'oai-only',
-        from: '2026-04-20',
-        until: '2026-05-07',
-        targetDaysBack: 1,
-        windowSemantics: 'submitted-only',
-        selectedSubcategories: ['cs.AI'],
-        fillupSchedule: [],
-        minPapersPerSubcategory: 0,
+        selectedCategories: ['cs.GT'],
+        arxivIngestion: 'oai-only',
+        arxivCacheTtlMinutes: 0,
+        lookbackExtensions: [3],
       },
-      {
-        password: 'pw',
-        abortSignal: { aborted: false },
-        harvestOaiImpl,
-        fetchAtomImpl: vi.fn(),
-      }
+      { now: new Date('2026-05-07T12:00:00Z') }
     );
-
-    expect(result.papers.map((p) => p.id).sort()).toEqual(['TODAY-A', 'TODAY-B']);
-  });
-
-  it('targetDaysBack=3 slices three days back from anchor', async () => {
-    const harvestOaiImpl = vi.fn().mockResolvedValueOnce([
-      paperOn('D0', '2026-05-06'),
-      paperOn('D1', '2026-05-05'),
-      paperOn('D2', '2026-05-04'),
-      paperOn('D3', '2026-05-03'), // outside [anchor-2, anchor]
-    ]);
-
-    const result = await harvest(
-      {
-        ...baseWindow,
-        mode: 'oai-only',
-        from: '2026-04-29',
-        until: '2026-05-07',
-        targetDaysBack: 3,
-        windowSemantics: 'submitted-only',
-        selectedSubcategories: ['cs.AI'],
-        fillupSchedule: [],
-        minPapersPerSubcategory: 0,
-      },
-      {
-        password: 'pw',
-        abortSignal: { aborted: false },
-        harvestOaiImpl,
-        fetchAtomImpl: vi.fn(),
-      }
-    );
-
-    expect(result.papers.map((p) => p.id).sort()).toEqual(['D0', 'D1', 'D2']);
-  });
-
-  it('falls back to window.until as anchor when no papers match selected subcategories', async () => {
-    // No papers at all — anchor falls back to window.until, target window
-    // [until - 0, until] = [2026-05-07, 2026-05-07]. Result is empty regardless;
-    // the assertion is that the call doesn't throw and returns gracefully.
-    const harvestOaiImpl = vi.fn().mockResolvedValueOnce([]);
-
-    const result = await harvest(
-      {
-        ...baseWindow,
-        mode: 'oai-only',
-        from: '2026-04-29',
-        until: '2026-05-07',
-        targetDaysBack: 1,
-        windowSemantics: 'submitted-only',
-        selectedSubcategories: ['cs.AI'],
-        fillupSchedule: [],
-        minPapersPerSubcategory: 0,
-      },
-      {
-        password: 'pw',
-        abortSignal: { aborted: false },
-        harvestOaiImpl,
-        fetchAtomImpl: vi.fn(),
-      }
-    );
-
-    expect(result.papers).toEqual([]);
-  });
-
-  it('does NOT apply anchor logic when windowSemantics is submitted-or-updated', async () => {
-    // Same fetch as the slice test, but submitted-or-updated → all papers in
-    // the OAI window pass through untouched.
-    const harvestOaiImpl = vi
-      .fn()
-      .mockResolvedValueOnce([paperOn('TODAY', '2026-05-06'), paperOn('OLD-V2', '2024-01-01')]);
-
-    const result = await harvest(
-      {
-        ...baseWindow,
-        mode: 'oai-only',
-        from: '2026-04-29',
-        until: '2026-05-07',
-        targetDaysBack: 1,
-        windowSemantics: 'submitted-or-updated',
-        selectedSubcategories: ['cs.AI'],
-        fillupSchedule: [],
-        minPapersPerSubcategory: 0,
-      },
-      {
-        password: 'pw',
-        abortSignal: { aborted: false },
-        harvestOaiImpl,
-        fetchAtomImpl: vi.fn(),
-      }
-    );
-
-    expect(result.papers.map((p) => p.id).sort()).toEqual(['OLD-V2', 'TODAY']);
-  });
-
-  it('clamps fill-up OAI until to window.until so it never asks for future dates', async () => {
-    // Anchor = 2026-05-06 → step 1 v1 target = [2026-05-03, 2026-05-05].
-    // Naively widening until by lag (+7) would give 2026-05-12 — in the
-    // future when window.until is yesterday (2026-05-07). OAI rejects future
-    // dates with `badArgument: until date too late` and our parser silently
-    // returned zero, killing steps 1 and 2 and forcing fall-through to step 3
-    // (which reaches 14 days back). The fix clamps to window.until.
-    let capturedFillupUntil = null;
-    const harvestOaiImpl = vi.fn().mockImplementation(async ({ set, until }) => {
-      // Broad fetch: anchor day has 1 paper for cs.GT (below threshold).
-      if (set === 'cs') {
-        return [
-          {
-            ...examplePaper('ANCHOR', ''),
-            categories: ['cs.GT'],
-            published: '2026-05-06',
-            updated: '2026-05-06',
-          },
-        ];
-      }
-      // Fill-up step 1 (cs:cs:GT). Capture the until that was sent.
-      if (set === 'cs:cs:GT') {
-        capturedFillupUntil = until;
-        return [
-          {
-            ...examplePaper('STEP1-IN', ''),
-            categories: ['cs.GT'],
-            published: '2026-05-04',
-            updated: '2026-05-04',
-          },
-        ];
-      }
-      return [];
+    const result = await harvest(window, {
+      password: 'pw',
+      abortSignal: { aborted: false },
+      harvestOaiImpl,
+      fetchAtomImpl: vi.fn(),
+      sleepImpl: noSleep,
     });
-
-    await harvest(
-      {
-        ...baseWindow,
-        mode: 'oai-only',
-        from: '2026-04-30',
-        until: '2026-05-07', // yesterday — production sets this in pipeline.fetchPapers
-        targetDaysBack: 1,
-        windowSemantics: 'submitted-only',
-        selectedSubcategories: ['cs.GT'],
-        fillupSchedule: [3],
-        minPapersPerSubcategory: 5,
-      },
-      {
-        password: 'pw',
-        abortSignal: { aborted: false },
-        harvestOaiImpl,
-        fetchAtomImpl: vi.fn(),
-        sleepImpl: noSleep,
-      }
-    );
-
-    // Without clamp, this would be '2026-05-12'. With clamp, it must be
-    // '2026-05-07' (= window.until).
-    expect(capturedFillupUntil).toBe('2026-05-07');
-  });
-
-  it('fill-up under submitted-only post-filters wide OAI return to v1 step window', async () => {
-    // Broad fetch yields 0 cs.GT for the anchor day → fill-up triggers.
-    // The fill-up's OAI fetch (widened by lag buffer) returns a mix of papers;
-    // only those with v1 in the step's target window should survive.
-    const harvestOaiImpl = vi
-      .fn()
-      // Broad: one anchor-day paper, plus one re-announced old paper.
-      .mockResolvedValueOnce([
-        paperOn('ANCHOR', '2026-05-06', 'cs.GT'),
-        paperOn('OLD-V2', '2023-01-01', 'cs.GT'),
-      ])
-      // Fill-up step 1 (3 days back from anchor): widened OAI returns
-      // papers with v1 inside AND outside the target window. The post-filter
-      // should drop the outside ones.
-      .mockResolvedValueOnce([
-        paperOn('STEP-IN', '2026-05-04', 'cs.GT'),
-        paperOn('STEP-OUT-FUTURE', '2026-05-07', 'cs.GT'),
-        paperOn('STEP-OUT-PAST', '2026-04-30', 'cs.GT'),
-      ]);
-
-    const result = await harvest(
-      {
-        ...baseWindow,
-        mode: 'oai-only',
-        from: '2026-04-29',
-        until: '2026-05-07',
-        targetDaysBack: 1,
-        windowSemantics: 'submitted-only',
-        selectedSubcategories: ['cs.GT'],
-        fillupSchedule: [3],
-        minPapersPerSubcategory: 5,
-      },
-      {
-        password: 'pw',
-        abortSignal: { aborted: false },
-        harvestOaiImpl,
-        fetchAtomImpl: vi.fn(),
-        sleepImpl: noSleep,
-      }
-    );
-
-    // Anchor = 2026-05-06 (only ANCHOR contributes, OLD-V2 is dropped pre-anchor).
-    // Target v1 window = [2026-05-06, 2026-05-06]. Step 1 v1 window =
-    // [2026-05-03, 2026-05-05]. STEP-IN is v1=2026-05-04 → kept.
-    // STEP-OUT-FUTURE (2026-05-07) and STEP-OUT-PAST (2026-04-30) → dropped.
-    expect(result.papers.map((p) => p.id).sort()).toEqual(['ANCHOR', 'STEP-IN']);
+    expect(harvestOaiImpl.mock.calls[1][0]).toMatchObject({
+      set: 'cs:cs:GT',
+      from: '2026-05-04',
+      until: '2026-05-06',
+    });
+    expect(result.papers.map((p) => p.id).sort()).toEqual(['IN', 'MAIN']);
   });
 });

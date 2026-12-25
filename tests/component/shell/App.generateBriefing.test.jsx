@@ -70,6 +70,7 @@ function seedStore({ fromDryRun }) {
       allPapers: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
       scoredPapers: [{ id: 'a', relevanceScore: 8 }],
       finalRanking: [{ id: 'a', arxivId: '2605.0001', title: 'Seeded Paper', finalScore: 8 }],
+      coverage: { from: '2026-05-01', to: '2026-05-04', through: '2026-05-04' },
       fromDryRun,
     },
     filterResults: {
@@ -133,6 +134,8 @@ describe('App — manual Generate Briefing (C2)', () => {
     // Metadata superset from the shared builder (previously drifted fields).
     expect(call.generationMetadata).toHaveProperty('pauseBeforeBriefing');
     expect(call.generationMetadata.papersScreened).toBe(3);
+    // The announcement dates, from which the next run continues.
+    expect(call.generationMetadata.coverage.through).toBe('2026-05-04');
     expect(call.generationMetadata.filterVerdictCounts).toEqual({ yes: 1, maybe: 1, no: 1 });
   });
 

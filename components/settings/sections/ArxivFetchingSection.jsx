@@ -114,7 +114,8 @@ export default function ArxivFetchingSection({ config, setConfig, processing }) 
           })}
         </div>
         <p style={HELP_TEXT_STYLE}>
-          Submitted only matches legacy behavior; Include updates also surfaces v2 of older papers
+          Submitted only keeps papers that arXiv announces for the first time. Include updates also
+          keeps new versions of older papers.
         </p>
       </div>
       <div

@@ -81,6 +81,7 @@ function MainArea({
   filterSortedPapers,
   abstractOnlyPapers,
   renderPaperCard,
+  catchUp,
   onStart,
   onPause,
   onResume,
@@ -229,6 +230,7 @@ function MainArea({
               processing={processing}
               testState={testState}
               config={config}
+              catchUp={catchUp}
               onStart={onStart}
               onPause={onPause}
               onResume={onResume}
@@ -411,6 +413,7 @@ function MainArea({
             entry.generationMetadata?.papersScreened ??
             (entry.id === currentBriefing?.id ? (results?.allPapers?.length ?? 0) : null)
           }
+          coverage={entry.generationMetadata?.coverage ?? null}
           quickSummariesById={{ ...entry.quickSummariesById, ...quickSummariesById }}
           fullReportsById={{ ...entry.fullReportsById, ...fullReportsById }}
           figuresById={entry.figuresById}

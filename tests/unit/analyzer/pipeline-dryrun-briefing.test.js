@@ -18,6 +18,9 @@ import { MockAPITester } from '../../../lib/analyzer/mockApi.js';
 import { useAnalyzerStore, initialState } from '../../../stores/analyzerStore.js';
 import { validateBriefing } from '../../../lib/synthesis/validator.js';
 
+vi.mock('../../../lib/arxiv/ingest.js', () => ({ harvest: vi.fn() }));
+import { harvest } from '../../../lib/arxiv/ingest.js';
+
 describe('pipeline — dry-run briefing is fully mocked', () => {
   let originalFetch;
   let pipeline;
@@ -117,4 +120,32 @@ describe('pipeline — dry-run briefing is fully mocked', () => {
       expect(state.briefingUI.synthesisError).toBeNull();
     }
   );
+
+  test('hands the covered announcement to the saved briefing', { timeout: 60000 }, async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    global.fetch = vi.fn().mockRejectedValue(new Error('offline'));
+    const papers = ['2612.00001', '2612.00002', '2612.00003'].map((id) => ({
+      id,
+      title: id,
+      abstract: 'An abstract.',
+      authors: ['A. Author'],
+      published: '2026-12-21',
+      announced: '2026-12-22',
+      categories: ['cs.AI'],
+      fetchedCategory: 'cs.AI',
+      pdfUrl: `https://arxiv.org/pdf/${id}`,
+    }));
+    const coverage = { from: '2026-12-22', newest: '2026-12-22', through: '2026-12-22' };
+    harvest.mockResolvedValue({ papers, coverage, modeUsed: 'oai', perPrefix: [], fillups: [] });
+
+    await pipeline.startProcessing(true, false);
+
+    const [, , metadata] = saveBriefing.mock.calls[0];
+    expect(metadata.coverage).toEqual({
+      from: '2026-12-22',
+      to: '2026-12-22',
+      through: '2026-12-22',
+    });
+  });
 });

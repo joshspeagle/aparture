@@ -90,6 +90,27 @@ describe('App — seen-papers index wiring', () => {
     expect(storedIndex()).toMatchObject({ '2610.00001': date, '2610.00002': date });
   });
 
+  it('saving a briefing advances the covered announcement date, a dry run does not', async () => {
+    const ctx = await renderReady();
+    const save = (through, testMode) =>
+      act(async () => {
+        await ctx.saveBriefing(
+          localDateStr(),
+          { executiveSummary: 'x', themes: [], papers: [{ arxivId: '2610.00005' }] },
+          { testMode, coverage: { from: '2026-10-14', through } }
+        );
+      });
+    await save('2026-10-15', false);
+    await save('2026-10-16', true);
+    expect(storedIndex()._coveredThrough).toBe('2026-10-15');
+  });
+
+  it('a run that found nothing relevant advances the covered date alone', async () => {
+    const ctx = await renderReady();
+    await act(async () => ctx.recordCovered('2026-10-15'));
+    expect(storedIndex()._coveredThrough).toBe('2026-10-15');
+  });
+
   it('a dry-run briefing leaves the index alone', async () => {
     const ctx = await renderReady();
     await act(async () => {
