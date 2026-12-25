@@ -25,7 +25,8 @@ export default function QueryOptionsSection({ config, setConfig, processing }) {
                         hooks/useAnalyzerPersistence.js */}
           <Input {...integerInputProps('daysBack', 1, 1, 30)} />
           <p style={HELP_TEXT_STYLE}>
-            Days of new submissions, ending on the newest day with papers
+            Sets how many recent arXiv announcements a run includes. Every run also covers each
+            announcement since your last briefing.
           </p>
         </div>
         <div style={{ flex: 1 }}>

@@ -20,6 +20,7 @@ import { buildReactionIndex, useFeedback } from '../../hooks/useFeedback.js';
 import { useSeenPapers } from '../../hooks/useSeenPapers.js';
 import { useAutoProposals } from '../../hooks/useAutoProposals.js';
 import { runProposalRound } from '../../lib/profile/runProposalRound.js';
+import { longGap } from '../../lib/arxiv/coverage.js';
 import { papersFromBriefing } from '../../lib/seenPapers/papersFromBriefing.js';
 import Sidebar from './Sidebar.jsx';
 import MobileTopBar from './MobileTopBar.jsx';
@@ -252,7 +253,11 @@ export default function App() {
         // live path and a future migration rebuild would disagree on
         // firstSeenDate and could flip 90-day-window membership.
         const briefingTs = date ? new Date(date + 'T00:00:00Z').getTime() : Date.now();
-        seenPapers.recordRun(papers, Number.isFinite(briefingTs) ? briefingTs : Date.now());
+        seenPapers.recordRun(
+          papers,
+          Number.isFinite(briefingTs) ? briefingTs : Date.now(),
+          metadata?.coverage?.through
+        );
       }
     } catch (err) {
       console.warn('[App] seenPapers.recordRun on briefing save failed:', err);
@@ -281,6 +286,8 @@ export default function App() {
     []
   );
 
+  const { recordRun: recordSeenRun } = seenPapers;
+
   // Publish React-hook values into the store's reactContext slice so
   // the pipeline can read them via store().reactContext.
   useEffect(() => {
@@ -293,6 +300,7 @@ export default function App() {
       briefingHistory,
       seenPapersIndex: seenPapers.index,
       seenPapersReady: seenPapers.ready,
+      recordCovered: (covered, papers) => recordSeenRun(papers, Date.now(), covered),
     });
   }, [
     profile,
@@ -303,6 +311,7 @@ export default function App() {
     briefingHistory,
     seenPapers.index,
     seenPapers.ready,
+    recordSeenRun,
     setReactContext,
   ]);
 
@@ -402,10 +411,34 @@ export default function App() {
   // getState()), so the memoized MainArea doesn't see fresh function props
   // on every render. Live values (processing.isRunning etc.) are read from
   // the store at call time instead of being closed over.
+
+  // After a long break Start asks first: longGap()'s answer while the
+  // reader chooses between every missed announcement and the newest one.
+  const [catchUpGap, setCatchUpGap] = useState(null);
+  const startRun = useCallback(
+    (options) => {
+      setCatchUpGap(null);
+      startProcessing(false, false, options);
+    },
+    [startProcessing]
+  );
   const handleStart = useCallback(() => {
-    if (useAnalyzerStore.getState().processing?.isRunning) return;
-    startProcessing(false, false);
-  }, [startProcessing]);
+    const { processing: live, reactContext } = useAnalyzerStore.getState();
+    if (live?.isRunning) return;
+    const gap = longGap(reactContext.seenPapersIndex);
+    if (gap) setCatchUpGap(gap);
+    else startRun();
+  }, [startRun]);
+  const catchUp = useMemo(
+    () =>
+      catchUpGap && {
+        gap: catchUpGap,
+        onStartAll: () => startRun(),
+        onStartLatest: () => startRun({ latestOnly: true }),
+        onCancel: () => setCatchUpGap(null),
+      },
+    [catchUpGap, startRun]
+  );
 
   // Sidebar "+ New Briefing": show the pipeline view (the run's progress and
   // gates live there; from Welcome or a briefing the click used to look like
@@ -797,6 +830,7 @@ export default function App() {
       profile,
       filterResults: liveFilterResults,
       papersScreened: liveResults?.allPapers?.length ?? 0,
+      coverage: liveResults?.coverage,
       testMode: fromDryRun,
       minimalTest: !!liveResults?.fromTestPapers,
     });
@@ -1228,6 +1262,7 @@ export default function App() {
           filterSortedPapers={filterSortedPapers}
           abstractOnlyPapers={abstractOnlyPapers}
           renderPaperCard={renderPaperCard}
+          catchUp={catchUp}
           onStart={handleStart}
           onPause={handlePause}
           onResume={handleResume}

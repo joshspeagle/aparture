@@ -1,13 +1,12 @@
 // scripts/probe-arxiv-day.mjs
 //
-// One-shot OAI probe to validate the count of v1=YYYY-MM-DD papers in a given
-// OAI window. Mirrors the harvest the in-app pipeline does for daysBack=1, but
-// runs unauthenticated against the public endpoint so it bypasses Aparture's
-// proxy and cache.
+// One-shot OAI probe: counts records by v1 submission date in a given
+// datestamp window. Runs unauthenticated against the public endpoint so it
+// bypasses Aparture's proxy and cache.
 //
 // Usage:  node scripts/probe-arxiv-day.mjs [anchorDate] [lagBufferDays]
-//   anchorDate defaults to today's UTC date - 1 (matches pipeline.fetchPapers)
-//   lagBufferDays defaults to 7 (matches ANNOUNCE_LAG_BUFFER_DAYS)
+//   anchorDate defaults to today's UTC date - 1
+//   lagBufferDays defaults to 7
 //
 // Prints:
 //   - raw OAI record count per prefix (cs / stat / physics)

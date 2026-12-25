@@ -37,6 +37,12 @@ describe('parseAtomEntry', () => {
     expect(paper.fetchedCategory).toBe('cs.AI');
   });
 
+  it('tells a revised paper from a first version', () => {
+    const firstVersion = SAMPLE_FEED.replace('2026-04-02T', '2026-04-01T');
+    expect(parseAtomEntry(parseFirstEntry(SAMPLE_FEED), 'cs.AI').revised).toBe(true);
+    expect(parseAtomEntry(parseFirstEntry(firstVersion), 'cs.AI').revised).toBe(false);
+  });
+
   it('strips version suffix from id', () => {
     const entry = parseFirstEntry(SAMPLE_FEED.replace('2604.01234v1', '2604.01234v3'));
     expect(parseAtomEntry(entry, 'cs.AI').id).toBe('2604.01234');

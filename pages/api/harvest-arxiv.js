@@ -1,5 +1,5 @@
 // OAI-PMH ListRecords proxy. Hits https://oaipmh.arxiv.org/oai. Accepts either
-// {set, from, until, metadataPrefix, password} for an initial request, or
+// {set, from, until?, metadataPrefix, password} for an initial request, or
 // {resumptionToken, password} for paginating. Mirrors fetch-arxiv.js shape:
 // validates password, surfaces 429/5xx as 429 with upstreamStatus/retryAfter.
 // See spec §3.4.
@@ -29,14 +29,14 @@ export default async function handler(req, res) {
     // Per OAI-PMH spec, when resumptionToken is present, no other params allowed.
     params.set('resumptionToken', resumptionToken);
   } else {
-    if (!set || !from || !until || !metadataPrefix) {
+    if (!set || !from || !metadataPrefix) {
       return res
         .status(400)
-        .json({ error: 'set, from, until, metadataPrefix required for initial request' });
+        .json({ error: 'set, from, metadataPrefix required for initial request' });
     }
     params.set('set', set);
     params.set('from', from);
-    params.set('until', until);
+    if (until) params.set('until', until);
     params.set('metadataPrefix', metadataPrefix);
   }
 

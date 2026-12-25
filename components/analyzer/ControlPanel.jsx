@@ -16,6 +16,7 @@ import { useState } from 'react';
 import { useAnalyzerStore } from '../../stores/analyzerStore.js';
 import Button from '../ui/Button.jsx';
 import Card from '../ui/Card.jsx';
+import CatchUpChoice from '../run/CatchUpChoice.jsx';
 
 // Per-check chip for the API Setup Check results. Uses the status text
 // tokens (done / error); a null check means "not validated by this probe"
@@ -47,6 +48,8 @@ export default function ControlPanel({
   processing,
   testState,
   config,
+  // CatchUpChoice's props while the reader chooses how far back to go.
+  catchUp = null,
   onStart,
   onPause,
   onResume,
@@ -136,6 +139,11 @@ export default function ControlPanel({
 
   return (
     <Card>
+      {catchUp && !processing.isRunning && (
+        <div style={{ marginBottom: 'var(--aparture-space-4)' }}>
+          <CatchUpChoice {...catchUp} />
+        </div>
+      )}
       <div
         style={{
           display: 'flex',
@@ -145,7 +153,7 @@ export default function ControlPanel({
         }}
       >
         <div style={{ display: 'flex', gap: 'var(--aparture-space-3)' }}>
-          {!processing.isRunning && (
+          {!processing.isRunning && !catchUp && (
             <Button variant="primary" onClick={onStart}>
               <Play className="w-4 h-4" />
               Start Analysis

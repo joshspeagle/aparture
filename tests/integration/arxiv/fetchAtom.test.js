@@ -52,7 +52,7 @@ describe('fetchAtom', () => {
     );
     const body = JSON.parse(fetchImpl.mock.calls[0][1].body);
     expect(body.password).toBe('test-pw');
-    expect(body.query).toBe('(cat:cs.AI) AND submittedDate:[20260428 TO 20260429]');
+    expect(body.query).toBe('(cat:cs.AI) AND submittedDate:[202604280000 TO 202604292359]');
   });
 
   it('throws ArxivThrottledError after retries are exhausted, carrying upstreamStatus and retryAfter', async () => {
@@ -112,14 +112,26 @@ describe('fetchAtom', () => {
     ).join('')}</feed>`;
     const statusCallback = vi.fn();
     await fetchAtom({ ...baseArgs, statusCallback, fetchImpl: mockFetchOk(cappedXml) });
-    expect(statusCallback).toHaveBeenCalledWith(expect.stringMatching(/truncated/i));
+    expect(statusCallback).toHaveBeenCalledWith(expect.stringMatching(/some may be missing/i));
+
+    // A caller that will split the range hears about it instead.
+    const onTruncated = vi.fn();
+    statusCallback.mockClear();
+    await fetchAtom({
+      ...baseArgs,
+      statusCallback,
+      onTruncated,
+      fetchImpl: mockFetchOk(cappedXml),
+    });
+    expect(onTruncated).toHaveBeenCalledTimes(1);
+    expect(statusCallback).not.toHaveBeenCalled();
   });
 
   it('does not warn about truncation below the result cap', async () => {
     const statusCallback = vi.fn();
     await fetchAtom({ ...baseArgs, statusCallback, fetchImpl: mockFetchOk(ATOM_XML) });
     const messages = statusCallback.mock.calls.map((c) => c[0]).join('\n');
-    expect(messages).not.toMatch(/truncated/i);
+    expect(messages).not.toMatch(/missing/i);
   });
 
   it('throws ArxivParseError when arXiv returns an <error> element', async () => {

@@ -66,6 +66,27 @@ describe('harvest-arxiv API route', () => {
     expect(getResponse().statusCode).toBe(401);
   });
 
+  it('leaves the end date open when none is given', async () => {
+    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      text: async () => SAMPLE_OAI_XML,
+      headers: { get: () => null },
+    });
+    const { req, res, getResponse } = createMockReqRes({
+      password: 'test-pw',
+      set: 'cs',
+      from: '2026-04-28',
+      until: null,
+      metadataPrefix: 'arXivRaw',
+    });
+    await handler(req, res);
+    expect(getResponse().statusCode).toBe(200);
+    const query = new URL(fetchSpy.mock.calls[0][0]).searchParams;
+    expect(query.get('from')).toBe('2026-04-28');
+    expect(query.has('until')).toBe(false);
+  });
+
   it('uses resumptionToken when provided (ignores other params)', async () => {
     let capturedUrl;
     vi.spyOn(global, 'fetch').mockImplementationOnce(async (url) => {

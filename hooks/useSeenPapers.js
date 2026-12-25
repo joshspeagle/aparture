@@ -2,7 +2,11 @@
 // read on mount, in-memory state, persist via safeSetItem, prune to a 90-day
 // rolling window on every write.
 //
-// Index shape: { [arxivId]: 'YYYY-MM-DD', _migratedAt: <ms-ts>, _dedupeVersion: <int> }
+// Index shape: { [arxivId]: 'YYYY-MM-DD', _migratedAt: <ms-ts>, _dedupeVersion: <int>,
+//                _coveredThrough: 'YYYY-MM-DD' }
+//   - _coveredThrough is the newest arXiv announcement date covered by a saved
+//     briefing, or by a run that found nothing relevant. The next run
+//     continues from it (lib/arxiv/coverage.js).
 //   - Keys starting with '_' are reserved metadata (skipped by prune + dedupe lookups).
 //   - Values are ISO `YYYY-MM-DD` strings (UTC) so lexicographic compare = date compare.
 //
@@ -27,6 +31,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { safeSetItem } from '../lib/persistence/safeStorage.js';
 import { encodePasswordHeader } from '../lib/auth/passwordHeader.js';
 import { AnalysisWorkerPool } from '../lib/analyzer/rateLimit.js';
+import { COVERED_THROUGH_KEY, advanceCovered } from '../lib/arxiv/coverage.js';
 import { papersFromBriefing } from '../lib/seenPapers/papersFromBriefing.js';
 
 const STORAGE_KEY = 'aparture-seen-papers-index';
@@ -171,6 +176,7 @@ async function migrateFromBriefings({ password, signal }) {
         // Earliest-date-wins: keep the oldest known sighting across briefings.
         if (!existing || iso < existing) merged[arxivId] = iso;
       }
+      if (papers.length > 0) advanceCovered(merged, entry.generationMetadata?.coverage?.through);
     } catch (err) {
       console.warn(`[useSeenPapers migration] briefing ${id} fetch threw:`, err);
       anyFailed = true;
@@ -192,7 +198,7 @@ async function migrateFromBriefings({ password, signal }) {
  * @returns {{
  *   index: Record<string, string>,
  *   ready: boolean,
- *   recordRun: (papers: Array<{id?: string}>, runTimestamp: number) => void,
+ *   recordRun: (papers: Array<{id?: string}>, runTimestamp: number, covered?: string) => void,
  * }}
  *   `index` is the live `{arxivId → ISO date}` map plus `_migratedAt` and
  *   `_dedupeVersion` metadata keys. `ready` flips true once the one-time
@@ -269,6 +275,7 @@ export function useSeenPapers({ password = '' } = {}) {
       // for shared IDs and ignores `_`-prefixed sentinels (re-stamped below).
       setIndex((prev) => {
         const merged = mergeEarliestWins(prev, migrated);
+        advanceCovered(merged, migrated[COVERED_THROUGH_KEY]);
         merged._migratedAt = Date.now();
         merged._dedupeVersion = CURRENT_DEDUPE_VERSION;
         const pruned = pruneOldEntries(merged, Date.now());
@@ -296,38 +303,46 @@ export function useSeenPapers({ password = '' } = {}) {
   // so React skips re-renders and persist round-trips on overlapping runs.
   // Persists via safeSetItem; quota failures log but preserve in-memory
   // state for the session.
-  const recordRun = useCallback((papers, runTimestamp) => {
-    const ts = Number.isFinite(runTimestamp) ? runTimestamp : Date.now();
-    const stampIso = isoDateUTC(ts);
-    setIndex((prev) => {
-      const next = { ...prev };
-      let anyChange = false;
-      for (const paper of papers ?? []) {
-        const id = paper?.id;
-        if (!id || id.startsWith('_')) continue;
-        // First-wins: only record if this arxivId hasn't been seen before.
-        if (!next[id]) {
-          next[id] = stampIso;
-          anyChange = true;
+  // `covered` (YYYY-MM-DD, optional) only ever moves forward.
+  const recordRun = useCallback(
+    (papers, runTimestamp, covered = null) => {
+      const ts = Number.isFinite(runTimestamp) ? runTimestamp : Date.now();
+      const stampIso = isoDateUTC(ts);
+      setIndex((prev) => {
+        const next = { ...prev };
+        let anyChange = false;
+        for (const paper of papers ?? []) {
+          const id = paper?.id;
+          if (!id || id.startsWith('_')) continue;
+          // First-wins: only record if this arxivId hasn't been seen before.
+          if (!next[id]) {
+            next[id] = stampIso;
+            anyChange = true;
+          }
         }
-      }
-      // If no new IDs were added, return the same reference so React skips
-      // re-renders and we avoid an unnecessary persist round-trip.
-      if (!anyChange) return prev;
-      const pruned = pruneOldEntries(next, Date.now());
-      // Do NOT stamp _migratedAt here. The migration effect is the sole owner
-      // of the (_migratedAt, _dedupeVersion) sentinel pair, and it always sets
-      // both together. A recordRun firing during the migration window (before
-      // the effect resolves) used to stamp _migratedAt alone — leaving
-      // _dedupeVersion absent → initialVersion=0 + _migratedAt present on next
-      // mount → isVersionUpgrade=true → a full localStorage-clearing rebuild
-      // that erased these very entries. Omitting the stamp keeps the two
-      // sentinels from ever desyncing; pruneOldEntries already carries forward
-      // any sentinels already present in `prev`.
-      persistIndex(pruned);
-      return pruned;
-    });
-  }, []);
+        // Until the migration has read the earlier briefings, a run can start
+        // without knowing which date they covered. It then leaves the date to
+        // the migration, so the next run still catches up on that gap.
+        if (ready && advanceCovered(next, covered)) anyChange = true;
+        // If nothing changed, return the same reference so React skips
+        // re-renders and we avoid an unnecessary persist round-trip.
+        if (!anyChange) return prev;
+        const pruned = pruneOldEntries(next, Date.now());
+        // Do NOT stamp _migratedAt here. The migration effect is the sole owner
+        // of the (_migratedAt, _dedupeVersion) sentinel pair, and it always sets
+        // both together. A recordRun firing during the migration window (before
+        // the effect resolves) used to stamp _migratedAt alone — leaving
+        // _dedupeVersion absent → initialVersion=0 + _migratedAt present on next
+        // mount → isVersionUpgrade=true → a full localStorage-clearing rebuild
+        // that erased these very entries. Omitting the stamp keeps the two
+        // sentinels from ever desyncing; pruneOldEntries already carries forward
+        // any sentinels already present in `prev`.
+        persistIndex(pruned);
+        return pruned;
+      });
+    },
+    [ready]
+  );
 
   return { index, ready, recordRun };
 }

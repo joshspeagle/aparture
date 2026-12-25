@@ -64,12 +64,12 @@ All three review gates are enabled by default and can be toggled in **Settings â
 
 ## Stage 1: fetch papers
 
-- **Operation**: Harvests new submissions across your selected categories from arXiv's OAI-PMH endpoint, falling back automatically to the Atom API if OAI-PMH fails. Because `daysBack` (default 1) counts active submission days rather than calendar days, Aparture locates the most recent date with new submissions in your categories and retains that day plus the `daysBack âˆ’ 1` submission days preceding it, preventing empty runs on weekends or holidays. Whenever an individual subcategory returns fewer than `minPapersPerSubcategory` papers (default 5), Aparture extends the lookback window for that subcategory alone across cumulative slices of 3, 7, and 14 extra days until the minimum is reached. Cross-listed papers are deduplicated across your selected subcategories and sorted newest first.
+- **Operation**: Harvests new submissions across your selected categories from arXiv's OAI-PMH endpoint, falling back automatically to the Atom API if OAI-PMH fails. Each run covers every arXiv announcement since your last saved briefing, up to 30 days back. Whenever an individual subcategory returns fewer than `minPapersPerSubcategory` papers (default 5), Aparture extends the lookback window for that subcategory alone across cumulative slices of 3, 7, and 14 extra days until the minimum is reached. Cross-listed papers are deduplicated across your selected subcategories and sorted newest first.
 - **Inputs**: `selectedCategories`, `daysBack`, `arxivWindowSemantics`, `arxivIngestion`, `minPapersPerSubcategory`, and `lookbackExtensions`.
 - **Output**: A deduplicated array of raw paper records containing title, abstract, author list, categories, and PDF URL.
 - **Cost and pause gates**: Stage 1 is free and runs without a pause gate.
 
-See [arXiv ingestion](./arxiv-ingestion.md) for the OAI-PMH and Atom harvesting mechanics, date-window anchoring, subcategory fill-ups, and caching.
+See [arXiv ingestion](./arxiv-ingestion.md) for the OAI-PMH and Atom harvesting mechanics, [announcement coverage](./arxiv-ingestion.md#coverage), subcategory fill-ups, and caching.
 
 Immediately after Stage 1 harvesting and any subcategory fill-ups complete, an in-memory **deduplication pass** checks the fetched papers against a rolling 90-day client-side index of `arxivId`s from previously saved briefings. In Remove mode (default), previously seen papers are dropped before Stage 2; in Flag mode, they remain in the pipeline with a visual badge. Because the index updates only when a briefing is saved at the end of Stage 5, stopping a run early never marks its papers as seen (see [Tuning the pipeline](../using/tuning-the-pipeline.md#duplicate-detection)).
 
