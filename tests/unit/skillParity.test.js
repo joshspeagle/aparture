@@ -64,12 +64,13 @@ describe('prompt sections the skill reads', () => {
     expect(new Set([...fromRubrics, ...fromSkill]).size).toBe(1);
   });
 
-  // CLAUDE.md harmony rule 5: change all five or none.
+  // CLAUDE.md harmony rule 5: change all six or none.
   it.each([
     'prompts/synthesis.md',
     'prompts/analyze-pdf-quick.md',
     'prompts/rubric-pdf.md',
     'prompts/notebooklm-discussion-guide.md',
+    'prompts/podcast-common.md',
     '.claude/skills/aparture/references/briefing.md',
   ])('%s names the banned words', (file) => {
     const text = readFileSync(path.join(ROOT, file), 'utf8');

@@ -39,9 +39,9 @@ describe('NotebookLMCard', () => {
     expect(screen.queryByRole('checkbox', { name: /hallucination/i })).toBeNull();
   });
 
-  it('disables the button while generating', () => {
+  it('disables every button while generating', () => {
     render(<NotebookLMCard {...baseProps} notebookLMGenerating />);
-    expect(screen.getByRole('button')).toBeDisabled();
+    for (const button of screen.getAllByRole('button')) expect(button).toBeDisabled();
     expect(screen.getByText(/Building bundle/i)).toBeInTheDocument();
   });
 

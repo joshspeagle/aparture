@@ -40,6 +40,7 @@ const NODE_PROJECT_INCLUDE = [
   'tests/unit/llm/**/*.test.{js,jsx}',
   'tests/unit/notebooklm/**/*.test.{js,jsx}',
   'tests/unit/persistence/**/*.test.{js,jsx}',
+  'tests/unit/podcast/**/*.test.{js,jsx}',
   'tests/unit/profile/**/*.test.{js,jsx}',
   'tests/unit/seenPapers/**/*.test.{js,jsx}',
   'tests/unit/session/**/*.test.{js,jsx}',

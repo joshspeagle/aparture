@@ -132,6 +132,7 @@ export default [
       'components/feedback/**/*.jsx',
       'components/results/**/*.jsx',
       'components/notebooklm/**/*.jsx',
+      'components/podcast/**/*.jsx',
       'components/filter/**/*.jsx',
       'components/run/**/*.jsx',
       'components/score-review/**/*.jsx',
