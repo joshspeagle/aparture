@@ -1,14 +1,90 @@
 # Generating a podcast
 
-Aparture builds a structured ZIP bundle of Markdown sources and a custom focus prompt that you upload to [Gemini Notebook](https://notebooklm.google.com) (Google's hosted notebook service, formerly NotebookLM) to generate a two-host audio conversation covering the day's papers. Creating and uploading the bundle takes two to three minutes of interactive setup before Gemini Notebook renders the audio, and both the discussion outline (`prompts/notebooklm-discussion-guide.md`) and focus prompt (`lib/notebooklm/buildFocusPrompt.js`) can be customized for your workflow.
+Aparture can turn a finished briefing into a two-host audio conversation about the day's papers. The <span class="ui-action">Podcast</span> card below the latest briefing offers two routes, and you can use either one or both:
+
+| Route                       | What happens                                                                                                                                                                    | What you need                                                                                              |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| **Made by Aparture**        | A model plans, writes, and edits a script, the claims check audits it against the papers, and Google's speech models voice it. The episode plays on the card with its chapters. | `GOOGLE_AI_API_KEY`. Speech is billed to your Google account.                                              |
+| **Made in Gemini Notebook** | Aparture prepares the briefing, an outline, and the paper reports as sources, and Google's [Gemini Notebook](https://notebook.google.com) hosts discuss them.                   | A Google account. The notebook's audio is included in it, and you start the audio yourself in the browser. |
 
 ## Is this worth setting up?
 
 The podcast workflow is an optional add-on, and many researchers rely solely on the written briefing. Generating audio provides value when you want to review the day's papers while commuting or exercising, when spoken dialogue helps you retain high-level structure before opening a PDF, or when you want to share a digestible overview with a collaborator. If you prefer reading directly at your desk, you can skip this workflow entirely.
 
-## What's in the bundle
+## Choosing a length and a model
 
-Once a briefing has been generated, a <span class="ui-action">Podcast</span> card appears below it in the main area. Clicking <span class="ui-action">Generate podcast bundle</span> downloads a ZIP archive containing `INSTRUCTIONS.md`, `briefing.md`, `discussion-guide.md`, per-paper Stage 4 reports (`papers/<arxivId>.md`), and `focus-prompt.txt`:
+Both routes share two settings at the top of the card:
+
+- **Length:** Select **Short** (approximately 5–8 minutes), **Default** (approximately 10–15 minutes), or **Long** (approximately 20–30 minutes). In Gemini Notebook, **Short** covers 1–2 themes and 2–3 papers, **Default** covers 2–3 themes with 4–6 papers in depth, and **Long** covers 3–4 themes with extended discussion of the highest-scoring papers. Aparture's own episodes cover 2–3, 3–5, or 5–8 papers, and choose them for the question they help answer (preset budgets are defined in `lib/notebooklm/podcastLength.js`).
+- **Model:** Choose the text model that writes the episode script or the notebook's `discussion-guide.md` (populated from `AVAILABLE_MODELS` and defaulting to `gemini-3.8-flash`). Because outlining an episode is a cross-paper synthesis task, select a capable synthesis model ([Model selection](/concepts/model-selection)).
+
+Editorial notes with the **Podcast** scope reach both routes ([Editorial notes](/using/writing-a-profile#editorial-notes)).
+
+## Made by Aparture
+
+1. Choose a voice for each host and a speech model. The card remembers these choices in your browser and estimates what the episode will cost.
+2. Click <span class="ui-action">Make episode</span>. Aparture writes the script, checks it, and voices it one chapter at a time. Keep the page open until the last chapter is done.
+3. Play the episode on the card, click a chapter's time to jump to it, or download the recording as a WAV file (about 29 MB for ten minutes).
+
+### How the script is written
+
+The model you selected works on the script in three steps, and each step reads your research profile, the briefing, and the full reports:
+
+1. **Plan:** An editor looks for the question that the day's papers answer together, then plans each chapter around what you would guess, what the paper found, and the best argument against it.
+2. **Write:** A writer turns the plan into a conversation. Host A has read the papers. Host B is a skeptical colleague who has not, and asks what you would ask.
+3. **Edit:** A producer lists the lines that drag, repeat, or overstate a paper, rewrites them, and adds a few pauses, laughs, and short reactions for the voices to perform. The transcript shows a reaction in parentheses and leaves out the sounds.
+
+### What is checked before anything is voiced
+
+Two checks run on every script, because a listener cannot see a citation or a flag:
+
+- **Form:** Code confirms that every paper mentioned belongs to the briefing, that each chapter fits one speech request, and that the text contains only what a voice can read aloud. The producer gets a list of any problems in the draft. An edit that still has TeX, symbols, web addresses, or unknown papers, or is far from the length you chose, is edited once more, and Aparture keeps the latest version that passes.
+- **Claims:** The same hallucination check that audits the briefing compares the script with each paper's abstract and full report ([Briefing anatomy](/concepts/briefing-anatomy)). It is told that host B has not read the papers, so a guess that host A then corrects is not treated as a claim. Every other number needs support in the sources.
+
+Aparture voices the script straight away when the claims check returns <span class="verdict is-yes">NO</span> or <span class="verdict is-maybe">MAYBE</span> and the length is right. It holds the script on the card when the check finds unsupported claims, when the check or the edit cannot run, or when the script is far from the length you chose. Read the held script, then click <span class="ui-action">Voice this script</span> to go ahead or <span class="ui-action">Make episode</span> to write a new one. Any claims the check flagged stay listed with the transcript.
+
+### Cost
+
+Google bills speech by the length of the audio. `gemini-3.8-flash-tts` costs about \$0.027 per minute and `gemini-3.8-flash-lite-tts` about \$0.018 per minute from January 1, 2027, and half of that until then (prices checked 2026-12-25). The script and its check are billed by the text model you selected.
+
+Aparture saves the checked script and each voiced chapter as they are finished. If a request fails or you close the page, open the briefing again and click <span class="ui-action">Voice this script</span>: chapters that are already saved are not billed again, and the rest are voiced with the voices the episode started with.
+
+### Where episodes are kept
+
+Each episode is saved in `reports/episodes/<briefing id>/` as `episode.wav` and `episode.json`, and it appears on the card whenever you open that briefing. Making the episode again replaces the earlier recording. Aparture never deletes episodes otherwise, so remove old folders by hand when you want the space back. New scripts can be written only for the latest briefing while its papers are still loaded, and briefings from a dry run have no real papers to discuss.
+
+## Made in Gemini Notebook
+
+Google's Gemini Notebook API can create a notebook and add sources to it. The API cannot start an Audio Overview or return its audio, so you do that last step in the notebook.
+
+### Send the files with one click
+
+<span class="ui-action">Send to Gemini Notebook</span> creates a notebook named after the briefing's date, adds every source file to it, and shows the focus prompt with a copy button. It needs a one-time setup with Google's [`gcloud` command-line tool](https://cloud.google.com/sdk/docs/install), because the API requires a Google Cloud project and a sign-in:
+
+1. Create or choose a Google Cloud project, and turn the API on in it:
+
+   ```bash
+   gcloud services enable notebook.googleapis.com --project=YOUR_PROJECT_ID
+   ```
+
+2. Sign in with the personal Google account you use for Gemini Notebook:
+
+   ```bash
+   gcloud auth application-default login --scopes=https://www.googleapis.com/auth/cloud-platform,https://www.googleapis.com/auth/notebook
+   gcloud auth application-default set-quota-project YOUR_PROJECT_ID
+   ```
+
+`gcloud` keeps this sign-in on your computer, and Aparture reads it at the moment you click the button. Aparture stores no Google password or token. The command is the one in Google's own API guide. It covers Google Cloud as well as Gemini Notebook, so treat the saved file like a password.
+
+::: warning Personal accounts only
+Google's API accepts personal Google accounts and refuses Google Workspace accounts, which include most university accounts. With a Workspace account, download the bundle and upload it by hand. The API is in public preview, so its behavior can change.
+:::
+
+After the files arrive, open the notebook at [notebook.google.com](https://notebook.google.com) and continue from step 6 of [Uploading by hand](#uploading-by-hand). Every click creates a new notebook, because the API cannot delete or replace an earlier one.
+
+### Download the bundle
+
+<span class="ui-action">Generate podcast bundle</span> downloads a ZIP archive named `aparture-notebooklm-YYYY-MM-DD.zip` and needs no Google Cloud setup. It takes roughly 30–60 seconds.
 
 | File                  | Purpose                                                                                                                                                                    |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -20,37 +96,27 @@ Once a briefing has been generated, a <span class="ui-action">Podcast</span> car
 
 Because every file in the archive is plain Markdown or text, you can inspect or edit the bundle before uploading it.
 
-## Generating the bundle
-
-Configure and build the bundle inside the Podcast card:
-
-1. **Length:** Select **Short** (approximately 5–8 minutes), **Default** (approximately 10–15 minutes), or **Long** (approximately 20–30 minutes). Both the discussion guide and the focus prompt scale their scope to match your preset: **Short** covers 1–2 themes and 2–3 papers, **Default** covers 2–3 themes with 4–6 papers in depth, and **Long** covers 3–4 themes with extended discussion of the highest-scoring papers. Each preset corresponds to one of Gemini Notebook's built-in duration options (**Shorter**, **Default**, or **Longer**), as noted on the card and in `INSTRUCTIONS.md` (preset budgets are defined in `lib/notebooklm/podcastLength.js`).
-2. **Model:** Choose the model that generates `discussion-guide.md` from the selector (populated from `AVAILABLE_MODELS` and defaulting to `gemini-3.8-flash`). Because outlining the episode is a cross-paper synthesis task, select a capable synthesis model ([Model selection](/concepts/model-selection)).
-3. **Generate:** Click <span class="ui-action">Generate podcast bundle</span>. Generation takes roughly 30–60 seconds and downloads a ZIP archive named `aparture-notebooklm-YYYY-MM-DD.zip`.
-
-## Uploading to Gemini Notebook
-
-Because Gemini Notebook (`notebooklm.google.com`) does not offer a public API for notebook creation or audio generation, uploading the bundle is a brief manual step (if Google updates the Notebook interface, `INSTRUCTIONS.md` inside your generated ZIP archive contains the latest UI labels):
+### Uploading by hand
 
 1. Unzip the downloaded archive on your machine, as Gemini Notebook accepts individual files rather than ZIP archives.
-2. Open [notebooklm.google.com](https://notebooklm.google.com) and sign in with your Google account.
+2. Open [notebook.google.com](https://notebook.google.com) and sign in with your Google account.
 3. Create a new notebook.
 4. In the Sources panel, select **Add source → Upload files** and upload `briefing.md`, `discussion-guide.md`, and all files under `papers/<arxivId>.md`.
 5. Leave `focus-prompt.txt` and `INSTRUCTIONS.md` out of the uploaded sources, because `focus-prompt.txt` is pasted into the audio customization box in Step 8 and `INSTRUCTIONS.md` is for your own reference.
 6. Wait a few seconds for Gemini Notebook to index the uploaded Markdown files.
-7. In the Audio Overview panel, click <span class="ui-action">Customize</span> (or the pencil icon).
-8. Paste the full contents of `focus-prompt.txt` into the customization text box and select the Gemini Notebook duration option that matches your preset (**Shorter**, **Default**, or **Longer**).
-9. Click <span class="ui-action">Generate</span>. Gemini Notebook renders the audio overview in a few minutes depending on server queue depth, after which you can listen in your browser, download the audio file, or share the notebook link.
+7. In the **Studio** panel, choose <span class="ui-action">Audio Overview</span> and open its customization options.
+8. Paste the full contents of `focus-prompt.txt` into the customization text box. If a length option is offered, select the one that matches your preset (**Shorter**, **Default**, or **Longer**).
+9. Generate the audio. Gemini Notebook renders the audio overview in a few minutes depending on server queue depth, after which you can listen in your browser, download the audio file, or share the notebook link.
 
 ::: info Gemini Notebook UI changes
-Google updates the Gemini Notebook interface periodically. Whenever button labels or panel locations shift, follow the `INSTRUCTIONS.md` file packaged inside your downloaded bundle.
+Google updates the Gemini Notebook interface periodically. Button labels and panel locations may differ from the steps above.
 :::
 
 ::: warning The notebook decides the final length
 Gemini Notebook's built-in duration selector (**Shorter**, **Default**, **Longer**) is the primary pacing setting for the generated audio and takes precedence over minute targets written in the focus prompt. Always pair your Aparture preset with the matching duration selector in Gemini Notebook, and expect roughly $\pm 30\%$ variation in final runtime. The focus prompt instructs the hosts to preserve the selected papers and technical depth if the runtime stretches or compresses.
 :::
 
-## What the focus prompt does
+### What the focus prompt does
 
 The generated `focus-prompt.txt` file steers Gemini Notebook away from a generic summary toward a technical discussion between two researchers by specifying:
 
@@ -63,7 +129,16 @@ Because `focus-prompt.txt` is tailored to the specific briefing and length prese
 
 ## Tuning podcast style
 
-You can customize podcast structure and tone through the Markdown outline prompt (`prompts/notebooklm-discussion-guide.md`) and the programmatic focus-prompt builder (`lib/notebooklm/buildFocusPrompt.js`).
+These files control how episodes are structured and how they sound.
+
+### `prompts/podcast-*.md`: Aparture's own episodes
+
+- **`podcast-common.md`:** what every step reads, including the two hosts, what they may claim, how they speak, and what a voice can't read
+- **`podcast-plan.md`:** how the question, the papers, and the order are chosen
+- **`podcast-script.md`:** how a chapter moves and how the hosts share it
+- **`podcast-edit.md`:** the problems the producer looks for
+
+The server reads them from disk on every call, so edits take effect on the next episode. Keep the `[[arXiv ID]]` convention, because code turns those marks into spoken IDs and links. A sound other than the ones in `podcast-common.md` is refused until you add it to `lib/podcast/speakableId.js`.
 
 ### `prompts/notebooklm-discussion-guide.md`: the outline template
 
@@ -79,9 +154,14 @@ Because `buildFocusPrompt.js` is part of the server code, restart `npm run dev` 
 
 ## Common issues
 
-- **The audio sounds generic:** Confirm that you clicked <span class="ui-action">Customize</span> in Gemini Notebook and pasted the contents of `focus-prompt.txt` into the instructions box before generating audio.
+- **`no API key for google`:** The voices are Google's whichever text model writes the script. Set `GOOGLE_AI_API_KEY` in `.env.local` and restart the server.
+- **Voicing stops with `rate limited (429)`:** Google limits how many speech requests a project can make per day. Finished chapters are saved, so click <span class="ui-action">Voice this script</span> after the limit resets at midnight Pacific time.
+- **A name or symbol is read badly:** Add an editorial note with the **Podcast** scope that says how to pronounce it, and make the episode again.
+- **`The Gemini Notebook API is off in your Google Cloud project`:** Run the `gcloud services enable` command above and wait a few minutes for it to take effect.
+- **Google shows `This app is blocked` during the `gcloud` sign-in:** Your account may not accept the default sign-in for this permission. Google's guide to [Application Default Credentials](https://cloud.google.com/docs/authentication/troubleshoot-adc) describes signing in with your own OAuth client through `--client-id-file`. The ZIP bundle works without any of this.
+- **The audio sounds generic:** Confirm that you opened the customization options in Gemini Notebook and pasted the contents of `focus-prompt.txt` into the instructions box before generating audio.
 - **The hosts skip a paper you wanted covered:** Shorter length presets prune lower-scoring papers to fit the time budget. Star the paper on the briefing view, regenerate the podcast bundle, and upload the updated files, because starred papers receive priority in the discussion guide.
-- **Episode length differs from your target:** Verify that the duration option selected in Gemini Notebook (**Shorter**, **Default**, or **Longer**) matches the preset you chose in Aparture.
+- **A notebook episode's length differs from your target:** Verify that the duration option selected in Gemini Notebook (**Shorter**, **Default**, or **Longer**) matches the preset you chose in Aparture.
 - **The hosts spend the opening minute on banter or meta-narration:** Although `focus-prompt.txt` instructs the hosts to begin directly with the science and avoid announcing their format, Gemini Notebook occasionally inserts conversational preamble on longer duration settings; switching to the **Short** preset reduces filler.
 - **Gemini Notebook hits a source limit or truncates:** On very large runs, upload only `briefing.md` and `discussion-guide.md` so the source set stays compact.
 - **Bundle generation takes a long time:** Generating `discussion-guide.md` requires a full synthesis call; switching `notebookLMModel` to a faster model (such as `gemini-3.8-flash` or `claude-sonnet-5.5`) reduces generation latency.
@@ -90,4 +170,4 @@ Because `buildFocusPrompt.js` is part of the server code, restart `npm run dev` 
 
 - [Reading a briefing](/using/reading-a-briefing): Learn how briefing themes and stars shape the upstream input to the podcast bundle.
 - [Tuning the pipeline](/using/tuning-the-pipeline): Adjust scoring thresholds and model slots that determine which papers reach the briefing.
-- [Reference: prompts](/reference/prompts): Inspect every prompt template Aparture uses, including `prompts/notebooklm-discussion-guide.md`.
+- [Reference: prompts](/reference/prompts): Inspect every prompt template Aparture uses, including the `prompts/podcast-*.md` files and `prompts/notebooklm-discussion-guide.md`.

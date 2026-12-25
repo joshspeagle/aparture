@@ -34,7 +34,7 @@ The complete documentation is published at [joshspeagle.github.io/aparture](http
 
 - **[Get Started](https://joshspeagle.github.io/aparture/getting-started/install):** Installation, API keys, and setup verification.
 - **[Using Aparture](https://joshspeagle.github.io/aparture/using/first-briefing):** Running your first briefing, reading briefings, recording feedback, and writing a profile.
-- **[Agent Skill & Add-ons](https://joshspeagle.github.io/aparture/add-ons/agent-skill):** Running headlessly via `SKILL.md` and `bin/aparture.mjs`, and generating Gemini Notebook podcasts.
+- **[Agent Skill & Add-ons](https://joshspeagle.github.io/aparture/add-ons/agent-skill):** Running headlessly via `SKILL.md` and `bin/aparture.mjs`, and turning a briefing into a two-host podcast.
 - **[Under the Hood](https://joshspeagle.github.io/aparture/concepts/pipeline):** Pipeline stages, model slots, and briefing anatomy.
 - **[Reference](https://joshspeagle.github.io/aparture/reference/environment):** Environment variables, prompt templates, and troubleshooting.
 

@@ -22,20 +22,22 @@ Next.js reads `.env.local` once when the development server starts. Whenever you
 
 ## Quick reference
 
-| Variable                                | Required                  | Read by                                                                                         | Default                                  |
-| --------------------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| `ACCESS_PASSWORD`                       | Yes                       | Every route in `pages/api/`                                                                     | None (unset causes every request to 401) |
-| `CLAUDE_API_KEY`                        | At least one of the three | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                     | Anthropic models unavailable if unset    |
-| `OPENAI_API_KEY`                        | At least one of the three | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                     | OpenAI models unavailable if unset       |
-| `GOOGLE_AI_API_KEY`                     | At least one of the three | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                     | Google models unavailable if unset       |
-| `PORT`                                  | No                        | Next.js CLI (not read from source)                                                              | `3000`                                   |
-| `NODE_ENV`                              | No                        | `lib/llm/resolveCallModelMode.js` · `pages/api/analyze-pdf.js` (test gates)                     | `development` (set by Next)              |
-| `ARXIV_CONTACT_EMAIL`                   | No                        | `pages/api/harvest-arxiv.js` · `fetch-arxiv.js` · `bin/aparture.mjs`                            | Unset (no `From` header sent)            |
-| `APARTURE_REPORTS_DIR`                  | No                        | `lib/persistence/coldStore.js` · `pages/api/{briefings,sessions}/*.js` · `lib/figures/store.js` | `<cwd>/reports`                          |
-| `APARTURE_TEST_PROMPT_OVERRIDE`         | Test only                 | Most LLM-calling routes · `lib/llm/loadRubricPrompt.js`                                         | Unset                                    |
-| `APARTURE_TEST_PDF_OVERRIDE`            | Test only                 | `lib/llm/callModel.js`                                                                          | Unset                                    |
-| `APARTURE_TEST_SUGGEST_PROMPT_OVERRIDE` | Test only                 | `pages/api/suggest-profile.js`                                                                  | Unset                                    |
-| `APARTURE_TEST_CHECK_PROMPT_OVERRIDE`   | Test only                 | `pages/api/check-briefing.js`                                                                   | Unset                                    |
+| Variable                                | Required                  | Read by                                                                                                                  | Default                                                 |
+| --------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| `ACCESS_PASSWORD`                       | Yes                       | Every route in `pages/api/`                                                                                              | None (unset causes every request to 401)                |
+| `CLAUDE_API_KEY`                        | At least one of the three | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                                              | Anthropic models unavailable if unset                   |
+| `OPENAI_API_KEY`                        | At least one of the three | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                                              | OpenAI models unavailable if unset                      |
+| `GOOGLE_AI_API_KEY`                     | At least one of the three | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                                              | Google models unavailable if unset                      |
+| `PORT`                                  | No                        | Next.js CLI (not read from source)                                                                                       | `3000`                                                  |
+| `NODE_ENV`                              | No                        | `lib/llm/resolveCallModelMode.js` · `pages/api/analyze-pdf.js` (test gates)                                              | `development` (set by Next)                             |
+| `ARXIV_CONTACT_EMAIL`                   | No                        | `pages/api/harvest-arxiv.js` · `fetch-arxiv.js` · `bin/aparture.mjs`                                                     | Unset (no `From` header sent)                           |
+| `APARTURE_REPORTS_DIR`                  | No                        | `lib/persistence/coldStore.js` · `pages/api/{briefings,sessions}/*.js` · `lib/figures/store.js` · `lib/podcast/store.js` | `<cwd>/reports`                                         |
+| `GOOGLE_CLOUD_PROJECT`                  | No                        | `lib/notebooklm/googleCredentials.js`                                                                                    | The quota project saved with your `gcloud` sign-in      |
+| `GOOGLE_APPLICATION_CREDENTIALS`        | No                        | `lib/notebooklm/googleCredentials.js`                                                                                    | The file `gcloud auth application-default login` writes |
+| `APARTURE_TEST_PROMPT_OVERRIDE`         | Test only                 | Most LLM-calling routes · `lib/llm/loadRubricPrompt.js`                                                                  | Unset                                                   |
+| `APARTURE_TEST_PDF_OVERRIDE`            | Test only                 | `lib/llm/callModel.js`                                                                                                   | Unset                                                   |
+| `APARTURE_TEST_SUGGEST_PROMPT_OVERRIDE` | Test only                 | `pages/api/suggest-profile.js`                                                                                           | Unset                                                   |
+| `APARTURE_TEST_CHECK_PROMPT_OVERRIDE`   | Test only                 | `pages/api/check-briefing.js`                                                                                            | Unset                                                   |
 
 ## Required
 
@@ -57,7 +59,7 @@ You must configure at least one LLM provider key, and you can set keys for multi
 
 Each API route resolves the key for its selected model's provider at request time; if a stage is assigned to a provider whose key is unset, that stage fails when called.
 
-API routes also accept a client-supplied provider key in the `apiKey` request body field in place of `password` to support the planned Phase 2 desktop application. Because `/api/analyze-pdf` downloads the manuscript PDF before calling the LLM, a client-supplied `apiKey` on that route must match its provider's published prefix shape (`sk-ant-...` for Anthropic, `sk-...` for OpenAI, or `AIza...` for Google) if `password` is not used.
+API routes also accept a client-supplied provider key in the `apiKey` request body field in place of `password` to support the planned Phase 2 desktop application. The podcast routes `podcast-script`, `podcast-speech`, and `send-to-notebook` always require the password, because they save recordings on this computer or act in your Google account. Because `/api/analyze-pdf` downloads the manuscript PDF before calling the LLM, a client-supplied `apiKey` on that route must match its provider's published prefix shape (`sk-ant-...` for Anthropic, `sk-...` for OpenAI, or `AIza...` for Google) if `password` is not used.
 
 ### `CLAUDE_API_KEY`
 
@@ -107,10 +109,11 @@ ARXIV_CONTACT_EMAIL=you@example.edu
 
 ### `APARTURE_REPORTS_DIR`
 
-Base directory on disk for cold runtime persistence across briefings, cropped figures, and analyzer sessions:
+Base directory on disk for cold runtime persistence across briefings, cropped figures, podcast episodes, and analyzer sessions:
 
 - **Briefings:** Saved to `<APARTURE_REPORTS_DIR>/briefings/<id>.json`.
 - **Key figures:** Cropped images are written to `<APARTURE_REPORTS_DIR>/figures/<arxivId>.png` alongside label and caption metadata in `<arxivId>.json`.
+- **Podcast episodes:** Recordings and their details are written to `<APARTURE_REPORTS_DIR>/episodes/<briefing id>/`.
 - **Analyzer sessions:** Full session state (`allPapers`, `scoredPapers`, and filter verdicts) is saved to `<APARTURE_REPORTS_DIR>/sessions/<sessionId>.json`, while browser `localStorage` retains a compact summary under ~600 KB.
 
 When unset, `APARTURE_REPORTS_DIR` defaults to `<cwd>/reports`:
@@ -122,6 +125,10 @@ APARTURE_REPORTS_DIR=/path/to/alternate/reports
 
 In tests, Vitest points `APARTURE_REPORTS_DIR` at a temporary directory so integration tests do not write to the repository's `reports/` folder; in the planned desktop application, it points to `~/aparture/`.
 
+### `GOOGLE_CLOUD_PROJECT` and `GOOGLE_APPLICATION_CREDENTIALS`
+
+<span class="ui-action">Send to Gemini Notebook</span> acts through the sign-in that Google's `gcloud` tool keeps on your computer ([Generating a podcast](/add-ons/podcast#send-the-files-with-one-click)). `GOOGLE_CLOUD_PROJECT` selects a different project for the API's quota than the one saved with that sign-in, and `GOOGLE_APPLICATION_CREDENTIALS` points to a different credentials file. The API accepts a personal Google account's sign-in and refuses service accounts. Most setups need neither variable. `CLOUDSDK_CONFIG` is honored when you keep `gcloud`'s configuration folder somewhere else.
+
 ## Test-only overrides
 
 ::: danger Do not set these in a real dev environment
@@ -132,7 +139,7 @@ The variables below exist exclusively so the Vitest integration suite can comput
 
 Replaces the variable tail of each LLM prompt with this literal string prior to hashing so fixture keys remain deterministic across test runs, and disables Anthropic prompt caching (`cachePrefix` and `cacheable` are omitted) so fixture behavior does not depend on cache state.
 
-This variable is read by `pages/api/synthesize.js`, `score-abstracts.js`, `rescore-abstracts.js`, `quick-filter.js`, `analyze-pdf.js`, `analyze-pdf-quick.js`, `generate-notebooklm.js`, `editor-questions.js`, and `lib/llm/loadRubricPrompt.js` during `tests/integration/` runs.
+This variable is read by `pages/api/synthesize.js`, `score-abstracts.js`, `rescore-abstracts.js`, `quick-filter.js`, `analyze-pdf.js`, `analyze-pdf-quick.js`, `lib/notebooklm/buildBundleFiles.js`, `editor-questions.js`, and `lib/llm/loadRubricPrompt.js` during `tests/integration/` runs.
 
 ### `APARTURE_TEST_PDF_OVERRIDE`
 

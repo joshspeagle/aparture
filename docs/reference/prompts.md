@@ -11,7 +11,7 @@ Template variables inside `prompts/*.md` use double-curly-brace syntax (`{{varia
 
 ## Hot-reloadable prompts (`prompts/*.md`)
 
-The `prompts/` directory contains ten Markdown template files, each rendered at request time from variables supplied by its calling route.
+The `prompts/` directory contains fourteen Markdown template files, each rendered at request time from variables supplied by its calling route.
 
 ### `prompts/synthesis.md`
 
@@ -47,9 +47,21 @@ Generates proposed edits to the research profile text and editorial notes (`add`
 
 ### `prompts/notebooklm-discussion-guide.md`
 
-Generates the podcast discussion outline for Gemini Notebook (formerly NotebookLM) via `/api/generate-notebooklm`, scaling theme coverage, paper pruning, and technical depth to the selected length preset (`Short`, `Default`, or `Long`).
+Generates the podcast discussion outline for Gemini Notebook (formerly NotebookLM) via `/api/generate-notebooklm` and `/api/send-to-notebook`, scaling theme coverage, paper pruning, and technical depth to the selected length preset (`Short`, `Default`, or `Long`).
 
 **Variables:** `themes`, `papers`, `duration`, `date`
+
+### `prompts/podcast-common.md`
+
+Opens every call that `/api/podcast-script` makes for an episode made by Aparture. It holds the sources, the two hosts, what they may claim, and how to write speech, numbers, names, and arXiv IDs so that a voice can read them.
+
+**Variables:** `briefing`, `papers`, `profile`, `notes`
+
+### `prompts/podcast-plan.md`, `podcast-script.md`, and `podcast-edit.md`
+
+The three tasks that follow the common part, one per request: plan the episode around a question, write the conversation from the plan, and fix the draft. The finished script is audited with `check-briefing.md` before it is voiced.
+
+**Variables:** `min_words` and `max_words` in all three; `questions_budget` and `papers_budget` in the plan; `plan` in the script; `draft` and `problems` in the edit; `max_chapter_words` in the script and the edit
 
 ### `prompts/rubric-filter.md`
 
@@ -90,6 +102,7 @@ Template variables are substituted by string replacement using these conventions
 - `feedback` in `suggest-profile.md` is a structured block assembled by `lib/profile/suggestPrompt.js` that groups selected pending feedback events by type, includes an `ANSWERS TO THE EDITOR'S QUESTIONS` section when answers exist, and ends with `PREVIOUSLY REJECTED SUGGESTIONS` (listing up to 10 recently declined proposals). Because `resolveSuggestionOutcome` marks feedback events as incorporated only when an accepted change's rationale cites the paper's arXiv ID or quotes the comment, preserve the rationale citation instructions in `suggest-profile.md`.
 - In `editor-questions.md`, `papers` lists the briefing's paper cards (`id`, `title`, `score`, and `pitch`), `nearMisses` lists the highest-scoring papers that fell below the cutoff, and `feedback` lists recent stars, dismissals, comments, and prior question answers so the model does not repeat answered questions.
 - In `notebooklm-discussion-guide.md`, `themes` and `papers` carry briefing-level summaries (theme arguments, paper indices, and scores) because the full Stage 4 reports are uploaded to Gemini Notebook as separate source files.
+- In `podcast-common.md`, `papers` uses the same plain-text rendering as `check-briefing.md`, so the script's writer and its auditor read identical material. `profile` is your research profile and `notes` holds your podcast editorial notes. The budgets in the task prompts come from `lib/notebooklm/podcastLength.js`, and `max_chapter_words` from `lib/podcast/script.js`.
 
 ### The cache-boundary marker
 
@@ -108,6 +121,10 @@ A smaller set of short repair templates and programmatic prompt builders lives d
 | Location                                                                    | What it controls                                                                                     | When it runs                                                                      |
 | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | `lib/notebooklm/buildFocusPrompt.js`                                        | Focus-prompt generator for Gemini Notebook; per-preset theme and paper budgets in `podcastLength.js` | During podcast bundle generation; output is written to `focus-prompt.txt`         |
+| `lib/podcast/notes.js`                                                      | The podcast editorial notes section                                                                  | When you have podcast editorial notes                                             |
+| `pages/api/podcast-script.js`                                               | The list of problems that code found, added to the edit prompt                                       | When a draft or an edit fails its form or length checks                           |
+| `lib/podcast/script.js`                                                     | The note that tells the claims check who the two hosts are                                           | Before an episode is voiced                                                       |
+| `lib/podcast/voiceChapter.js`                                               | The speaking style sent with every turn to the speech model                                          | When an episode is voiced                                                         |
 | `lib/synthesis/repair.js`                                                   | Synthesis repair template                                                                            | Only when `/api/synthesize` output fails the schema or deterministic checks       |
 | `lib/synthesis/readerNotes.js`                                              | The reader's-notes section appended to the synthesis prompt                                          | When you entered a general comment at Gate 3 during that run                      |
 | `pages/api/check-briefing.js`                                               | Hallucination-check schema-repair template                                                           | Only when `/api/check-briefing` output fails schema validation                    |
@@ -129,6 +146,7 @@ Use the mapping below to locate the prompt file that governs a specific behavior
 - **Profile suggestion conservatism or weighting:** Edit `prompts/suggest-profile.md`, which specifies how stars, dismissals, comments, and filter overrides are weighed and when to return zero changes on sparse signal.
 - **Frequency or specificity of editor's questions:** Edit `prompts/editor-questions.md` (format validation lives in `lib/editorQuestions/questions.js`).
 - **Podcast outline pacing or focus instructions:** Edit `prompts/notebooklm-discussion-guide.md` for the written outline or `lib/notebooklm/buildFocusPrompt.js` (alongside `lib/notebooklm/podcastLength.js`) for `focus-prompt.txt`.
+- **Episodes made by Aparture:** Edit `prompts/podcast-plan.md` for what an episode covers, `podcast-script.md` for how the conversation moves, `podcast-edit.md` for what gets fixed, and `podcast-common.md` for the hosts and the rules of speech.
 - **Topical relevance and paper ranking:** Edit your research profile first and use the profile refinement flow, because `prompts/rubric-filter.md`, `rubric-scoring.md`, `rubric-rescoring.md`, and `rubric-pdf.md` define the general 0–10 scale rather than your personal topical interests.
 
 ::: warning Editing scoring rubrics is a breaking change
