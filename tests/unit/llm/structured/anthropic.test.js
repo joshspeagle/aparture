@@ -270,6 +270,19 @@ describe('parseAnthropicResponse', () => {
     );
   });
 
+  it('discards a reply that ended with schema_enforcement_failed, even if it parses', () => {
+    const response = {
+      content: [{ type: 'text', text: '{"headline":"Big news"}' }],
+      stop_reason: 'schema_enforcement_failed',
+      usage: { input_tokens: 20, output_tokens: 8 },
+    };
+    expect(parseAnthropicResponse(response, { expectStructured: true })).toEqual({
+      text: '',
+      tokensIn: 20,
+      tokensOut: 8,
+    });
+  });
+
   it('reports a malformed structured reply with the parse error', () => {
     const response = {
       content: [{ type: 'text', text: 'Here is your summary.' }],
