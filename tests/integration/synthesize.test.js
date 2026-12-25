@@ -85,7 +85,7 @@ describe('synthesize API route (fixture mode)', () => {
 describe('synthesize API route: Anthropic schema enforcement failure', () => {
   it('answers with the 502 that callSynthesize retries, not a terminal 500', async () => {
     const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValue(
-      new Response(
+      new global.Response(
         JSON.stringify({
           content: [{ type: 'text', text: '{"executiveSummary":"unusable"}' }],
           stop_reason: 'schema_enforcement_failed',
