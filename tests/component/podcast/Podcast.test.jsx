@@ -148,6 +148,25 @@ async function renderCard(props) {
 const button = (name) => screen.getByRole('button', { name });
 const sent = (url) => requests.filter((r) => r.url === url).map((r) => r.body);
 
+describe('the default route', () => {
+  it('is the Gemini Notebook bundle, with Aparture’s own episode closed below it', async () => {
+    await renderCard();
+    const [notebook, own] = screen.getAllByRole('heading', { level: 3 });
+    expect(notebook).toHaveTextContent('Made in Gemini Notebook');
+    expect(own).toHaveTextContent('Made by Aparture');
+    expect(own.closest('details')).not.toHaveAttribute('open');
+    expect(own.closest('details')).toContainElement(button('Make episode'));
+  });
+
+  it('keeps an unfinished script in view', async () => {
+    server.saved['briefing-1'] = { held };
+    await renderCard();
+    expect(
+      (await screen.findByRole('button', { name: 'Voice this script' })).closest('details')
+    ).toBeNull();
+  });
+});
+
 describe('making an episode', () => {
   it('writes, checks, and voices every chapter, then plays the result', async () => {
     await renderCard();
@@ -301,7 +320,7 @@ describe('making an episode', () => {
     await renderCard();
     fireEvent.click(button('Make episode'));
     expect(await screen.findByRole('alert')).toHaveTextContent('speech is down');
-    expect(screen.getByText(/its voices are not finished/)).toBeInTheDocument();
+    expect(await screen.findByText(/its voices are not finished/)).toBeInTheDocument();
     expect(button('Voice this script')).toBeEnabled();
   });
 

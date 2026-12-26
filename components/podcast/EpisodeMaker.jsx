@@ -73,7 +73,7 @@ export default function EpisodeMaker({
 
       {note && <p className="podcast-note">{note}</p>}
 
-      <Button variant="primary" disabled={disabled} onClick={() => podcast.makeEpisode(settings)}>
+      <Button disabled={disabled} onClick={() => podcast.makeEpisode(settings)}>
         <FileAudio className="w-4 h-4" />{' '}
         {podcast.episode ? 'Make the episode again' : 'Make episode'}
       </Button>

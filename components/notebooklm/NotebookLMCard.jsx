@@ -83,18 +83,7 @@ export default function NotebookLMCard({
 
       <PodcastProgress podcast={podcast} />
 
-      <h3>Made by Aparture</h3>
-      {canMake ? (
-        <EpisodeMaker
-          podcast={podcast}
-          settings={settings}
-          updateSettings={updateSettings}
-          length={length.id}
-          textModel={notebookLMModel}
-          paperCount={paperCount}
-          disabled={disabled}
-        />
-      ) : (
+      {!canMake && (
         <p className="podcast-note">
           {fromDryRun
             ? 'This briefing came from a dry run, so there are no real papers to talk about.'
@@ -102,26 +91,44 @@ export default function NotebookLMCard({
         </p>
       )}
 
-      <HeldScript podcast={podcast} settings={settings} disabled={disabled} />
-
       <h3>Made in Gemini Notebook</h3>
       <p className="podcast-note">
         Google&apos;s notebook hosts talk about the briefing, a podcast outline, and each
-        paper&apos;s deep analysis. Send the files to a new notebook, or download them as a ZIP and
-        add the <code>.md</code> files yourself. Then paste the focus prompt into the audio
-        overview&apos;s customization box and generate. The notebook&apos;s own length option, where
-        it offers one, decides the final length more than the focus prompt does: for a{' '}
-        {length.label} episode, choose <strong>{length.notebookOption}</strong> there.
+        paper&apos;s deep analysis. Download the files as a ZIP and add the <code>.md</code> files,
+        except <code>INSTRUCTIONS.md</code>, to a new notebook, or have Aparture send them there.
+        Then paste the focus prompt into the audio overview&apos;s customization box and generate.
+        The notebook&apos;s own length option, where it offers one, decides the final length more
+        than the focus prompt does: for a {length.label} episode, choose{' '}
+        <strong>{length.notebookOption}</strong> there.
       </p>
       <div className="podcast-actions">
+        <Button variant="primary" disabled={disabled || !canMake} onClick={podcast.downloadBundle}>
+          <Download className="w-4 h-4" /> Generate podcast bundle
+        </Button>
         <Button disabled={disabled || !canMake} onClick={podcast.sendToNotebook}>
           <Send className="w-4 h-4" /> Send to Gemini Notebook
         </Button>
-        <Button disabled={disabled || !canMake} onClick={podcast.downloadBundle}>
-          <Download className="w-4 h-4" /> Generate podcast bundle
-        </Button>
       </div>
       {podcast.sent && <NotebookSent sent={podcast.sent} />}
+
+      {canMake && (
+        <details>
+          <summary>
+            <h3>Made by Aparture</h3>
+          </summary>
+          <EpisodeMaker
+            podcast={podcast}
+            settings={settings}
+            updateSettings={updateSettings}
+            length={length.id}
+            textModel={notebookLMModel}
+            paperCount={paperCount}
+            disabled={disabled}
+          />
+        </details>
+      )}
+      {/* Outside the closed section, so a waiting script is never hidden. */}
+      <HeldScript podcast={podcast} settings={settings} disabled={disabled} />
     </Card>
   );
 }
