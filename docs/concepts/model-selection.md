@@ -141,7 +141,7 @@ The estimated cost for the 100-paper reference run is approximately `$2.06` at l
 
 Every current-generation Claude model in the registry supports adaptive thinking, allocating additional reasoning tokens to complex prompts and fewer to routine ones. Aparture passes `thinking: {type: "adaptive"}` automatically on all Anthropic models where `supportsAdaptiveThinking` is enabled in `utils/models.js` (every model except `claude-haiku-4.5`, which rejects the parameter; for custom model IDs outside the registry, the adapter infers support from the model family and version).
 
-Aparture leaves the reasoning effort parameter at each model's provider default and configures a default `maxTokens` of `16000` on Anthropic calls so reasoning tokens do not truncate the structured output. Because thinking tokens bill at the output rate, they provide the highest return on `pdfModel` and `briefingModel`.
+Aparture leaves the reasoning effort parameter at each model's provider default and allows Anthropic calls 64,000 output tokens so that reasoning tokens do not truncate a long briefing. Unused output budget is not billed. Because thinking tokens bill at the output rate, they provide the highest return on `pdfModel` and `briefingModel`.
 
 ::: tip Anthropic prompt caching
 Aparture enables ephemeral prompt caching on every Anthropic request. Because the scoring rubric and your research profile sit in the shared prompt prefix, subsequent batches within the cache window read that prefix at a steep discount while only the per-paper abstracts or PDFs bill as fresh input tokens. The server logs `[anthropic cache] read=N create=N` to the terminal after each call so you can verify cache hits.

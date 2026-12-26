@@ -846,6 +846,7 @@ export default function App() {
       pdfModel: config?.pdfModel,
       quickSummaryModel: config?.quickSummaryModel,
       quickSummaryConcurrency: config?.quickSummaryConcurrency,
+      maxRetries: config?.maxRetries,
       briefingRetryOnYes: config.briefingRetryOnYes ?? true,
       briefingRetryOnMaybe: config.briefingRetryOnMaybe ?? false,
       editorQuestionsEnabled: config.editorQuestions ?? true,
