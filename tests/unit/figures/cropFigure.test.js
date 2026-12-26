@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { cropFigure, figureNumber } from '../../../lib/figures/cropFigure.js';
+import { cropFigure, figureNumber, listFigures } from '../../../lib/figures/cropFigure.js';
+import { makeFigurePage } from '../../fixtures/pdf/makePdf.js';
 
 // One page: a paragraph, a line chart, its caption, more text, and a body
 // sentence that mentions "Figure 1" mid-paragraph.
@@ -13,6 +14,9 @@ describe('figureNumber', () => {
     ['Fig. 2', '2'],
     ['FIG. 12', '12'],
     ['Figure S2', 'S2'],
+    ['Figure A.1', 'A.1'],
+    ['Figure 3.2', '3.2'],
+    ['Figure 3a.', '3'],
     ['Table 1', null],
     ['', null],
     [null, null],
@@ -51,9 +55,43 @@ describe('cropFigure', () => {
     expect(await cropFigure(new Uint8Array(0), 'Figure 1')).toBeNull();
   });
 
+  it.each([
+    ['Fig. 3', ['Fig. 3 Recovered population'], 'Fig. 3 Recovered population'],
+    ['Figure 3', ['Figure 3 (left) Recovered population'], 'Figure 3 (left) Recovered population'],
+    ['Fig. 3', ['Fig. 3 (Color online) SFR map'], 'Fig. 3 (Color online) SFR map'],
+    ['Figure 3.2', ['Figure 3.1: First', 'Figure 3.2: Second'], 'Figure 3.2: Second'],
+    ['Figure 3', ['Figure 3.1: First'], null],
+    ['Figure A.1', ['Figure A.1. Posterior'], 'Figure A.1. Posterior'],
+    [
+      'Extended Data Fig. 2',
+      ['Fig. 2. Main', 'Extended Data Fig. 2. Robustness'],
+      'Extended Data Fig. 2. Robustness',
+    ],
+    ['Extended Data Fig. 2', ['Fig. 2. Main'], null],
+    ['Fig. 2', ['Extended Data Fig. 2. Robustness'], null],
+    ['Figure 3', ['Fig. 3 In contrast, a body line', 'Figure 3. Caption'], 'Figure 3. Caption'],
+    ['Figure 3', ['Figure 3 shows the recovered population'], null],
+    ['Fig. 3', ['Fig. 3 ALMA data confirm the trend at every redshift'], null],
+    ['Fig. 3', ['Fig. 3 (right) We find the same trend'], null],
+  ])('finds the caption of %s among %j', async (label, captions, expected) => {
+    expect((await cropFigure(makeFigurePage(...captions), label))?.caption ?? null).toBe(expected);
+  });
+
   it('leaves the caller’s bytes usable', async () => {
     const bytes = new Uint8Array(PDF);
     await cropFigure(bytes, 'Figure 1');
     expect(bytes.byteLength).toBe(PDF.byteLength);
+  });
+});
+
+describe('listFigures', () => {
+  it('lists dotted numbers and titles without punctuation, once each', async () => {
+    const figures = await listFigures(
+      makeFigurePage('Fig. 3.1 First result', 'Fig. 3.2 Second result', 'Fig. 3.1 Again')
+    );
+    expect(figures.map(({ id, label }) => [id, label])).toEqual([
+      ['Figure 3.1', 'Fig. 3.1'],
+      ['Figure 3.2', 'Fig. 3.2'],
+    ]);
   });
 });

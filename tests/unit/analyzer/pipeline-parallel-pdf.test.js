@@ -127,6 +127,30 @@ describe('pipeline — parallel PDF analysis', () => {
     expect(maxInFlight).toBeLessThanOrEqual(3);
   });
 
+  test('says which paper the model read as text alone', { timeout: 30000 }, async () => {
+    setupStore();
+    pipeline = createAnalysisPipeline({
+      abortControllerRef: { current: new AbortController() },
+      pauseRef: { current: false },
+      mockAPITesterRef: { current: null },
+    });
+    const titles = [];
+    global.fetch = vi.fn(async (url, options) => {
+      const body = JSON.parse(options.body);
+      if (url.includes('/api/score-abstracts')) return buildScoredBatchResponse(body.papers.length);
+      titles.push(body.title);
+      const response = await buildPDFResponse(8.0, body.title).json();
+      if (body.title === titles[0]) response.analysis.source = 'text';
+      return { ok: true, status: 200, json: async () => response };
+    });
+    await pipeline.startProcessing(false, true);
+    const notes = useAnalyzerStore
+      .getState()
+      .processing.statusLog.filter((line) => line.includes('extracted text'));
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toContain(titles[0]);
+  });
+
   test(
     'Anthropic: warmup barrier serializes the first call, then parallelism kicks in',
     { timeout: 30000 },

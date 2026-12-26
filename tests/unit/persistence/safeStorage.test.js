@@ -48,6 +48,19 @@ describe('safeSetItem', () => {
     expect(safeSetItem('k', 'v')).toBe(false);
   });
 
+  it('clears the arXiv cache to make room', () => {
+    window.localStorage.setItem('aparture-arxiv-cache', 'x');
+    const setItem = window.Storage.prototype.setItem;
+    vi.spyOn(window.Storage.prototype, 'setItem').mockImplementation(function (key, value) {
+      if (this.getItem('aparture-arxiv-cache')) {
+        throw new DOMException('quota', 'QuotaExceededError');
+      }
+      setItem.call(this, key, value);
+    });
+    expect(safeSetItem('k', 'v')).toBe(true);
+    expect(window.localStorage.getItem('k')).toBe('v');
+  });
+
   it('rethrows non-quota errors', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('other');

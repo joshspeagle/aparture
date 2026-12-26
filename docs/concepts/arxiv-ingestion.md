@@ -46,7 +46,7 @@ Aparture harvests metadata from arXiv through a two-tier architecture that pairs
     <line x1="360" y1="300" x2="360" y2="328" stroke="var(--vp-c-text-3)" stroke-width="1.5" marker-end="url(#ai-arrow)" />
     <rect x="40" y="330" width="640" height="82" rx="8" fill="var(--vp-c-bg)" stroke="var(--vp-c-brand-1)" stroke-width="1.5" />
     <text x="60" y="354" font-family="var(--vp-font-family-mono)" font-size="13" font-weight="700" fill="var(--vp-c-text-1)">4. Cross-Category Deduplication &amp; 90-Day Seen-Papers Filter</text>
-    <text x="60" y="374" font-family="var(--vp-font-family-base)" font-size="12" fill="var(--vp-c-text-2)">Merges cross-listings, caches raw harvest in localStorage, and applies 90-day seen-papers index</text>
+    <text x="60" y="374" font-family="var(--vp-font-family-base)" font-size="12" fill="var(--vp-c-text-2)">Merges cross-listings and applies the 90-day seen-papers index</text>
     <text x="60" y="394" font-family="var(--vp-font-family-mono)" font-size="11.5" font-weight="600" fill="var(--vp-c-brand-1)">Status reported as: arXiv: auto-oai | auto-mixed | auto-atom</text>
   </svg>
 </div>
@@ -55,7 +55,7 @@ Aparture harvests metadata from arXiv through a two-tier architecture that pairs
 
 Under **Settings → Advanced → Ingestion mode**, you can select how Aparture routes arXiv metadata requests:
 
-- **Auto (recommended)**: Serves as the default mode. Aparture queries OAI-PMH first for each top-level archive prefix. If any prefix encounters an unrecoverable OAI-PMH failure (rate limiting, network failure, or XML parse error after retries), a per-run circuit breaker trips so that the failed prefix and any remaining prefixes in that run fall back automatically to the Atom API. The circuit breaker resets at the start of the next run.
+- **Auto (recommended)**: Serves as the default mode. Aparture queries OAI-PMH first for each top-level archive prefix. If any prefix encounters an unrecoverable OAI-PMH failure (rate limiting, network failure, or XML parse error after retries), a per-run circuit breaker trips so that the failed prefix, any remaining prefixes, and any fill-ups in that run fall back automatically to the Atom API. A rate limit or a server error is retried up to three times first, and a request that arXiv does not answer is retried once. The circuit breaker resets at the start of the next run.
 - **OAI-PMH only**: Forces all harvesting through the OAI-PMH endpoint and halts the run if OAI-PMH is unreachable, which is useful when testing OAI-PMH connectivity or avoiding `/api/query` traffic entirely.
 - **Atom only**: Forces all requests through the legacy `/api/query` endpoint, serving as a manual override if OAI-PMH experiences an extended upstream outage.
 
@@ -82,7 +82,7 @@ The briefing header states the announcement dates of its papers. These are UTC d
 
 The covered date moves forward when a briefing is saved, or when a run finishes and finds nothing relevant. In the second case, the papers of the newest announcement stay unseen, so you can adjust your criteria and screen them once more. A stopped run leaves it alone and loses nothing. The next run requests the last covered date again, because a run can land while arXiv is still publishing that day's records. The [seen-papers index](../using/tuning-the-pipeline.md#duplicate-detection) removes the repeats.
 
-The Atom API reports submission times alone. On that path, Aparture estimates each paper's announcement date from arXiv's published schedule, so a paper that moderators held for several days can be missed. Aparture requests at most 300 papers at a time from the Atom API and splits a longer list into shorter time ranges.
+The Atom API reports submission times alone. On that path, Aparture estimates each paper's announcement date from arXiv's published schedule, so a paper that moderators held for several days can be missed. Aparture requests at most 300 papers at a time from the Atom API and splits a longer list into shorter time ranges, down to one hour. If a single hour in one category still reaches the limit, the run shows an error that names the category, and `candidates.json` lists it under `truncated` in the headless runner. The next run starts at the last covered announcement, so papers that this limit cut from an older announcement are not requested again.
 
 ## Fill-ups
 
@@ -91,13 +91,15 @@ When a lower-volume subcategory returns fewer than `minPapersPerSubcategory` pap
 - **Min papers per subcategory**: Sets the minimum paper count below which fill-up queries trigger (default 5; set to `0` to disable fill-ups).
 - **Fill-up lookback (days)**: Defines cumulative extra lookback horizons (default `3, 7, 14`). If a subcategory has fewer than 5 papers after the initial fetch, Aparture fetches the outer slice covering days `-3` through `-1` before the main window; if the count still remains below 5, it fetches days `-7` through `-4`, and finally days `-14` through `-8`, stopping as soon as the threshold is reached. Leaving this field empty disables fill-ups.
 
+A cross-listed paper counts toward every selected category that it lists. A failed fill-up query is retried at most once, because the older papers are optional. If arXiv still does not answer, the run keeps the papers from the main window and the status log names the categories that received no older papers.
+
 Because each fill-up step requests only the non-overlapping outer date slice counted backward from the main window, Aparture never re-downloads records already retrieved in earlier slices.
 
 ## Cache
 
-Successful arXiv harvests are cached in browser `localStorage` under `aparture-arxiv-cache` so that repeating a run within the cache time-to-live (default TTL: 60 minutes; set to `0` to disable) skips network requests to arXiv altogether.
+The papers in your selected categories are cached in browser `localStorage` under `aparture-arxiv-cache` so that repeating a run within the cache time-to-live (default TTL: 60 minutes; set to `0` to disable) skips network requests to arXiv altogether.
 
-Cache entries are keyed by archive set (or subcategory), date range, and ingestion mode (`OAI-PMH` vs. `Atom`), and fill-up cache entries additionally key on window semantics (`Submitted only` vs. `Include updates`). To clear the harvest cache manually from the browser console, run:
+Cache entries are keyed by archive set and its selected subcategories, date range, and ingestion mode (`OAI-PMH` vs. `Atom`), and fill-up cache entries additionally key on window semantics (`Submitted only` vs. `Include updates`). A change to the category selection therefore fetches the affected archives again. Expired entries are removed on the next run. The cache holds at most 2.5 million characters, about 1,500 papers, and it is cleared when settings or a briefing need the space. To clear the harvest cache manually from the browser console, run:
 
 ```js
 localStorage.removeItem('aparture-arxiv-cache');

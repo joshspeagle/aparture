@@ -111,11 +111,8 @@ Applied and probabilistic mathematics subcategories:
 ### Economics (`econ.*`)
 
 - `econ.EM`: Econometrics
+- `econ.GN`: General Economics
 - `econ.TH`: Theoretical Economics
-
-::: warning Not selectable yet
-The Settings category catalog does not currently expose the `econ.*` subcategories in the web UI.
-:::
 
 ### Electrical Engineering (`eess.*`)
 
@@ -242,7 +239,7 @@ This selection typically harvests 5 to 15 papers per day.
 
 ## Fetch behaviour and rate limits
 
-To comply with arXiv's rate-limiting guidelines, Aparture spaces consecutive metadata requests 3 to 5 seconds apart. On the primary OAI-PMH path, Aparture issues one request per top-level archive prefix (`cs`, `stat`, `physics`, `astro-ph`, and so on) and pages through the archive response, so selecting ten `cs.*` subcategories requires the same number of OAI-PMH requests as selecting one. When the Atom fallback path executes, Aparture queries one subcategory per request with a 300-paper per-request cap, which can clip the tail of an exceptionally dense multi-day window in high-volume categories (see [arXiv ingestion](/concepts/arxiv-ingestion)).
+To comply with arXiv's rate-limiting guidelines, Aparture spaces consecutive metadata requests 3 to 5 seconds apart. On the primary OAI-PMH path, Aparture issues one request per top-level archive prefix (`cs`, `stat`, `physics`, `astro-ph`, and so on) and pages through the archive response, so selecting ten `cs.*` subcategories requires the same number of OAI-PMH requests as selecting one. When the Atom fallback path executes, Aparture queries one subcategory per request with a 300-paper per-request cap and splits a longer list into several requests (see [arXiv ingestion](/concepts/arxiv-ingestion)).
 
 Approximate Stage 1 harvest times scale with the number of distinct archives and subcategories:
 

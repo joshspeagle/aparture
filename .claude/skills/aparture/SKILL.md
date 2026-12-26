@@ -44,7 +44,7 @@ node bin/aparture.mjs fetch --config <state>/config.json --seen <state>/seen.jso
   --out $RUN/candidates.json --chunks <K>
 ```
 
-Choose `K` so that each chunk holds roughly 100–150 papers (the command logs the total count, and you can re-run it with an adjusted `--chunks` value if needed). The script enforces arXiv request spacing (OAI-PMH harvesting, jittered delays, and retries) and covers every arXiv announcement since the last recorded briefing, up to 30 days back. If it logs more than three announcements and the reader is present, ask whether to cover all of them or re-run with `--latest-only`, because a long catch-up costs more. If the harvest returns zero new papers, report that outcome and stop.
+Choose `K` so that each chunk holds roughly 100–150 papers (the command logs the total count, and you can re-run it with an adjusted `--chunks` value if needed). The script enforces arXiv request spacing (OAI-PMH harvesting, jittered delays, and retries) and covers every arXiv announcement since the last recorded briefing, up to 30 days back. If it logs more than three announcements and the reader is present, ask whether to cover all of them or re-run with `--latest-only`, because a long catch-up costs more. If the harvest returns zero new papers, report that outcome and stop. If `truncated` in `candidates.json` names any categories, tell the reader that some of their papers may be missing. Each `fetch` replaces the chunk files of the previous one.
 
 ### 3. Triage in parallel
 
@@ -63,7 +63,7 @@ node bin/aparture.mjs enrich --in $RUN/candidates.json --ids <comma-separated se
   --out-dir $RUN/papers --out $RUN/enrich.json
 ```
 
-This command writes `$RUN/papers/<id>.md` containing the paper's full text from arXiv's HTML rendering, with math formatted as LaTeX and figure captions preserved. Papers without an HTML rendering are downloaded as `<id>.pdf` instead, accompanied by extracted text when `pdftotext` is installed. Because `arxiv.org` `robots.txt` specifies a 15-second crawl delay between page and file requests, enriching 12 papers takes roughly three minutes; run this step in the background without issuing concurrent requests to arXiv.
+This command writes `$RUN/papers/<id>.md` containing the paper's full text from arXiv's HTML rendering, with math formatted as LaTeX and figure captions preserved. In every file name, `<id>` has an underscore in place of the slash of an old-style ID (`hep-th/9901001` becomes `hep-th_9901001`). Papers without an HTML rendering are downloaded as `<id>.pdf` instead, accompanied by extracted text when `pdftotext` is installed. Because `arxiv.org` `robots.txt` specifies a 15-second crawl delay between page and file requests, enriching 12 papers takes roughly three minutes; run this step in the background without issuing concurrent requests to arXiv.
 
 Next, launch one deep-read worker per paper (or per pair of papers when selecting more than ~12 papers) in a single message using the session's default frontier model. Each worker follows `references/deep-read.md` and writes `$RUN/reports/<id>.json` containing a technical summary, the key result paired with its exact source sentence, a key-figure selection, and a methodological caveat. Workers must copy verbatim quotes character-for-character from the paper text so deterministic quote validation succeeds in Phase 7.
 

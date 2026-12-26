@@ -266,7 +266,7 @@ If the warning persists across runs because of a legacy `arxivAnalyzerState` ent
 
 ```
 arXiv rate limit: exhausted 3 retries
-OAI rate limit exhausted after 3 retries
+arXiv OAI-PMH rate limit: exhausted 3 retries
 ```
 
 The first message comes from the Atom query proxy and the second from the OAI-PMH harvesting proxy. arXiv enforces a rate limit of roughly one request every 3 seconds across all connections from an IP address. Aparture serializes metadata requests with a 3–5 second jittered delay and backs off for 5, 15, and 45 seconds on HTTP 429 responses, so a single run rarely triggers rate limiting unless one of the following occurs:
@@ -275,7 +275,7 @@ The first message comes from the Atom query proxy and the second from the OAI-PM
 - A run across many categories encountered sustained upstream throttling that exhausted the 5 / 15 / 45-second retry ladder.
 - Other traffic from the same IP address is querying `arxiv.org` simultaneously.
 
-Wait five minutes and start a single run with a smaller category set. Upstream HTTP 5xx errors from arXiv are mapped onto the same retry ladder and log format (`arXiv rate limit`) with the upstream status code printed alongside; sustained 5xx responses indicate arXiv server maintenance ([arxiv.org](https://arxiv.org)).
+Wait five minutes and start a single run with a smaller category set. Upstream HTTP 5xx errors go through the same retry ladder and are reported as `arXiv error 503`. A timeout or a lost connection is retried once and reported as `arXiv did not answer`; sustained 5xx responses indicate arXiv server maintenance ([arxiv.org](https://arxiv.org)).
 
 ::: tip Reduce your chance of being throttled
 Set `ARXIV_CONTACT_EMAIL` in `.env.local` ([Environment](/reference/environment#arxiv-contact-email)) so Aparture sends an identifying `From` header on every request, which arXiv's rate-limit heuristics weight more favorably (particularly for `.edu` and `.ac.*` addresses).

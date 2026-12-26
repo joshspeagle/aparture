@@ -7,6 +7,8 @@ describe('isPlausibleApiKey', () => {
     expect(isPlausibleApiKey('openai', `sk-proj-${'b'.repeat(40)}`)).toBe(true);
     expect(isPlausibleApiKey('openai', `sk-${'c'.repeat(48)}`)).toBe(true);
     expect(isPlausibleApiKey('google', `AIza${'d'.repeat(35)}`)).toBe(true);
+    // AI Studio's newer auth keys do not start with AIza.
+    expect(isPlausibleApiKey('google', `XY.Zb8${'e'.repeat(44)}_-`)).toBe(true);
   });
 
   it('rejects junk, empty and non-string keys', () => {
