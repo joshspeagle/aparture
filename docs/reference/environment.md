@@ -169,6 +169,7 @@ Base directory on disk for cold runtime persistence across briefings, cropped fi
 - **Briefings:** Saved to `<APARTURE_REPORTS_DIR>/briefings/<id>.json`.
 - **Key figures:** Cropped images are written to `<APARTURE_REPORTS_DIR>/figures/<arxivId>.png` alongside label and caption metadata in `<arxivId>.json`.
 - **Podcast episodes:** Recordings and their details are written to `<APARTURE_REPORTS_DIR>/episodes/<briefing id>/`.
+- **Runs of the `choose` command:** Saved to `<APARTURE_REPORTS_DIR>/runs/<date>/` ([The headless runner](/add-ons/headless-runner#choosing-papers)).
 - **Analyzer sessions:** Full session state (`allPapers`, `scoredPapers`, and filter verdicts) is saved to `<APARTURE_REPORTS_DIR>/sessions/<sessionId>.json`, while browser `localStorage` retains a compact summary under ~600 KB.
 
 When unset, `APARTURE_REPORTS_DIR` defaults to `<cwd>/reports`:
@@ -182,7 +183,7 @@ In tests, Vitest points `APARTURE_REPORTS_DIR` at a temporary directory so integ
 
 ### `APARTURE_MEMORY_DIR`
 
-The [agent skill](/add-ons/agent-skill)'s memory folder, to which **Settings → Memory folder** copies your profile, editorial notes, and feedback. Set it when the skill keeps its folder outside this repository. When unset, it defaults to `<cwd>/aparture-memory`:
+The [agent skill](/add-ons/agent-skill)'s memory folder, to which **Settings → Memory folder** copies your profile, editorial notes, and feedback. The headless runner's `choose` command reads it. Set it when the skill keeps its folder outside this repository. When unset, it defaults to `<cwd>/aparture-memory`:
 
 ```bash
 APARTURE_MEMORY_DIR=/path/to/aparture-memory

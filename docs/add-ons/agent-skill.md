@@ -95,7 +95,7 @@ A scheduled job that asks for "the aparture skill" now starts the new skill, whi
 git worktree add ../aparture-earlier 8002faf
 ```
 
-The [headless runner](/add-ons/headless-runner) itself is unchanged.
+The [headless runner](/add-ons/headless-runner) still has the commands that the earlier skill used.
 
 ## Next
 
