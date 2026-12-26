@@ -85,7 +85,7 @@
 }
 
 .briefing-prose .paper-card .score-badge.score-high {
-  color: var(--aparture-accent);
+  color: var(--aparture-accent-text);
 }
 
 .briefing-prose .paper-card .action-row {
@@ -126,7 +126,7 @@
 }
 
 .briefing-prose .paper-card .action-row button.active-star {
-  color: var(--aparture-accent);
+  color: var(--aparture-accent-text);
   font-weight: 600;
 }
 

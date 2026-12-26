@@ -47,10 +47,7 @@ export default function AnalyzedExpander({
         + Show {extraCount} more PDF-analyzed papers
       </summary>
       {cutPapers.map((paper, idx) => (
-        <div
-          key={paper.id ?? paper.arxivId}
-          style={{ opacity: 0.7, marginTop: 'var(--aparture-space-2, 8px)' }}
-        >
+        <div key={paper.id ?? paper.arxivId} style={{ marginTop: 'var(--aparture-space-2, 8px)' }}>
           {renderPaperCard(paper, topCount + idx, true)}
           {onPromotePaper && (
             <div style={{ marginTop: '4px' }}>

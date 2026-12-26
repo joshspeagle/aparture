@@ -46,6 +46,8 @@ const HORIZON_DAYS = 90;
 //     effect password-aware and skips sentinel-set on auth failure.
 const CURRENT_DEDUPE_VERSION = 3;
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
 function isoDateUTC(ms) {
   return new Date(ms).toISOString().slice(0, 10);
 }
@@ -168,7 +170,11 @@ async function migrateFromBriefings({ password, signal }) {
       return;
     }
     try {
-      const iso = isoDateUTC(entry.timestamp ?? Date.now());
+      // The date that recordStoredBriefing (App.jsx) records. The timestamp's
+      // UTC day can differ from it by one, and a briefing card compares the two.
+      const iso = ISO_DATE.test(entry.date)
+        ? entry.date
+        : isoDateUTC(entry.timestamp ?? Date.now());
       const papers = papersFromBriefing(entry);
       for (const paper of papers) {
         const arxivId = paper?.id;

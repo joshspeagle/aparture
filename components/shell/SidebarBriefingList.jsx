@@ -157,6 +157,7 @@ export default function SidebarBriefingList({
             <Input
               type="text"
               placeholder="Search…"
+              aria-label="Search briefings"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               style={{
@@ -169,6 +170,8 @@ export default function SidebarBriefingList({
             type="button"
             onClick={() => setStarredOnly((v) => !v)}
             title={starredOnly ? 'Show all briefings' : 'Show only briefings with starred papers'}
+            aria-label="Only briefings with starred papers"
+            aria-pressed={starredOnly}
             style={{
               fontFamily: 'var(--aparture-font-sans)',
               fontSize: '14px',
@@ -328,6 +331,7 @@ export default function SidebarBriefingList({
             activeView === 'welcome' ? 'var(--aparture-sidebar-active)' : 'transparent';
         }}
         role="button"
+        aria-current={activeView === 'welcome' ? 'page' : undefined}
         tabIndex={0}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {

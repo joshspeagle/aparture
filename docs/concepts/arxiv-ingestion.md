@@ -19,7 +19,7 @@ Aparture harvests metadata from arXiv through a two-tier architecture that pairs
     </defs>
     <rect x="40" y="14" width="640" height="52" rx="8" fill="var(--vp-c-bg)" stroke="var(--vp-c-divider)" stroke-width="1.4" />
     <text x="60" y="37" font-family="var(--vp-font-family-mono)" font-size="13" font-weight="700" fill="var(--vp-c-text-1)">1. Local Cache Lookup (aparture-arxiv-cache)</text>
-    <text x="60" y="55" font-family="var(--vp-font-family-base)" font-size="12" fill="var(--vp-c-text-2)">Keyed by archive set/category, date range, mode, and window semantics (default 60 min TTL)</text>
+    <text x="60" y="55" font-family="var(--vp-font-family-base)" font-size="12" fill="var(--vp-c-text-2)">Keyed by archive set/category, date range, mode, and paper versions (default 60 min TTL)</text>
     <line x1="230" y1="66" x2="230" y2="92" stroke="var(--vp-c-text-3)" stroke-width="1.5" marker-end="url(#ai-arrow)" />
     <text x="242" y="83" font-family="var(--vp-font-family-mono)" font-size="11" fill="var(--vp-c-text-2)">cache miss</text>
     <rect x="40" y="94" width="380" height="82" rx="8" fill="var(--vp-c-bg)" stroke="var(--vp-c-divider)" stroke-width="1.4" />
@@ -59,16 +59,16 @@ Under **Settings → Advanced → Ingestion mode**, you can select how Aparture 
 - **OAI-PMH only**: Forces all harvesting through the OAI-PMH endpoint and halts the run if OAI-PMH is unreachable, which is useful when testing OAI-PMH connectivity or avoiding `/api/query` traffic entirely.
 - **Atom only**: Forces all requests through the legacy `/api/query` endpoint, serving as a manual override if OAI-PMH experiences an extended upstream outage.
 
-## Window semantics
+## Paper versions {#window-semantics}
 
 Because OAI-PMH filters records by their most recent metadata or version update date (`datestamp`), whereas the Atom API's `submittedDate:[…]` query filters by the initial `v1` submission date, a paper originally submitted in 2019 that posts a `v2` revision today appears in a raw OAI-PMH harvest.
 
-The **Window semantics** setting under Advanced Options controls how Aparture handles revised versions:
+The **Paper Versions** setting under Advanced Options (`arxivWindowSemantics`) controls how Aparture handles revised versions:
 
 - **Submitted only (default)**: Keeps papers that arXiv is announcing for the first time and drops revisions of older papers, which the `arXivRaw` version history identifies. A paper that arXiv's moderators held for up to 30 days still counts as new on the day it is announced. OAI-PMH does not mark new papers as such, so three rare cases differ. If no earlier run has seen a paper, it counts as new when it is revised within a week of its submission, or when arXiv corrects its record within 30 days. A held paper is missed if its authors revise it before your next run.
 - **Include updates**: Retains both newly submitted `v1` preprints and revised versions (`v2`, `v3`, and higher) of older papers updated within the window.
 
-If you notice older preprints appearing in your briefing after changing settings, verify that **Window semantics** is set to **Submitted only**.
+If you notice older preprints appearing in your briefing after changing settings, verify that **Paper Versions** is set to **Submitted only**.
 
 ## Which announcements a run covers {#coverage}
 
@@ -89,7 +89,7 @@ The Atom API reports submission times alone. On that path, Aparture estimates ea
 When a lower-volume subcategory returns fewer than `minPapersPerSubcategory` papers from the main window, Aparture issues targeted follow-up queries across progressively wider lookback slices for that subcategory alone:
 
 - **Min papers per subcategory**: Sets the minimum paper count below which fill-up queries trigger (default 5; set to `0` to disable fill-ups).
-- **Fill-up lookback (days)**: Defines cumulative extra lookback horizons (default `3, 7, 14`). If a subcategory has fewer than 5 papers after the initial fetch, Aparture fetches the outer slice covering days `-3` through `-1` before the main window; if the count still remains below 5, it fetches days `-7` through `-4`, and finally days `-14` through `-8`, stopping as soon as the threshold is reached. Leaving this field empty disables fill-ups.
+- **Fill-up lookback (days)**: Defines cumulative extra lookback horizons (default `3, 7, 14`). If a subcategory has fewer than 5 papers after the initial fetch, Aparture fetches the outer slice covering days `-3` through `-1` before the main window; if the count still remains below 5, it fetches days `-7` through `-4`, and finally days `-14` through `-8`, stopping as soon as the threshold is reached. Leaving this field empty disables fill-ups. An entry that is not a comma-separated list of whole numbers from 1 to 365 is marked as an error, and the saved value stays in force.
 
 A cross-listed paper counts toward every selected category that it lists. A failed fill-up query is retried at most once, because the older papers are optional. If arXiv still does not answer, the run keeps the papers from the main window and the status log names the categories that received no older papers.
 
@@ -99,7 +99,7 @@ Because each fill-up step requests only the non-overlapping outer date slice cou
 
 The papers in your selected categories are cached in browser `localStorage` under `aparture-arxiv-cache` so that repeating a run within the cache time-to-live (default TTL: 60 minutes; set to `0` to disable) skips network requests to arXiv altogether.
 
-Cache entries are keyed by archive set and its selected subcategories, date range, and ingestion mode (`OAI-PMH` vs. `Atom`), and fill-up cache entries additionally key on window semantics (`Submitted only` vs. `Include updates`). A change to the category selection therefore fetches the affected archives again. Expired entries are removed on the next run. The cache holds at most 2.5 million characters, about 1,500 papers, and it is cleared when settings or a briefing need the space. To clear the harvest cache manually from the browser console, run:
+Cache entries are keyed by archive set and its selected subcategories, date range, and ingestion mode (`OAI-PMH` vs. `Atom`), and fill-up cache entries additionally key on paper versions (`Submitted only` vs. `Include updates`). A change to the category selection therefore fetches the affected archives again. Expired entries are removed on the next run. The cache holds at most 2.5 million characters, about 1,500 papers, and it is cleared when settings or a briefing need the space. To clear the harvest cache manually from the browser console, run:
 
 ```js
 localStorage.removeItem('aparture-arxiv-cache');

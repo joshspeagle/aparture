@@ -3,17 +3,13 @@ import Button from '../ui/Button.jsx';
 import Card from '../ui/Card.jsx';
 import TestModeBadge from '../ui/TestModeBadge.jsx';
 import { isTestResults } from '../../lib/analyzer/runInfo.js';
+import { reportCounts } from '../../lib/analyzer/exportReport.js';
 import { useAnalyzerStore } from '../../stores/analyzerStore.js';
 import { computeActualCost, formatUsd, STAGE_LABELS } from '../../lib/analyzer/costEstimate.js';
 
-export default function DownloadReportCard({
-  processingTiming,
-  results,
-  processing,
-  config,
-  onExport,
-}) {
-  const hasReport = results.finalRanking.length > 0;
+export default function DownloadReportCard({ processingTiming, results, processing, onExport }) {
+  const counts = reportCounts(results);
+  const hasReport = counts.ranked > 0;
 
   // Actual run cost, computed from the token counts the API routes returned
   // (accumulated per stage during the run) and the registry pricing snapshot.
@@ -66,11 +62,10 @@ export default function DownloadReportCard({
               {processingTiming.duration ? Math.round(processingTiming.duration / 60000) : 0}{' '}
               minutes
               {' \u00b7 '}
-              {results.scoredPapers.length} abstracts screened
+              {counts.screened != null && `${counts.screened} abstracts screened \u00b7 `}
+              {counts.analyzed} {counts.analyzed === 1 ? 'paper' : 'papers'} analyzed
               {' \u00b7 '}
-              {Math.min(results.scoredPapers.length, config.maxDeepAnalysis)} papers analyzed
-              {' \u00b7 '}
-              {results.finalRanking.length} papers summarized
+              {counts.ranked} in the report
               {showCost && (
                 <>
                   {' \u00b7 '}
@@ -104,7 +99,7 @@ export default function DownloadReportCard({
           }}
         >
           {pricedStages.map((s) => `${STAGE_LABELS[s.stage]} ${formatUsd(s.cost)}`).join(' · ')}
-          {' — estimated from token counts'}
+          {' (estimated from token counts)'}
         </p>
       )}
 

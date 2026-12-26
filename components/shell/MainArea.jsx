@@ -1,7 +1,7 @@
 // components/shell/MainArea.jsx
 // Routes activeView to the correct content panel.
 
-import { memo, useState } from 'react';
+import { memo, useLayoutEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Unlock } from 'lucide-react';
 import BriefingCard from '../briefing/BriefingCard.jsx';
@@ -231,7 +231,6 @@ function MainArea({
     const analysisResults = (
       <AnalysisResultsList
         results={results}
-        processing={processing}
         abstractOnlyPapers={abstractOnlyPapers}
         renderPaperCard={renderPaperCard}
       />
@@ -288,7 +287,7 @@ function MainArea({
                   <ScopedCommentInput
                     scope={{ kind: 'score-review' }}
                     triggerLabel="+ feedback on this scoring round"
-                    placeholder='e.g., "Lots of pure theory today — I would promote the applied papers over the strict-relevance ranking." Or: "Top-N looks right but I think paper N+3 is a sleeper — starring it." Or: "Scoring spread is too compressed; many borderline ones look genuinely interesting."'
+                    placeholder='e.g., "Lots of pure theory today. I would rank the applied papers higher." Or: "The top papers look right, and I starred one below them that deserves a full read." Or: "The scores are too close together, and many borderline papers look interesting."'
                     savedText={scoreReviewFeedbackSavedText}
                     onSave={({ text }) => onScoreReviewFeedback(text)}
                   />
@@ -322,7 +321,6 @@ function MainArea({
             processingTiming={processingTiming}
             results={results}
             processing={processing}
-            config={config}
             onExport={onExport}
           />
 
@@ -349,7 +347,12 @@ function MainArea({
   if (activeView === 'welcome') {
     return (
       <div className="briefing-surface">
-        <WelcomeView profile={profile} config={config} testState={testState} />
+        <WelcomeView
+          profile={profile}
+          config={config}
+          testState={testState}
+          onNavigate={onNavigate}
+        />
       </div>
     );
   }
@@ -500,6 +503,15 @@ function MainArea({
 }
 
 function MainAreaWithBoundary(props) {
+  // Every page opens at its top. This is a layout effect because a review gate
+  // scrolls itself into view in a normal effect, which has to come later.
+  useLayoutEffect(() => {
+    const main = document.querySelector('.shell-main');
+    if (main) main.scrollTop = 0;
+    // On a phone the whole document scrolls (styles/shell.css).
+    document.documentElement.scrollTop = 0;
+  }, [props.activeView]);
+
   return (
     <ViewErrorBoundary view={props.activeView}>
       <MainArea {...props} />

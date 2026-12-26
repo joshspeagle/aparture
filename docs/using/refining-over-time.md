@@ -59,7 +59,7 @@ When you click <span class="ui-action">Generate suggestion</span>, the refinemen
 - **Instructions for one day's briefing**: Your Gate 3 notes, in their own section, with the instruction to treat them as a lasting preference only when several days ask for the same thing.
 - **Answers to editor questions**: Your pending answers in a dedicated `ANSWERS TO THE EDITOR'S QUESTIONS` section, each paired with the question text and the cited papers that prompted it.
 - **Recently rejected diffs**: Up to the 10 most recent changes you rejected in earlier refinement rounds, accompanied by an instruction not to propose them again unless newer feedback justifies reconsidering them.
-- **Per-call guidance**: Any one-time steering instruction you enter at the top of the dialog.
+- **Per-call guidance**: Any one-time steering instruction you enter below the feedback list in the dialog.
 
 Proposed changes are kept until you apply or reject them. If you close the dialog first, the <span class="ui-action">Suggest improvements →</span> button and the notification card under the latest briefing open the same proposals again at no cost. To ask the model again, click <span class="ui-action">New suggestion</span> in the dialog. A proposal whose text has since left your profile, or now occurs there more than once, is shown but cannot be selected, and the feedback behind it stays pending. Each proposal belongs to the named profile it was made for and appears only while that profile is active.
 

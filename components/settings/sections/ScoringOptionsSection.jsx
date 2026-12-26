@@ -113,7 +113,9 @@ export default function ScoringOptionsSection({ config, setConfig, processing })
               </option>
             ))}
           </Select>
-          <p style={HELP_TEXT_STYLE}>Runs the consistency review; pick one your API keys cover</p>
+          <p style={HELP_TEXT_STYLE}>
+            Runs the consistency review. Pick a model that your API keys cover.
+          </p>
         </div>
       )}
       {config.enableScorePostProcessing && (

@@ -113,7 +113,7 @@ Once the loop has converged, you will rarely need weekly profile edits, updating
 
 **Overfitting**: Accepting every proposed negative exclusion can narrow your profile until it matches only papers identical to ones you have already starred, eliminating serendipitous discovery across adjacent fields. Preserve at least one explicit breadth statement in your profile (for example, _"I also want occasional exposure to major methodological results in neighboring areas"_) and reject suggested diffs that remove it, because the Stage 3 scoring rubric calibrates strictness directly against your profile's stated breadth.
 
-**Under-feeding**: Although stars, dismissals, and overrides pass into the refinement prompt uncapped until incorporated, one-click signals carry no explanation of _why_ you reacted. If proposed diffs feel blunt or overly literal, adding one or two specific paper comments or scoped stage notes before re-running **Suggest improvements** provides the missing causal context.
+**Under-feeding**: Although one refinement prompt takes up to 100 pending events of each kind other than comments, one-click signals carry no explanation of _why_ you reacted. If proposed diffs feel blunt or overly literal, adding one or two specific paper comments or scoped stage notes before re-running **Suggest improvements** provides the missing causal context.
 
 ## Related pages
 

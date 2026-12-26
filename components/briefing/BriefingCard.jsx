@@ -97,9 +97,9 @@ export default function BriefingCard({
           marginBottom: 'var(--aparture-space-4)',
         }}
       >
-        Weave the top-ranked papers from this run into a structured reading view — executive
-        summary, themes, and per-paper pitches — grounded in your profile. Runs on the briefing
-        model configured above.
+        Writes the top-ranked papers from this run into one briefing with an executive summary,
+        themes, and a card for each paper, guided by your profile. It uses the Briefing Model from
+        Settings.
       </p>
 
       <Button
@@ -132,7 +132,7 @@ export default function BriefingCard({
             marginTop: 'var(--aparture-space-2)',
             fontFamily: 'var(--aparture-font-sans)',
             fontSize: 'var(--aparture-text-sm)',
-            color: 'var(--aparture-accent)',
+            color: 'var(--aparture-accent-text)',
           }}
         >
           Error: {synthesisError}

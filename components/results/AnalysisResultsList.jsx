@@ -3,25 +3,13 @@ import Card from '../ui/Card.jsx';
 import TestModeBadge from '../ui/TestModeBadge.jsx';
 import { isTestResults } from '../../lib/analyzer/runInfo.js';
 
-export default function AnalysisResultsList({
-  results,
-  processing,
-  abstractOnlyPapers,
-  renderPaperCard,
-}) {
+export default function AnalysisResultsList({ results, abstractOnlyPapers, renderPaperCard }) {
   if (results.scoredPapers.length === 0 && results.finalRanking.length === 0) return null;
 
-  // Show the two-section view (deep-analyzed papers above, abstract-only
-  // below) once we've reached PDF analysis and through every stage that
-  // follows it (briefing review, synthesizing, etc.) — otherwise the
-  // panel collapses back to a flat abstract list once briefing kicks in.
-  const POST_PDF_STAGES = new Set([
-    'deep-analysis',
-    'complete',
-    'pre-briefing-review',
-    'synthesizing',
-  ]);
-  const showTwoSections = results.finalRanking.length > 0 && POST_PDF_STAGES.has(processing.stage);
+  // Two sections (deep-analyzed papers above, abstract-only below) once the
+  // run has chosen papers for PDF analysis, which fills finalRanking. The
+  // stage cannot decide this, because it is not stored and a reload loses it.
+  const showTwoSections = results.finalRanking.length > 0;
 
   return (
     <Card>
@@ -40,7 +28,7 @@ export default function AnalysisResultsList({
             color: 'var(--aparture-ink)',
           }}
         >
-          {results.finalRanking.length > 0 ? 'Analysis Results' : 'Scored Papers'}
+          {showTwoSections ? 'Analysis Results' : 'Scored Papers'}
         </h2>
         {isTestResults(results) && <TestModeBadge label="TEST DATA" />}
       </div>
@@ -57,7 +45,7 @@ export default function AnalysisResultsList({
                 color: 'var(--aparture-info-text)',
               }}
             >
-              Papers with Deep PDF Analysis ({results.finalRanking.length})
+              Final Shortlist ({results.finalRanking.length})
             </h3>
             <div
               style={{

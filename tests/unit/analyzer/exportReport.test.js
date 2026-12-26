@@ -53,20 +53,25 @@ function makePaper(overrides = {}) {
 // ---------------------------------------------------------------------------
 
 describe('buildReportMarkdown — header', () => {
-  it('includes the screened and analyzed paper counts from results', () => {
+  it('takes its paper counts and settings from the run', () => {
     const paper = makePaper();
+    const unread = makePaper({ id: '2504.99999', deepAnalysis: null });
     const results = {
-      scoredPapers: [paper, makePaper({ id: '2504.99999' })],
-      finalRanking: [paper],
+      allPapers: [paper, unread, makePaper({ id: '2504.00003' })],
+      scoredPapers: [paper, unread],
+      finalRanking: [paper, unread],
+      runSettings: makeConfig({ selectedCategories: ['stat.ME'], pdfModel: 'model-of-the-run' }),
     };
     const out = buildReportMarkdown({
       results,
       processingTiming: makeTiming(),
       config: makeConfig(),
     });
-    expect(out).toContain('**Abstracts Screened:** 2');
-    expect(out).toContain('**Papers Analyzed:** 2');
-    expect(out).toContain('**Final Report:** 1');
+    expect(out).toContain('**Abstracts Screened:** 3');
+    expect(out).toContain('**Papers Analyzed:** 1');
+    expect(out).toContain('**Final Report:** 2');
+    expect(out).toContain('**Categories:** stat.ME');
+    expect(out).toContain('model-of-the-run (PDF analysis)');
   });
 
   it('includes the categories from config', () => {
@@ -198,6 +203,16 @@ describe('buildReportMarkdown — paper with deepAnalysis', () => {
     });
     expect(out).toContain('**Score:** 9.2/10');
     expect(out).not.toContain('**Score:** 7.0/10');
+  });
+
+  it('prints a score of 0 from the full read', () => {
+    const paper = makePaper({ finalScore: 0, relevanceScore: 8.2 });
+    const out = buildReportMarkdown({
+      results: { scoredPapers: [paper], finalRanking: [paper] },
+      processingTiming: makeTiming(),
+      config: makeConfig(),
+    });
+    expect(out).toContain('**Score:** 0.0/10');
   });
 
   it('includes the arXiv link', () => {

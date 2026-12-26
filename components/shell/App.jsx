@@ -6,10 +6,12 @@
 import { Lock } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isAbortError } from '../../lib/abort.js';
+import { localDateStr } from '../../lib/dates.js';
 import { DEFAULT_MODEL_ID, MODEL_REGISTRY } from '../../utils/models';
 import { runBriefingGeneration } from '../../lib/analyzer/briefingClient.js';
 import { buildGenerationMetadata } from '../../lib/analyzer/generationMetadata.js';
 import { exportAnalysisReport } from '../../lib/analyzer/exportReport.js';
+import { judgedPapers } from '../../lib/analyzer/judgedPapers.js';
 import { MockAPITester } from '../../lib/analyzer/mockApi.js';
 import { createAnalysisPipeline } from '../../lib/analyzer/pipeline.js';
 import { briefingStamp, resultsStamp, runKey } from '../../lib/analyzer/runInfo.js';
@@ -125,11 +127,11 @@ export default function App() {
         if (papers.length === 0) return;
         // Read the briefing's logical YYYY-MM-DD as UTC midnight (trailing
         // 'Z'), NOT local. recordRun re-serializes the timestamp via UTC
-        // toISOString(), and the migration path derives its date from
-        // entry.timestamp the same way. Parsing as LOCAL here would, in UTC+
-        // timezones, push the epoch ms back into the previous UTC day → the
-        // live path and a future migration rebuild would disagree on
-        // firstSeenDate and could flip 90-day-window membership.
+        // toISOString(), and the migration path takes entry.date itself.
+        // Parsing as LOCAL here would, in UTC+ timezones, push the epoch ms
+        // back into the previous UTC day → the live path and a migration
+        // rebuild would disagree on firstSeenDate, and every card of the
+        // briefing would be badged as seen.
         recordSeenRun(
           papers,
           new Date(`${entry.date}T00:00:00Z`).getTime(),
@@ -244,6 +246,20 @@ export default function App() {
   // Flip the tab title while the pipeline waits at a review gate; restores
   // the previous title when processing resumes or ends.
   useGateTitle(processing.stage);
+  // What a reader on another page has to know about the run.
+  const isGateWaiting = processing.stage.endsWith('-review');
+  const errorCount = processing.errors.length;
+  const [seenErrorCount, setSeenErrorCount] = useState(0);
+  if (errorCount < seenErrorCount || (activeView === 'pipeline' && errorCount > seenErrorCount)) {
+    setSeenErrorCount(errorCount);
+  }
+  let pipelineNeeds = null;
+  if (activeView !== 'pipeline') {
+    if (isGateWaiting) pipelineNeeds = 'The run is waiting for your review.';
+    else if (errorCount <= seenErrorCount) pipelineNeeds = null;
+    else if (errorCount === 1) pipelineNeeds = 'The Pipeline page shows an error.';
+    else if (errorCount > 1) pipelineNeeds = `The Pipeline page shows ${errorCount} errors.`;
+  }
 
   // MS (score-review gate) state.
   const msStarredIds = useAnalyzerStore((s) => s.msStarredIds);
@@ -357,7 +373,8 @@ export default function App() {
       briefingHistory,
       seenPapersIndex: seenPapers.index,
       seenPapersReady: seenPapers.ready,
-      recordCovered: (covered, papers) => recordSeenRun(papers, Date.now(), covered),
+      recordCovered: (covered, papers) =>
+        recordSeenRun(papers, Date.parse(`${localDateStr()}T00:00:00Z`), covered),
     });
   }, [
     profile,
@@ -426,14 +443,17 @@ export default function App() {
   // In-flight guard: handleAuth is async, so without this a double submit
   // (button + Enter, or rapid clicks) fires overlapping requests.
   const [authing, setAuthing] = useState(false);
-  const handleAuth = async () => {
+  const [authError, setAuthError] = useState('');
+  const handleAuth = async (e) => {
+    e.preventDefault();
     if (authing) return;
     if (!password.trim()) {
-      addError('Please enter a password');
+      setAuthError('Please enter a password');
       return;
     }
 
     setAuthing(true);
+    setAuthError('');
     try {
       const response = await fetch('/api/score-abstracts', {
         method: 'POST',
@@ -446,18 +466,18 @@ export default function App() {
       });
 
       if (response.status === 401) {
-        addError('Invalid password. After several wrong tries, wait a few seconds first.');
+        setAuthError('Invalid password. After several wrong tries, wait a few seconds first.');
         return;
       }
       if (!response.ok) {
         const reason = (await response.json().catch(() => null))?.error;
-        addError(reason ? `Authentication failed: ${reason}` : 'Authentication failed');
+        setAuthError(reason ? `Authentication failed: ${reason}` : 'Authentication failed');
         return;
       }
 
       setIsAuthenticated(true);
     } catch {
-      addError('Authentication failed');
+      setAuthError('Authentication failed');
     } finally {
       setAuthing(false);
     }
@@ -835,6 +855,7 @@ export default function App() {
       filterResults: liveFilterResults,
       reactContext: liveContext,
       processing: { stage: stageBefore },
+      briefingUI: { synthesisError: lastFailure },
     } = useAnalyzerStore.getState();
 
     // Mock results must never reach the paid models. The results say where
@@ -862,6 +883,8 @@ export default function App() {
       isRunning: true,
       stage: 'synthesizing',
       progress: { current: 0, total: 0 },
+      // This attempt replaces the one that failed.
+      errors: prev.errors.filter((e) => !lastFailure || !e.endsWith(lastFailure)),
     }));
 
     try {
@@ -888,6 +911,7 @@ export default function App() {
         setBriefingCheckResult,
         setBriefingStage,
         addStatus,
+        addError,
         onRefusal: (entry) => useAnalyzerStore.getState().addRefusal(entry),
         // Per-stage token-usage accumulation, same sink the pipeline uses.
         onUsage: useAnalyzerStore.getState().addStageUsage,
@@ -926,17 +950,15 @@ export default function App() {
     return results.scoredPapers.filter((p) => !deepAnalyzedIds.has(p.id));
   }, [results.finalRanking, results.scoredPapers]);
 
+  const { scoredPapers, failedPapers } = results;
   const filterSortedPapers = useMemo(() => {
-    const scoredPaperIds = new Set([
-      ...results.scoredPapers.map((p) => p.id),
-      ...(results.failedPapers ?? []).map((p) => p.id),
-    ]);
+    const scoredPaperIds = new Set(judgedPapers({ scoredPapers, failedPapers }).map((p) => p.id));
     return {
       scoredPaperIds,
       scoredYesCount: filterResults.yes.filter((p) => scoredPaperIds.has(p.id)).length,
       scoredMaybeCount: filterResults.maybe.filter((p) => scoredPaperIds.has(p.id)).length,
     };
-  }, [results.scoredPapers, results.failedPapers, filterResults.yes, filterResults.maybe]);
+  }, [scoredPapers, failedPapers, filterResults.yes, filterResults.maybe]);
 
   const feedbackIndex = useMemo(
     () => buildReactionIndex(feedback.events, runStamp.testMode),
@@ -1011,6 +1033,19 @@ export default function App() {
     [forgetBriefing]
   );
 
+  // A deleted briefing that is open gives way to the next one in the list.
+  const handleDeleteBriefing = useCallback(
+    (id) => {
+      deleteBriefing(id);
+      if (id !== viewedBriefingId) return;
+      const listed = briefingHistory.filter((b) => b.id === id || !b.archived);
+      const at = listed.findIndex((b) => b.id === id);
+      const next = listed[at + 1] ?? listed[at - 1];
+      setActiveView(next ? `briefing:${next.id}` : 'welcome');
+    },
+    [deleteBriefing, viewedBriefingId, briefingHistory]
+  );
+
   // --- Feedback on the briefing in view ---
   const handleBriefingAddComment = useCallback(
     (arxivId, text) => {
@@ -1054,7 +1089,7 @@ export default function App() {
   // --- Auth gate ---
   if (!isAuthenticated) {
     return (
-      <div
+      <main
         style={{
           minHeight: '100vh',
           background: 'var(--aparture-bg)',
@@ -1118,13 +1153,18 @@ export default function App() {
             </p>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--aparture-space-4)' }}>
+          <form
+            onSubmit={handleAuth}
+            style={{ display: 'flex', flexDirection: 'column', gap: 'var(--aparture-space-4)' }}
+          >
             <div>
               <input
                 type="password"
+                aria-label="Password"
+                autoComplete="current-password"
+                autoFocus
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleAuth()}
                 placeholder="Enter password"
                 style={{
                   width: '100%',
@@ -1135,14 +1175,13 @@ export default function App() {
                   fontFamily: 'var(--aparture-font-sans)',
                   fontSize: 'var(--aparture-text-sm)',
                   color: 'var(--aparture-ink)',
-                  outline: 'none',
                   boxSizing: 'border-box',
                 }}
               />
             </div>
 
             <button
-              onClick={handleAuth}
+              type="submit"
               disabled={authing}
               style={{
                 width: '100%',
@@ -1181,10 +1220,11 @@ export default function App() {
                 Install guide ↗
               </a>
             </p>
-          </div>
+          </form>
 
-          {processing.errors.length > 0 && (
+          {authError && (
             <div
+              role="alert"
               style={{
                 marginTop: 'var(--aparture-space-4)',
                 padding: 'var(--aparture-space-3)',
@@ -1200,12 +1240,12 @@ export default function App() {
                   color: 'var(--aparture-danger-text)',
                 }}
               >
-                {processing.errors[processing.errors.length - 1]}
+                {authError}
               </p>
             </div>
           )}
         </div>
-      </div>
+      </main>
     );
   }
 
@@ -1223,7 +1263,7 @@ export default function App() {
         onNewBriefing={handleNewBriefing}
         newBriefingDisabled={processing?.isRunning ?? false}
         feedbackCount={feedback.events.length}
-        onDeleteBriefing={deleteBriefing}
+        onDeleteBriefing={handleDeleteBriefing}
         onToggleArchive={toggleArchive}
         mobileOpen={mobileSidebarOpen}
       />
@@ -1233,8 +1273,8 @@ export default function App() {
         <div className="shell-scrim" onClick={closeMobileSidebar} aria-hidden="true" />
       )}
 
-      <div className="shell-main">
-        <div className="shell-notices">
+      <main className="shell-main">
+        <div className="shell-notices" aria-live="polite">
           {unsavedBriefings.length > 0 && (
             <ShellNotice
               tone="danger"
@@ -1247,6 +1287,15 @@ export default function App() {
                 : `${unsavedBriefings.length} briefings are not saved to disk.`}{' '}
               {briefingSaveError && `The last attempt failed with "${briefingSaveError}". `}
               This browser holds the only copy, so keep its site data.
+            </ShellNotice>
+          )}
+          {pipelineNeeds && (
+            <ShellNotice
+              tone={isGateWaiting ? 'info' : 'danger'}
+              actionLabel="Open Pipeline"
+              onAction={() => setActiveView('pipeline')}
+            >
+              {pipelineNeeds}
             </ShellNotice>
           )}
           {readyBriefingId !== null && briefingHistory.some((b) => b.id === readyBriefingId) && (
@@ -1355,7 +1404,7 @@ export default function App() {
           // Logout
           onLogout={handleLogout}
         />
-      </div>
+      </main>
 
       {/* SuggestDialog — modal, always mounted at root */}
       <SuggestDialog

@@ -10,11 +10,12 @@
  */
 
 :root {
-  /* Palette (light) */
+  /* Palette (light). --aparture-accent is for fills that carry white text and
+   * for borders; --aparture-accent-text is for text on a surface. */
   --aparture-bg: #fafaf7;
   --aparture-surface: #f4f1ea;
   --aparture-ink: #1a1a1a;
-  --aparture-mute: #6b6862;
+  --aparture-mute: #67645e;
   --aparture-hairline: #d8d4ca;
   --aparture-surface-2: #ede6d5;
   --aparture-border: #d8d4ca;
@@ -23,6 +24,7 @@
   --aparture-info-border: #93c5fd;
   --aparture-info-text: #1e3a8a;
   --aparture-accent: #b31b1b;
+  --aparture-accent-text: #b31b1b;
   --aparture-debate: #ede6d5;
   --aparture-longitudinal: #e4e8ec;
   --aparture-question: #efe8d8;
@@ -82,7 +84,7 @@
     --aparture-bg: #141211;
     --aparture-surface: #1f1c1a;
     --aparture-ink: #e8e4dc;
-    --aparture-mute: #8a857c;
+    --aparture-mute: #969188;
     --aparture-hairline: #2e2a26;
     --aparture-surface-2: #2a2520;
     --aparture-border: #2e2a26;
@@ -90,7 +92,8 @@
     --aparture-info-soft: #1a2436;
     --aparture-info-border: #34507a;
     --aparture-info-text: #bcd6f5;
-    --aparture-accent: #d94545;
+    --aparture-accent: #cf3a3a;
+    --aparture-accent-text: #e87070;
     --aparture-debate: #2a2520;
     --aparture-longitudinal: #1e2427;
     --aparture-question: #29231a;
@@ -122,7 +125,7 @@
   --aparture-bg: #fafaf7;
   --aparture-surface: #f4f1ea;
   --aparture-ink: #1a1a1a;
-  --aparture-mute: #6b6862;
+  --aparture-mute: #67645e;
   --aparture-hairline: #d8d4ca;
   --aparture-surface-2: #ede6d5;
   --aparture-border: #d8d4ca;
@@ -131,6 +134,7 @@
   --aparture-info-border: #93c5fd;
   --aparture-info-text: #1e3a8a;
   --aparture-accent: #b31b1b;
+  --aparture-accent-text: #b31b1b;
   --aparture-debate: #ede6d5;
   --aparture-longitudinal: #e4e8ec;
   --aparture-question: #efe8d8;
@@ -151,7 +155,7 @@
   --aparture-bg: #141211;
   --aparture-surface: #1f1c1a;
   --aparture-ink: #e8e4dc;
-  --aparture-mute: #8a857c;
+  --aparture-mute: #969188;
   --aparture-hairline: #2e2a26;
   --aparture-surface-2: #2a2520;
   --aparture-border: #2e2a26;
@@ -159,7 +163,8 @@
   --aparture-info-soft: #1a2436;
   --aparture-info-border: #34507a;
   --aparture-info-text: #bcd6f5;
-  --aparture-accent: #d94545;
+  --aparture-accent: #cf3a3a;
+  --aparture-accent-text: #e87070;
   --aparture-debate: #2a2520;
   --aparture-longitudinal: #1e2427;
   --aparture-question: #29231a;

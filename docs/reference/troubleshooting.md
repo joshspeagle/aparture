@@ -50,34 +50,34 @@ If your symptom is not listed below, [open an issue on GitHub](https://github.co
 
 ## Master symptom table
 
-| Symptom                                                              | Likely cause                                                           | Jump to                                                                         |
-| -------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `npm install` fails with `gyp ERR!` or `EACCES`                      | Node version mismatch, missing build tools, or `sudo` install          | [npm install failures](#npm-install-failures)                                   |
-| `npx playwright install chromium` hangs or fails                     | Insufficient disk space, missing Linux libraries, or corporate proxy   | [Playwright install failures](#playwright-install-failures)                     |
-| `Error: listen EADDRINUSE :::3000`                                   | Port 3000 is already bound by another process                          | [Port 3000 already in use](#port-3000-already-in-use)                           |
-| The app loads on this machine but not from another device            | The server binds to `127.0.0.1` by default                             | [Reaching the app from another device](#reaching-the-app-from-another-device)   |
-| Every API call returns `401 Invalid password`                        | `ACCESS_PASSWORD` mismatch, trailing whitespace, or CRLF line endings  | [ACCESS_PASSWORD mismatch](#access-password-mismatch)                           |
-| `.env.local` edits do not take effect                                | Development server cached initial environment values at startup        | [`.env.local` not loading](#env-local-not-loading)                              |
-| `no API key for <provider>` or provider `401`                        | API key variable unset, or wrong key format pasted                     | [API key format issues](#api-key-format-issues)                                 |
-| `arXiv rate limit: exhausted 3 retries`                              | arXiv's 3-second request spacing limit was exceeded                    | [arXiv rate limits](#arxiv-rate-limits)                                         |
-| Run reports `arXiv: auto-atom`, much slower than usual               | OAI-PMH failed and Auto mode fell back to Atom                         | [arXiv rate-limited](#arxiv-rate-limited)                                       |
-| `Failed to download PDF: HTTP 403` (or 404 / timeout)                | Direct HTTP download failure reported after retries                    | [reCAPTCHA on PDF downloads](#recaptcha-on-pdf-downloads)                       |
-| `reCAPTCHA detected` / Playwright fallback firing                    | arXiv served a reCAPTCHA HTML page on a PDF URL                        | [reCAPTCHA on PDF downloads](#recaptcha-on-pdf-downloads)                       |
-| End-of-run notice: "N papers skipped deep analysis due to reCAPTCHA" | Playwright is not installed, so the fallback could not run             | [reCAPTCHA without Playwright](#recaptcha-without-playwright)                   |
-| `google: rate limited (429) - retry in 23s` (any provider)           | Provider rate limit reached                                            | [Provider rate limits](#provider-rate-limits)                                   |
-| `Filtering stopped after …` (also scoring, PDF analysis)             | Daily quota, spending limit, refused key, or no replies                | [Exhausted quotas](#exhausted-quotas)                                           |
-| `the reply was cut off …`                                            | The reply reached the model's output limit                             | [Replies that fail once](#replies-that-fail-once)                               |
-| `no reply within 20 minutes`                                         | The provider did not answer a call in time                             | [Replies that fail once](#replies-that-fail-once)                               |
-| `anthropic: overloaded (529)`                                        | Temporary Anthropic capacity shortage handled via rate-limit backoff   | [Provider rate limits](#provider-rate-limits)                                   |
-| A stage fails on its first attempt with the provider's message       | Invalid key, unknown model ID, or malformed/oversized request          | [Errors that fail on the first attempt](#errors-that-fail-on-the-first-attempt) |
-| `Run halted: … refusalPolicy is 'fail'`                              | A provider safety classifier declined a call under the `fail` policy   | [Safety refusal](#a-provider-declined-the-content-safety-refusal)               |
-| `context_length_exceeded` / `FAILED_PRECONDITION`                    | Prompt plus paper content exceeded the model's context window          | [Context overflow](#context-overflow)                                           |
-| Costs are higher than expected mid-run                               | Frontier model on large PDF set, or repeated validation retries        | [Cost spike mid-run](#cost-spike-mid-run)                                       |
-| Pipeline appears frozen for > 5 minutes                              | Waiting at a review gate, hung network request, or closed tab          | [Stuck stage](#stuck-stage)                                                     |
-| `Briefing generation failed: repair failed: …`                       | Briefing failed validation checks and both repair and salvage failed   | [Briefing schema-validation failure](#briefing-schema-validation-failure)       |
-| Header says `claims check did not run`                               | The audit call failed twice, so the briefing was saved unaudited       | [Hallucination-retry loop](#hallucination-retry-loop)                           |
-| Briefing renders with a `YES` hallucination badge                    | Audit flagged unsupported claims (with retry disabled or also flagged) | [Hallucination-retry loop](#hallucination-retry-loop)                           |
-| Briefing retries once and stops                                      | Synthesis retry is capped at one pass to prevent runaway billing       | [Hallucination-retry loop](#hallucination-retry-loop)                           |
+| Symptom                                                        | Likely cause                                                           | Jump to                                                                         |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `npm install` fails with `gyp ERR!` or `EACCES`                | Node version mismatch, missing build tools, or `sudo` install          | [npm install failures](#npm-install-failures)                                   |
+| `npx playwright install chromium` hangs or fails               | Insufficient disk space, missing Linux libraries, or corporate proxy   | [Playwright install failures](#playwright-install-failures)                     |
+| `Error: listen EADDRINUSE :::3000`                             | Port 3000 is already bound by another process                          | [Port 3000 already in use](#port-3000-already-in-use)                           |
+| The app loads on this machine but not from another device      | The server binds to `127.0.0.1` by default                             | [Reaching the app from another device](#reaching-the-app-from-another-device)   |
+| Every API call returns `401 Invalid password`                  | `ACCESS_PASSWORD` mismatch, trailing whitespace, or CRLF line endings  | [ACCESS_PASSWORD mismatch](#access-password-mismatch)                           |
+| `.env.local` edits do not take effect                          | Development server cached initial environment values at startup        | [`.env.local` not loading](#env-local-not-loading)                              |
+| `no API key for <provider>` or provider `401`                  | API key variable unset, or wrong key format pasted                     | [API key format issues](#api-key-format-issues)                                 |
+| `arXiv rate limit: exhausted 3 retries`                        | arXiv's 3-second request spacing limit was exceeded                    | [arXiv rate limits](#arxiv-rate-limits)                                         |
+| Run reports `arXiv: auto-atom`, much slower than usual         | OAI-PMH failed and Auto mode fell back to Atom                         | [arXiv rate-limited](#arxiv-rate-limited)                                       |
+| `Failed to download PDF: HTTP 403` (or 404 / timeout)          | Direct HTTP download failure reported after retries                    | [reCAPTCHA on PDF downloads](#recaptcha-on-pdf-downloads)                       |
+| `reCAPTCHA detected` / Playwright fallback firing              | arXiv served a reCAPTCHA HTML page on a PDF URL                        | [reCAPTCHA on PDF downloads](#recaptcha-on-pdf-downloads)                       |
+| End-of-run card: "N papers skipped deep analysis"              | Playwright is not installed, so the fallback could not run             | [reCAPTCHA without Playwright](#recaptcha-without-playwright)                   |
+| `google: rate limited (429), retry in 23s` (any provider)      | Provider rate limit reached                                            | [Provider rate limits](#provider-rate-limits)                                   |
+| `Filtering stopped after …` (also scoring, PDF analysis)       | Daily quota, spending limit, refused key, or no replies                | [Exhausted quotas](#exhausted-quotas)                                           |
+| `the reply was cut off …`                                      | The reply reached the model's output limit                             | [Replies that fail once](#replies-that-fail-once)                               |
+| `no reply within 20 minutes`                                   | The provider did not answer a call in time                             | [Replies that fail once](#replies-that-fail-once)                               |
+| `anthropic: overloaded (529)`                                  | Temporary Anthropic capacity shortage handled via rate-limit backoff   | [Provider rate limits](#provider-rate-limits)                                   |
+| A stage fails on its first attempt with the provider's message | Invalid key, unknown model ID, or malformed/oversized request          | [Errors that fail on the first attempt](#errors-that-fail-on-the-first-attempt) |
+| `Run halted: … On Safety Refusal is set to Stop the run`       | A provider safety classifier declined a call under the `fail` policy   | [Safety refusal](#a-provider-declined-the-content-safety-refusal)               |
+| `context_length_exceeded` / `FAILED_PRECONDITION`              | Prompt plus paper content exceeded the model's context window          | [Context overflow](#context-overflow)                                           |
+| Costs are higher than expected mid-run                         | Frontier model on large PDF set, or repeated validation retries        | [Cost spike mid-run](#cost-spike-mid-run)                                       |
+| Pipeline appears frozen for > 5 minutes                        | Waiting at a review gate, hung network request, or closed tab          | [Stuck stage](#stuck-stage)                                                     |
+| `The briefing was not written. … Cause: …`                     | Synthesis failed, or its output failed validation, repair, and salvage | [Briefing schema-validation failure](#briefing-schema-validation-failure)       |
+| Header says `claims check did not run`                         | The audit call failed twice, so the briefing was saved unaudited       | [Hallucination-retry loop](#hallucination-retry-loop)                           |
+| Header says `claims check flagged N claims`                    | Audit flagged unsupported claims (with retry disabled or also flagged) | [Hallucination-retry loop](#hallucination-retry-loop)                           |
+| Briefing retries once and stops                                | Synthesis retry is capped at one pass to prevent runaway billing       | [Hallucination-retry loop](#hallucination-retry-loop)                           |
 
 ---
 
@@ -171,7 +171,7 @@ lsof -i :3000
 netstat -ano | findstr :3000
 ```
 
-Stop the existing process, or set `PORT=3001` in `.env.local` and restart `npm run dev`.
+Stop the existing process, or start Aparture on another port with `npm run dev -- -p 3001`.
 
 ### Reaching the app from another device
 
@@ -292,7 +292,7 @@ Set `ARXIV_CONTACT_EMAIL` in `.env.local` ([Environment](/reference/environment#
 
 ### arXiv rate-limited
 
-When `npm run dev` logs repeated `OAI 429` or `arXiv 429` messages and the run badge displays `arXiv: auto-atom` with slower harvesting, OAI-PMH encountered throttling and `auto` mode fell back to the Atom `/api/query` endpoint (which arXiv rate-limits more strictly). Wait 30–60 minutes before re-running, and test connectivity manually with `node scripts/probe-arxiv.mjs`. Full diagnostic details are in [arXiv ingestion](../concepts/arxiv-ingestion.md#troubleshooting).
+When `npm run dev` logs repeated 429 messages from arXiv and the activity log reports `arXiv: auto-atom` with slower harvesting, OAI-PMH encountered throttling and `auto` mode fell back to the Atom `/api/query` endpoint (which arXiv rate-limits more strictly). Wait 30–60 minutes before re-running, and test connectivity manually with `node scripts/probe-arxiv.mjs`. Full diagnostic details are in [arXiv ingestion](../concepts/arxiv-ingestion.md#troubleshooting).
 
 ### reCAPTCHA on PDF downloads
 
@@ -321,11 +321,11 @@ Standard HTTP errors (`403`, `404`, network timeouts, or exhausted `429` retries
 
 When Playwright is not installed and arXiv serves a reCAPTCHA page, the affected paper logs a notice in the Progress Timeline:
 
-> PDF for _Paper Title_ blocked by reCAPTCHA (install Playwright to enable fallback).
+> arXiv blocked this PDF with a reCAPTCHA. Install Playwright so that a browser can fetch it: `npx playwright install chromium`. The paper stays in the run with its abstract score.
 
 At the end of the run, a summary card lists the affected papers:
 
-> 3 papers skipped deep analysis due to reCAPTCHA. Run `npx playwright install chromium` to enable the workaround.
+> 3 papers skipped deep analysis
 
 Those papers remain in the final ranking using their Stage 3 abstract scores and are included in the briefing without a Stage 4 full-PDF report. To enable full-PDF analysis on future runs, install Playwright's Chromium binary ([Install → Playwright](/getting-started/install#_5-playwright-optional-fallback-for-recaptcha)):
 
@@ -392,12 +392,12 @@ google blocked the prompt (SAFETY)
 
 These messages indicate that a provider's safety classifier declined the prompt on content-policy grounds. Because safety classifiers are deterministic and bill input tokens on every attempt, Aparture never retries a refusal on the same model.
 
-How the pipeline proceeds is governed by **Settings → Query Options → On Safety Refusal** (`refusalPolicy`, defaulting to `skip`): under `skip`, the stage drops and records the affected paper or batch and continues the run; under `fail`, the run halts immediately with `Run halted: anthropic declined scoring (batch 3 …) on content grounds (cyber), and refusalPolicy is 'fail'.` along with instructions for switching to `skip` or `fallback`. An end-of-run summary card lists any declined batches, stages, and categories ([Tuning the pipeline](/using/tuning-the-pipeline#when-a-provider-declines-on-content-grounds)).
+How the pipeline proceeds is governed by **Settings → Advanced Options → Query Options → On Safety Refusal** (`refusalPolicy`, defaulting to `skip`): under `skip`, the stage drops and records the affected paper or batch and continues the run; under `fail`, the run halts immediately with `Run halted: anthropic declined scoring (batch 3 …) on content grounds (cyber), and On Safety Refusal is set to Stop the run.` along with the other two options. An end-of-run summary card lists any declined batches, stages, and categories ([Tuning the pipeline](/using/tuning-the-pipeline#when-a-provider-declines-on-content-grounds)).
 
 If safety refusals occur repeatedly:
 
 - **Switch the stage to a different model or provider**, because classifier false-positive rates vary across model families.
-- **Set `refusalPolicy` to `fallback`** and choose a `refusalFallbackModel` from another provider so declined calls are re-issued once automatically on the fallback model.
+- **Set On Safety Refusal to Retry on fallback model** (`refusalPolicy: 'fallback'`) and choose a **Fallback Model** from another provider so declined calls are re-issued once automatically on the fallback model.
 - **Note subfield sensitivity in `cs.CR` and `q-bio`:** Cybersecurity and quantitative biology abstracts occasionally trigger general-purpose safety classifiers, whereas astronomy, statistics, and general machine-learning abstracts rarely do.
 
 Because briefing synthesis (`/api/synthesize`) combines all final-round papers into a single call, a safety refusal during synthesis cannot skip a single paper and instead reports an explicit failure so you can regenerate the briefing on another `briefingModel`.
@@ -448,7 +448,7 @@ To cancel an active run at any point, click **Stop**. The pipeline aborts at the
 ### Briefing schema-validation failure
 
 ```
-Briefing generation failed: repair failed: paper "2510.01234" is not in any theme
+The briefing was not written. The paper analyses are kept. Press Generate Briefing to try again. Cause: …
 ```
 
 Before a briefing renders, Aparture runs deterministic checks (`lib/synthesis/validator.js`): it normalizes card titles and scores from the input paper metadata and rejects briefings that cite unknown arXiv IDs (in cards, themes, or prose), omit an input paper, duplicate a card, or leave a card unassigned to any theme. When validation fails, Aparture runs one LLM repair call (`lib/synthesis/repair.js`) with the specific validation errors; if repair also fails, `salvageBriefing` repairs the structure deterministically in code (removing unknown IDs, adding labeled placeholder cards for omitted papers, grouping unthemed cards under `"Other papers"`, and replacing unknown prose IDs with `[unverified arXiv ID removed]`), logging `[synthesize] repair failed (…); salvaged deterministically:` in the terminal.
@@ -465,7 +465,7 @@ The error above appears only when the model's response fails basic JSON schema p
 
 ### Hallucination-retry loop
 
-After synthesis completes, `/api/check-briefing` audits the generated briefing against the untruncated source papers and records a hallucination verdict badge in Generation details: `NO` (clean), `MAYBE` (borderline), or `YES` (unsupported claims flagged), reflected in the header as _claims checked_, _claims check flagged N claims_, or _claims check did not run_.
+After synthesis completes, `/api/check-briefing` audits the generated briefing against the untruncated source papers and records its verdict under **Claims check** in Generation details: `NO` (clean), `MAYBE` (borderline), or `YES` (unsupported claims flagged), reflected in the header as _claims checked_, _claims check flagged N claims_, or _claims check did not run_.
 
 - **`claims check did not run`:** The audit call and its automatic retry both failed (typically due to a transient provider error or rate limit), so the briefing was saved as unaudited with the error recorded in Generation details. Regenerate the briefing once the provider recovers or switch `briefingModel`.
 - **Automatic synthesis retry:** Under **Settings → Review & confirmation**, `briefingRetryOnYes` (enabled by default) and `briefingRetryOnMaybe` (disabled by default) control whether a flagged audit triggers a second synthesis pass with the flagged claims attached as retry feedback. Aparture keeps whichever draft has the better audit, and the badge displays `"(after retry)"` when that is the second.
@@ -489,7 +489,6 @@ Open DevTools (`F12` or `Cmd-Option-I`) → Console to inspect client-side stage
 
 - `=== FILTER SUMMARY ===`, `=== SCORING SUMMARY ===`, `=== POST-PROCESSING SUMMARY ===`, and `=== SELECTION SUMMARY ===`: End-of-stage paper counts.
 - `harvest-arxiv proxy unreachable` / `fetch-arxiv proxy unreachable`: The browser could not reach the local Next.js API server.
-- `Hallucination check failed:` or `Hallucination check returned a non-JSON body`: Non-fatal audit errors (the briefing still renders and displays `claims check did not run` in the header).
 
 Detailed batch progress, retries, and skipped papers appear directly in the in-app Pipeline activity log. Investigate any red HTTP 500 entries for `/api/*` in the Network tab or `Uncaught (in promise) Error:` messages in the console (note that `Operation aborted` errors are normal when clicking **Stop**).
 
@@ -503,7 +502,7 @@ The terminal running `npm run dev` logs every backend LLM call and arXiv request
   - `[openai cache] read=N` reports automatic OpenAI prefix-cache hits.
 - **Route and download lines:**
   - `Proxying OAI-PMH request: <url>` (and `Proxying arXiv request: <query>` on the Atom fallback) logs each metadata harvest page.
-  - `OAI 429 retry-after=X` / `arXiv 429, Retry-After: X` logs upstream arXiv rate-limit responses and backoff durations.
+  - `OAI 429…` / `arXiv 429, Retry-After: X` logs upstream arXiv rate-limit responses and the wait that arXiv asked for.
   - `Downloading PDF from: <url>` followed by `PDF downloaded via direct fetch: { ... }` logs direct Stage 4 PDF downloads.
   - `Direct fetch returned HTML/reCAPTCHA page, attempting Playwright fallback...` and `PDF downloaded via Playwright: <bytes> bytes` log headless browser fallback downloads.
   - `[anthropic] API error 429` / `[openai] API error 400` / `[google] API error 503` logs the raw provider error response.

@@ -194,7 +194,7 @@ async function downloadPDF(pdfUrl, assertWanted) {
   const playwrightMod = await tryImportPlaywright();
   if (!playwrightMod?.chromium) {
     console.warn(
-      'Playwright unavailable — skipping paper. Install with: npx playwright install chromium'
+      'Playwright is unavailable, so the paper is skipped. Install it with: npx playwright install chromium'
     );
     throw new Error(PLAYWRIGHT_UNAVAILABLE_ERR);
   }

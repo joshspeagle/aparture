@@ -46,6 +46,7 @@ export default function MigrationNotice({ notice, onDismiss }) {
                 position: 'fixed',
                 inset: 0,
                 background: 'rgba(0, 0, 0, 0.6)',
+                zIndex: 60,
               }}
             />
             <Dialog.Content
@@ -62,6 +63,7 @@ export default function MigrationNotice({ notice, onDismiss }) {
                 background: 'var(--aparture-surface)',
                 padding: 'var(--aparture-space-6)',
                 boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+                zIndex: 60,
               }}
             >
               <Dialog.Title

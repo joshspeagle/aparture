@@ -25,7 +25,7 @@ describe('FilterResultsList gate banner', () => {
     render(
       <FilterResultsList {...base} processing={{ stage: 'filter-review', isRunning: true }} />
     );
-    expect(screen.getByText(/Filter complete — review verdicts/i)).toBeInTheDocument();
+    expect(screen.getByText(/Review the filter's verdicts/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Continue to scoring/ })).toBeInTheDocument();
   });
 
@@ -58,5 +58,32 @@ describe('FilterResultsList gate banner', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: /Skip remaining gates/i }));
     expect(onSkip).toHaveBeenCalled();
+  });
+
+  it('a row shows the abstract and the arXiv link', () => {
+    const paper = { ...mkPaper('2610.17146'), abstract: 'We measure a thing.' };
+    render(<FilterResultsList {...base} filterResults={{ ...results, yes: [paper] }} />);
+    expect(screen.getByRole('link', { name: 'arXiv:2610.17146' })).toHaveAttribute(
+      'href',
+      'https://arxiv.org/abs/2610.17146'
+    );
+    expect(screen.getByText('We measure a thing.')).toBeInTheDocument();
+  });
+
+  it('a verdict group is one tab stop, and arrow keys move the focus alone', () => {
+    const onSetVerdict = vi.fn();
+    render(<FilterResultsList {...base} onSetVerdict={onSetVerdict} />);
+    const radios = screen.getAllByRole('radio');
+    expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1]);
+    radios[0].focus();
+    // Alt+Left goes back in the browser.
+    expect(fireEvent.keyDown(radios[0], { key: 'ArrowLeft', altKey: true })).toBe(true);
+    expect(radios[0]).toHaveFocus();
+    fireEvent.keyDown(radios[0], { key: 'ArrowLeft' });
+    expect(radios[2]).toHaveFocus();
+    fireEvent.keyDown(radios[2], { key: 'ArrowRight' });
+    fireEvent.keyDown(radios[0], { key: 'ArrowRight' });
+    expect(radios[1]).toHaveFocus();
+    expect(onSetVerdict).not.toHaveBeenCalled();
   });
 });

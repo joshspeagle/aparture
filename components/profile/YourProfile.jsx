@@ -268,7 +268,7 @@ export default function YourProfile({
                   marginBottom: 'var(--aparture-space-3)',
                 }}
               >
-                <span style={{ color: 'var(--aparture-accent)', fontWeight: 600 }}>
+                <span style={{ color: 'var(--aparture-accent-text)', fontWeight: 600 }}>
                   {totalNew} interaction{totalNew === 1 ? '' : 's'}
                 </span>{' '}
                 not yet incorporated into your profile
@@ -290,7 +290,7 @@ export default function YourProfile({
                   feedbackCounts.overrides > 0 &&
                     `${feedbackCounts.overrides} filter override${feedbackCounts.overrides === 1 ? '' : 's'}`,
                   feedbackCounts.scopedNotes > 0 &&
-                    `${feedbackCounts.scopedNotes} scoped note${feedbackCounts.scopedNotes === 1 ? '' : 's'}`,
+                    `${feedbackCounts.scopedNotes} run note${feedbackCounts.scopedNotes === 1 ? '' : 's'}`,
                   feedbackCounts.answers > 0 &&
                     `${feedbackCounts.answers} answer${feedbackCounts.answers === 1 ? '' : 's'}`,
                 ]
@@ -309,7 +309,7 @@ export default function YourProfile({
                   marginBottom: 'var(--aparture-space-3)',
                 }}
               >
-                No pending feedback. You can still suggest improvements from written guidance.
+                No pending feedback. You can still request suggestions from written guidance.
               </p>
             )}
 
@@ -323,8 +323,8 @@ export default function YourProfile({
                 marginBottom: 'var(--aparture-space-4)',
               }}
             >
-              The briefing model will propose specific edits based on your feedback and/or written
-              guidance.
+              The briefing model will propose specific edits based on your feedback, your written
+              guidance, or both.
               {dirty ? ' Save or discard your unsaved changes first.' : ''}
             </p>
 
