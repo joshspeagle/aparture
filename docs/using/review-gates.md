@@ -47,6 +47,8 @@ Gates 2 and 3 also display the projected token cost of the upcoming stage based 
 
 Every gate renders a consistent banner containing a status summary, the primary <span class="ui-action">Continue →</span> button, and a **Skip remaining gates this run** link at the top of the gated section. When a gate activates, the page scrolls the banner into view automatically, the progress timeline marks the held stage with `◐` and an instructional message (such as _"Waiting for you: review the scores below"_), and the browser tab title prepends `⏸ Waiting for your review` to the Aparture window title until you resume the run.
 
+At Gates 2 and 3, <span class="ui-action">Continue →</span> and **Skip remaining gates this run** first save any comment or note that you typed and did not save. Click **Cancel** in the comment box to discard it.
+
 ## Gate 1: after the quick filter
 
 ### What it does

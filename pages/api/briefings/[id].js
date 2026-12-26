@@ -29,6 +29,13 @@ export default async function handler(req, res) {
     } catch (err) {
       if (err.code === 'ENOENT') return res.status(404).json({ error: 'Not found' });
       console.error('[briefings GET] read failed:', err);
+      // A damaged file fails the same way every time, unlike a file that is
+      // locked for a moment. useSeenPapers relies on the difference.
+      if (err instanceof SyntaxError) {
+        return res
+          .status(422)
+          .json({ error: `The briefing file is not valid JSON (${err.message})` });
+      }
       return res.status(500).json({ error: err.message });
     }
   }

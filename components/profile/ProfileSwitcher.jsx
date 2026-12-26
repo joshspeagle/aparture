@@ -48,6 +48,13 @@ export default function ProfileSwitcher({
     setInputError('');
   };
 
+  const confirmDelete = () => {
+    const confirmed = window.confirm(
+      `Delete the profile "${activeProfileName}"? Its text and notes stay in the revision history until 20 later changes replace them.`
+    );
+    if (confirmed) deleteProfile?.(activeProfileName);
+  };
+
   const cancelInput = () => {
     setMode(null);
     setNameInput('');
@@ -114,7 +121,7 @@ export default function ProfileSwitcher({
           variant="secondary"
           style={smallButtonStyle}
           disabled={disabled || names.length <= 1}
-          onClick={() => deleteProfile?.(activeProfileName)}
+          onClick={confirmDelete}
         >
           Delete
         </Button>

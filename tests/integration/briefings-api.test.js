@@ -132,6 +132,22 @@ describe('GET /api/briefings/[id]', () => {
     expect(jsonBody).toEqual(entry);
   });
 
+  // The seen-papers rebuild skips the first and tries the second again later.
+  it('tells a damaged file (422) from one that cannot be read right now (500)', async () => {
+    const dir = path.join(tmpDir, 'briefings');
+    await fs.mkdir(path.join(dir, 'locked.json'), { recursive: true });
+    await fs.writeFile(path.join(dir, 'damaged.json'), '{"id": "dam', 'utf8');
+    const statusOf = async (id) => {
+      const { req, res, getResponse } = mockReqResWithQuery({ id }, 'GET', undefined, {
+        'x-aparture-password': 'test-pw',
+      });
+      await idHandler(req, res);
+      return getResponse().statusCode;
+    };
+    expect(await statusOf('damaged')).toBe(422);
+    expect(await statusOf('locked')).toBe(500);
+  });
+
   it('returns 404 for missing briefing', async () => {
     const { req, res, getResponse } = mockReqResWithQuery({ id: 'missing' }, 'GET', undefined, {
       'x-aparture-password': 'test-pw',

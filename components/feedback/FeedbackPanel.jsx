@@ -20,13 +20,21 @@ export default function FeedbackPanel({
   briefingId,
   onAddGeneralComment,
   onSuggestClick,
+  profileDirty = false,
   lastFeedbackCutoff,
   runFeedbackSavedText,
   onRunFeedback,
+  isCurrentBriefing = true,
   onClearTestEvents,
   onRemoveEvent,
   onUpdateEventText,
 }) {
+  // The newest briefing this panel opened under. A briefing that finishes
+  // while the reader writes a run note must not take the open box away.
+  const [runNoteBriefingId, setRunNoteBriefingId] = useState(null);
+  if (isCurrentBriefing && runNoteBriefingId !== briefingId) setRunNoteBriefingId(briefingId);
+  const offersRunNote = isCurrentBriefing || runNoteBriefingId === briefingId;
+
   const [filters, setFilters] = useState({
     type: 'all',
     newOnly: false,
@@ -69,13 +77,13 @@ export default function FeedbackPanel({
         totalCount={counts.totalCount}
         testCount={counts.testCount}
         onSuggestClick={onSuggestClick}
+        profileDirty={profileDirty}
         lastFeedbackCutoff={lastFeedbackCutoff}
       />
 
-      {/* Run-scope feedback is date-bound to today's run; callers omit the
-          handler on archived briefings so an old briefing never shows (or
-          stamps) today's run note. */}
-      {onRunFeedback && (
+      {/* Run-scope feedback is date-bound to today's run, so an archived
+          briefing never shows (or stamps) today's run note. */}
+      {onRunFeedback && offersRunNote && (
         <div style={{ marginBottom: 'var(--aparture-space-3, 12px)' }}>
           <ScopedCommentInput
             scope={{ kind: 'run' }}
