@@ -1,10 +1,14 @@
 import Button from '../ui/Button.jsx';
 
-// Shown under the briefing when the editor has prepared profile proposals
-// from recent feedback (lib/profile/runProposalRound.js). Nothing changes
-// until the reader reviews them; "Review" opens the Suggest dialog at its
-// review step.
-export default function ProposalsCard({ pending, onReview }) {
+// Why a control that changes the profile is off: the change would replace the
+// text in the editor.
+export const UNSAVED_PROFILE_NOTE = 'Save or discard the unsaved text on the Profile page first.';
+
+// Shown under the briefing while profile proposals wait for a decision: from
+// the round after a briefing (lib/profile/runProposalRound.js) or from a
+// request that the reader closed. Nothing changes until the reader reviews
+// them; "Review" opens the Suggest dialog at its review step.
+export default function ProposalsCard({ pending, onReview, profileDirty = false }) {
   const count =
     (pending?.response?.changes?.length ?? 0) + (pending?.response?.noteChanges?.length ?? 0);
   if (!count) return null;
@@ -49,10 +53,10 @@ export default function ProposalsCard({ pending, onReview }) {
           }}
         >
           From {events} piece{events === 1 ? '' : 's'} of recent feedback. Nothing changes until you
-          accept.
+          accept.{profileDirty && ` ${UNSAVED_PROFILE_NOTE}`}
         </p>
       </div>
-      <Button variant="primary" onClick={onReview}>
+      <Button variant="primary" onClick={onReview} disabled={profileDirty}>
         Review proposals
       </Button>
     </section>

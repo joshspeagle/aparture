@@ -17,9 +17,11 @@
 //   anchors "seen" to "appeared in a run that reached briefing-save" and
 //   prevents aborted runs (Stage 1 fetch → no briefing) from poisoning the
 //   index. Existing v1 indexes get rebuilt cleanly on the first mount that
-//   sees the bumped sentinel. Per-briefing GET failures abort the seal: the
-//   migration returns null and is retried later, so we never stamp
-//   _migratedAt + _dedupeVersion over an incomplete scan.
+//   sees the bumped sentinel. A per-briefing GET that fails for a reason that
+//   can pass (server error, lost connection) aborts the seal: the migration
+//   returns null and is retried later, so we never stamp _migratedAt +
+//   _dedupeVersion over an incomplete scan. A file that will never parse is
+//   skipped, or it would block the rebuild on every load.
 //   Completion MERGES (earliest-date-wins) onto the live in-memory index
 //   rather than overwriting it, so any arxivIds recorded by recordRun during
 //   the migration window survive. The migration effect is the sole writer of
@@ -33,8 +35,8 @@ import { encodePasswordHeader } from '../lib/auth/passwordHeader.js';
 import { AnalysisWorkerPool } from '../lib/analyzer/rateLimit.js';
 import { COVERED_THROUGH_KEY, advanceCovered } from '../lib/arxiv/coverage.js';
 import { papersFromBriefing } from '../lib/seenPapers/papersFromBriefing.js';
+import { useSharedStorage } from './useSharedStorage.js';
 
-const STORAGE_KEY = 'aparture-seen-papers-index';
 const HORIZON_DAYS = 90;
 // Bump when the migration semantics change so existing indexes get rebuilt.
 // v1: from sessions (poisoned by aborted runs).
@@ -48,18 +50,24 @@ function isoDateUTC(ms) {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-function readStored() {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
+const isCurrentVersion = (index) => index._dedupeVersion >= CURRENT_DEDUPE_VERSION;
+
+const SEEN_PAPERS_STORE = {
+  key: 'aparture-seen-papers-index',
+  empty: {},
+  load: (parsed) => {
     if (!parsed || typeof parsed !== 'object') return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
+    // An index migrated under an older version may hold papers of aborted
+    // runs. It counts as empty until the migration rebuilds it.
+    return parsed._migratedAt && !isCurrentVersion(parsed) ? {} : parsed;
+  },
+  save: (index) => {
+    if (safeSetItem(SEEN_PAPERS_STORE.key, JSON.stringify(index))) return;
+    console.warn(
+      '[useSeenPapers] localStorage quota exceeded; seen-papers index could not be persisted (in-memory state preserved for this session)'
+    );
+  },
+};
 
 // Earliest-date-wins merge of two index maps. Skips `_`-prefixed sentinel keys
 // (callers own sentinel handling — see migration completion + recordRun). For a
@@ -91,32 +99,18 @@ function pruneOldEntries(index, nowMs) {
   return next;
 }
 
-function persistIndex(index) {
-  if (typeof window === 'undefined') return;
-  const ok = safeSetItem(STORAGE_KEY, JSON.stringify(index));
-  if (!ok) {
-    console.warn(
-      '[useSeenPapers] localStorage quota exceeded; seen-papers index could not be persisted (in-memory state preserved for this session)'
-    );
-  }
-}
-
 // One-time migration: scan existing reports/briefings/*.json via the API and
 // seed the index from each briefing's papersFromBriefing union (briefed +
 // pipelineArchive filter buckets). Concurrency-capped to avoid hammering the
-// dev server. Per-briefing failures are NOT silently skipped: any failed GET
-// makes the whole migration return null so the caller does NOT seal it —
-// otherwise the dropped briefings' papers would be treated as never-seen for
-// the entire 90-day window. The next password change / mount retries.
+// dev server. See the header for which failed reads keep it from being sealed.
 const MIGRATION_CONCURRENCY = 4;
 
-// Returns:
-//   - Object (possibly empty) → migration completed cleanly (every listed
-//                                briefing GET succeeded); caller may set sentinels.
-//   - null                    → couldn't reach disk / auth not ready / aborted /
-//                                ANY per-briefing GET failed; caller must NOT set
-//                                sentinels and should retry on next password
-//                                change or next mount.
+// Statuses of /api/briefings/[id] that no retry changes: the file name is not
+// a valid id (a sync tool's conflicted copy), or the file is not valid JSON.
+const UNREADABLE_STATUSES = new Set([400, 422]);
+
+// Returns the seed index (possibly empty), or null when the scan is incomplete
+// and has to run again on the next password change or mount.
 async function migrateFromBriefings({ password, signal }) {
   if (typeof window === 'undefined') return null;
   let listRes;
@@ -141,12 +135,6 @@ async function migrateFromBriefings({ password, signal }) {
   const { ids = [] } = await listRes.json();
 
   const merged = {};
-  // If ANY listed briefing's GET fails (non-OK or threw), the merged set is
-  // incomplete — those briefings' papers would be treated as never-seen. We
-  // must NOT let the caller seal the migration (stamp _dedupeVersion) on a
-  // partial result, or the dropped papers stay "unseen" forever. Mirror the
-  // list-fetch-failure path: return null so the caller retries on the next
-  // password change / mount.
   let anyFailed = false;
 
   const pool = new AnalysisWorkerPool({
@@ -154,20 +142,33 @@ async function migrateFromBriefings({ password, signal }) {
     abortSignal: signal,
   });
 
+  const skip = (id, reason) =>
+    console.warn(`[useSeenPapers migration] skipping unreadable briefing ${id}: ${reason}`);
+
   await pool.run(ids, async (id) => {
+    let entry;
     try {
       const res = await fetch(`/api/briefings/${encodeURIComponent(id)}`, {
         headers: { 'x-aparture-password': encodePasswordHeader(password) },
         signal,
       });
+      if (UNREADABLE_STATUSES.has(res.status)) {
+        skip(id, `HTTP ${res.status}`);
+        return;
+      }
       if (!res.ok) {
         console.warn(`[useSeenPapers migration] briefing ${id} returned HTTP ${res.status}`);
         anyFailed = true;
         return;
       }
-      const entry = await res.json();
-      const ts = entry?.timestamp ?? Date.now();
-      const iso = new Date(ts).toISOString().slice(0, 10);
+      entry = await res.json();
+    } catch (err) {
+      console.warn(`[useSeenPapers migration] briefing ${id} fetch threw:`, err);
+      anyFailed = true;
+      return;
+    }
+    try {
+      const iso = isoDateUTC(entry.timestamp ?? Date.now());
       const papers = papersFromBriefing(entry);
       for (const paper of papers) {
         const arxivId = paper?.id;
@@ -178,8 +179,8 @@ async function migrateFromBriefings({ password, signal }) {
       }
       if (papers.length > 0) advanceCovered(merged, entry.generationMetadata?.coverage?.through);
     } catch (err) {
-      console.warn(`[useSeenPapers migration] briefing ${id} fetch threw:`, err);
-      anyFailed = true;
+      // Valid JSON in another shape.
+      skip(id, err.message);
     }
   });
 
@@ -208,27 +209,10 @@ async function migrateFromBriefings({ password, signal }) {
  *   which historically poisoned the index with aborted-run papers).
  */
 export function useSeenPapers({ password = '' } = {}) {
-  // One-time bootstrap read, computed lazily at mount. readStored does a
-  // localStorage.getItem + JSON.parse of an index that can reach ~1.25 MB —
-  // running that in the hook body on every App render was pure waste: the
-  // value is only needed to seed state, and this hook owns all writes, so
-  // post-mount renders never need a fresh read.
-  const [bootstrap] = useState(() => {
-    const initial = readStored();
-    const initialVersion = Number.isInteger(initial?._dedupeVersion) ? initial._dedupeVersion : 0;
-    const needsMigration = !initial?._migratedAt || initialVersion < CURRENT_DEDUPE_VERSION;
-    // When the stored index predates CURRENT_DEDUPE_VERSION it was built from
-    // sessions (v1) and is poisoned by aborted-run papers. Start the in-memory
-    // state empty so the pipeline doesn't dedupe against bad data during the
-    // rebuild window — localStorage is cleared inside the migration effect.
-    const isVersionUpgrade = needsMigration && Boolean(initial?._migratedAt);
-    return { initial, needsMigration, isVersionUpgrade };
-  });
-  const { needsMigration, isVersionUpgrade } = bootstrap;
-  const [index, setIndex] = useState(() =>
-    bootstrap.isVersionUpgrade ? {} : (bootstrap.initial ?? {})
-  );
-  const [ready, setReady] = useState(!bootstrap.needsMigration);
+  const [index, updateIndex] = useSharedStorage(SEEN_PAPERS_STORE);
+  // Decided once, from the index as it was at mount.
+  const [needsMigration] = useState(() => !(index._migratedAt && isCurrentVersion(index)));
+  const [ready, setReady] = useState(!needsMigration);
 
   // Migration from briefings on disk. Runs when either (a) we've never
   // migrated, or (b) the stored index predates CURRENT_DEDUPE_VERSION.
@@ -244,16 +228,6 @@ export function useSeenPapers({ password = '' } = {}) {
     if (!needsMigration || migrationSuccessRef.current) return;
     const controller = new AbortController();
     let cancelled = false;
-    // Clear the polluted v1 index from localStorage immediately so a refresh
-    // mid-migration doesn't restore the poisoned state. Safe because the
-    // in-memory `index` was already initialized to {} when isVersionUpgrade.
-    if (isVersionUpgrade && typeof window !== 'undefined') {
-      try {
-        window.localStorage.removeItem(STORAGE_KEY);
-      } catch {
-        // Best-effort.
-      }
-    }
     (async () => {
       const migrated = await migrateFromBriefings({
         password,
@@ -269,11 +243,11 @@ export function useSeenPapers({ password = '' } = {}) {
       migrationSuccessRef.current = true;
       // Merge — NOT overwrite — against the live in-memory index. Any arxivIds
       // recorded by recordRun between mount and now (recordRun is not gated on
-      // `ready`) must survive migration completion; a wholesale setIndex(pruned)
+      // `ready`) must survive migration completion; a wholesale overwrite
       // would silently drop them, losing first-seen dates and forcing needless
       // re-analysis next run. mergeEarliestWins keeps the older of the two dates
       // for shared IDs and ignores `_`-prefixed sentinels (re-stamped below).
-      setIndex((prev) => {
+      updateIndex((prev) => {
         const merged = mergeEarliestWins(prev, migrated);
         advanceCovered(merged, migrated[COVERED_THROUGH_KEY]);
         merged._migratedAt = Date.now();
@@ -283,7 +257,6 @@ export function useSeenPapers({ password = '' } = {}) {
         // Defensive re-set so the sentinels survive prune.
         if (!pruned._migratedAt) pruned._migratedAt = Date.now();
         if (!pruned._dedupeVersion) pruned._dedupeVersion = CURRENT_DEDUPE_VERSION;
-        persistIndex(pruned);
         return pruned;
       });
       setReady(true);
@@ -308,7 +281,7 @@ export function useSeenPapers({ password = '' } = {}) {
     (papers, runTimestamp, covered = null) => {
       const ts = Number.isFinite(runTimestamp) ? runTimestamp : Date.now();
       const stampIso = isoDateUTC(ts);
-      setIndex((prev) => {
+      updateIndex((prev) => {
         const next = { ...prev };
         let anyChange = false;
         for (const paper of papers ?? []) {
@@ -333,15 +306,14 @@ export function useSeenPapers({ password = '' } = {}) {
         // both together. A recordRun firing during the migration window (before
         // the effect resolves) used to stamp _migratedAt alone — leaving
         // _dedupeVersion absent → initialVersion=0 + _migratedAt present on next
-        // mount → isVersionUpgrade=true → a full localStorage-clearing rebuild
-        // that erased these very entries. Omitting the stamp keeps the two
+        // mount → an index read as empty (SEEN_PAPERS_STORE.load) → a rebuild that
+        // erased these very entries. Omitting the stamp keeps the two
         // sentinels from ever desyncing; pruneOldEntries already carries forward
         // any sentinels already present in `prev`.
-        persistIndex(pruned);
         return pruned;
       });
     },
-    [ready]
+    [ready, updateIndex]
   );
 
   return { index, ready, recordRun };

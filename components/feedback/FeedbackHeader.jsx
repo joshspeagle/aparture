@@ -1,10 +1,12 @@
 import Button from '../ui/Button.jsx';
+import { UNSAVED_PROFILE_NOTE } from '../profile/ProposalsCard.jsx';
 
 export default function FeedbackHeader({
   newCount,
   totalCount,
   testCount = 0,
   onSuggestClick,
+  profileDirty = false,
   lastFeedbackCutoff,
 }) {
   const showSuffix = lastFeedbackCutoff != null && newCount > 0;
@@ -41,9 +43,10 @@ export default function FeedbackHeader({
         >
           {newCount} not yet incorporated · {totalCount} total
           {testCount > 0 ? ` · ${testCount} from test runs` : ''}
+          {profileDirty ? ` · ${UNSAVED_PROFILE_NOTE}` : ''}
         </p>
       </div>
-      <Button variant="primary" onClick={onSuggestClick}>
+      <Button variant="primary" onClick={onSuggestClick} disabled={profileDirty}>
         {buttonLabel}
       </Button>
     </header>

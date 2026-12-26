@@ -8,9 +8,9 @@ import {
 import { iconFor } from '../feedback/eventMeta.js';
 import Button from '../ui/Button.jsx';
 import TextArea from '../ui/TextArea.jsx';
-import DiffPreview from './DiffPreview.jsx';
+import DiffPreview, { outdatedReason } from './DiffPreview.jsx';
 import { applyNoteChanges } from '../../lib/profile/editorialNotes.js';
-import { requestSuggestion } from '../../lib/profile/requestSuggestion.js';
+import { hasProposals, requestSuggestion } from '../../lib/profile/requestSuggestion.js';
 
 // Pre-filled into the guidance field when the dialog opens with no feedback.
 // Editable — users can trim, replace, or augment before generating. Targets
@@ -111,9 +111,12 @@ export default function SuggestDialog({
   // newest first). The most recent few are sent so the model is told not to
   // propose them again.
   rejectedSuggestions = [],
-  // Proposals prepared after a briefing ({response, sentEvents}): the dialog
+  // Proposals that wait for a decision ({response, sentEvents}): the dialog
   // opens at the review step with them instead of asking the model again.
   preset = null,
+  // Called with {response, sentEvents} when a request returns
+  // proposals, so that closing the dialog keeps them.
+  onProposals,
 }) {
   const feedbackSignature = useMemo(() => newFeedback.map((e) => e.id).join('|'), [newFeedback]);
   const rejectedItems = useMemo(
@@ -235,6 +238,9 @@ export default function SuggestDialog({
       setSentEvents(sent);
       setResponse(data);
       setState('result');
+      if (hasProposals(data)) {
+        onProposals?.({ response: data, sentEvents: sent });
+      }
     } catch (e) {
       // Swallow aborts (user closed the dialog mid-request) — the open
       // transition resets state, so surfacing them as errors would only
@@ -265,6 +271,8 @@ export default function SuggestDialog({
       changes: [...response.changes, ...noteChanges],
       acceptedIds,
     });
+    // An outdated change was never offered, so it is not a rejection to remember.
+    const declined = rejected.filter((c) => !outdatedReason(c, profile, notes));
     const acceptedNotes = accepted.filter((c) => c.note).map((c) => c.source);
     onAccept({
       kind: accepted.length > 0 ? 'applied' : 'rejected',
@@ -274,7 +282,7 @@ export default function SuggestDialog({
         : {}),
       rationale: accepted.map((c) => `• ${c.rationale}`).join('\n'),
       accepted,
-      rejected,
+      rejected: declined,
       incorporatedEventIds,
       appliedAt,
     });
@@ -294,11 +302,7 @@ export default function SuggestDialog({
   }
 
   const resultMode =
-    state === 'result' && response
-      ? (response.changes?.length ?? 0) + (response.noteChanges?.length ?? 0) > 0
-        ? 'changes'
-        : 'no-change'
-      : null;
+    state === 'result' && response ? (hasProposals(response) ? 'changes' : 'no-change') : null;
 
   const overlayStyle = {
     position: 'fixed',
@@ -652,7 +656,24 @@ export default function SuggestDialog({
               </Button>
             )}
 
-            {resultMode === 'changes' && null}
+            {resultMode === 'changes' && (
+              <>
+                <span
+                  style={{
+                    flex: 1,
+                    fontFamily: 'var(--aparture-font-sans)',
+                    fontSize: 'var(--aparture-text-xs)',
+                    color: 'var(--aparture-mute)',
+                  }}
+                >
+                  Closing this dialog keeps these proposals for later. A new suggestion that
+                  proposes changes replaces them.
+                </span>
+                <Button variant="secondary" onClick={() => setState('selection')}>
+                  New suggestion
+                </Button>
+              </>
+            )}
 
             {resultMode === 'no-change' && (
               <Button variant="primary" onClick={handleNoChangeDismiss}>

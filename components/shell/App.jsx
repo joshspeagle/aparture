@@ -11,7 +11,11 @@ import { runBriefingGeneration } from '../../lib/analyzer/briefingClient.js';
 import { buildGenerationMetadata } from '../../lib/analyzer/generationMetadata.js';
 import { exportAnalysisReport } from '../../lib/analyzer/exportReport.js';
 import { createAnalysisPipeline } from '../../lib/analyzer/pipeline.js';
-import { readInitialConfig, useAnalyzerPersistence } from '../../hooks/useAnalyzerPersistence.js';
+import {
+  forgetStoredPassword,
+  readInitialConfig,
+  useAnalyzerPersistence,
+} from '../../hooks/useAnalyzerPersistence.js';
 import { useAnalyzerStore } from '../../stores/analyzerStore.js';
 import { useGateTitle } from '../../hooks/useGateTitle.js';
 import { useProfile } from '../../hooks/useProfile.js';
@@ -25,6 +29,7 @@ import { papersFromBriefing } from '../../lib/seenPapers/papersFromBriefing.js';
 import Sidebar from './Sidebar.jsx';
 import MobileTopBar from './MobileTopBar.jsx';
 import MainArea from './MainArea.jsx';
+import ShellNotice from './ShellNotice.jsx';
 import SuggestDialog from '../profile/SuggestDialog.jsx';
 import RankedPaperCard from '../results/RankedPaperCard.jsx';
 import { briefingPaperSummary } from '../briefing/PaperCard.jsx';
@@ -33,11 +38,13 @@ import { briefingPaperSummary } from '../briefing/PaperCard.jsx';
 // "Today" label detection (see lib/dates.js for the UTC-drift rationale).
 const todayStr = () => localDateStr();
 
+// Views that a finished briefing may replace.
+const AUTO_SWITCH_VIEWS = new Set(['pipeline', 'welcome']);
+
 // Main Application Shell
 export default function App() {
   const [config, setConfig] = useState(readInitialConfig);
   const [showSuggestDialog, setShowSuggestDialog] = useState(false);
-  const [suggestPreset, setSuggestPreset] = useState(null);
   const autoProposals = useAutoProposals();
 
   // activeView: 'welcome' | 'profile' | 'settings' | 'pipeline' | 'briefing:<date>'
@@ -76,16 +83,52 @@ export default function App() {
   // Read password before useBriefing so it can be passed in; the store read
   // is cheap and this is a render-time closure.
   const password = useAnalyzerStore((s) => s.password);
+  const seenPapers = useSeenPapers({ password });
+  const { recordRun: recordSeenRun } = seenPapers;
+
+  // Papers count as seen, and the covered announcement date advances, once
+  // their briefing is on disk. A briefing that could not be saved leaves both
+  // alone, so the next run brings its papers again. Anchoring the index to
+  // stored briefings also keeps aborted runs out of it (see
+  // lib/seenPapers/papersFromBriefing.js).
+  const recordStoredBriefing = useCallback(
+    (entry) => {
+      try {
+        const papers = papersFromBriefing(entry);
+        if (papers.length === 0) return;
+        // Read the briefing's logical YYYY-MM-DD as UTC midnight (trailing
+        // 'Z'), NOT local. recordRun re-serializes the timestamp via UTC
+        // toISOString(), and the migration path derives its date from
+        // entry.timestamp the same way. Parsing as LOCAL here would, in UTC+
+        // timezones, push the epoch ms back into the previous UTC day → the
+        // live path and a future migration rebuild would disagree on
+        // firstSeenDate and could flip 90-day-window membership.
+        recordSeenRun(
+          papers,
+          new Date(`${entry.date}T00:00:00Z`).getTime(),
+          entry.generationMetadata?.coverage?.through
+        );
+      } catch (err) {
+        console.warn('[App] recording the papers of a saved briefing failed:', err);
+      }
+    },
+    [recordSeenRun]
+  );
+
   const {
     current: currentBriefing,
     history: briefingHistory,
     saveBriefing,
     deleteBriefing,
+    forgetBriefing,
     toggleArchive,
     loadBriefing,
-  } = useBriefing({ password });
+    unsaved: unsavedBriefings,
+    saveError: briefingSaveError,
+    retryingUnsaved,
+    retryUnsaved,
+  } = useBriefing({ password, onStored: recordStoredBriefing });
   const feedback = useFeedback();
-  const seenPapers = useSeenPapers({ password });
 
   // Reverting to a revision undoes every change made at or after it, so the
   // feedback those changes incorporated is pending again.
@@ -102,34 +145,49 @@ export default function App() {
   // via loadBriefing's fast path; archived briefings trigger an async fetch
   // from the filesystem tier. Sidebar list + search still render from the
   // lightweight index in `briefingHistory`. selectedStatus distinguishes the
-  // pre-fetch / in-flight 'loading' state from a 'not-found' resolution so
-  // the renderer can show a real error instead of an infinite "Loading…" —
-  // the latter is what happens when the index references a briefing whose
-  // disk file is missing (e.g. a write that failed atomic-rename).
+  // pre-fetch / in-flight 'loading' state from 'not-found' (the index lists a
+  // briefing whose disk file is missing) and from 'error' (the file may be
+  // healthy, but the request failed), which offers another try.
   // The fetch result carries the id it was for, and both values derive from
   // comparing it with the id in view, so a view switch needs no reset.
   const viewedBriefingId =
     activeView?.startsWith('briefing:') || activeView?.startsWith('pipeline:')
       ? activeView.slice(activeView.indexOf(':') + 1)
       : null;
-  const [loadedBriefing, setLoadedBriefing] = useState({ id: null, entry: null });
+  const [loadedBriefing, setLoadedBriefing] = useState({ id: null, entry: null, error: null });
+  const [loadAttempt, setLoadAttempt] = useState(0);
   useEffect(() => {
     if (!viewedBriefingId) return;
     let cancelled = false;
-    loadBriefing(viewedBriefingId).then((entry) => {
-      if (!cancelled) setLoadedBriefing({ id: viewedBriefingId, entry });
+    const finish = (entry, error = null) => {
+      if (!cancelled) setLoadedBriefing({ id: viewedBriefingId, entry, error });
+    };
+    loadBriefing(viewedBriefingId).then(finish, (err) => {
+      console.warn('[App] failed to load briefing', viewedBriefingId, err);
+      finish(null, err.message);
     });
     return () => {
       cancelled = true;
     };
-  }, [viewedBriefingId, loadBriefing]);
+  }, [viewedBriefingId, loadBriefing, loadAttempt]);
+  const retryLoadBriefing = useCallback(() => {
+    setLoadedBriefing({ id: null, entry: null, error: null });
+    setLoadAttempt((n) => n + 1);
+  }, []);
   const loadedIsViewed = viewedBriefingId !== null && loadedBriefing.id === viewedBriefingId;
   const selectedEntry = loadedIsViewed ? loadedBriefing.entry : null;
+  const selectedError = loadedIsViewed ? loadedBriefing.error : null;
   let selectedStatus = 'idle';
   if (viewedBriefingId) {
     if (!loadedIsViewed) selectedStatus = 'loading';
-    else selectedStatus = loadedBriefing.entry ? 'loaded' : 'not-found';
+    else if (selectedEntry) selectedStatus = 'loaded';
+    else selectedStatus = selectedError === null ? 'not-found' : 'error';
   }
+
+  // The newest briefing, while the reader is on a page that it did not
+  // replace and has not opened it yet.
+  const [readyBriefingId, setReadyBriefingId] = useState(null);
+  if (readyBriefingId !== null && readyBriefingId === viewedBriefingId) setReadyBriefingId(null);
 
   // Phase 1.5: draft-vs-committed profile editing.
   const [draftContent, setDraftContent] = useState(profile?.content ?? '');
@@ -219,49 +277,22 @@ export default function App() {
     })
   );
 
-  // Wrap saveBriefing so pipeline-generated briefings auto-switch view AND
-  // extend the seen-papers dedupe index. Anchoring dedupe to briefing-save
-  // (rather than every cold-session POST) prevents aborted Stage 1 runs
-  // from poisoning the index — see lib/seenPapers/papersFromBriefing.js.
-  // Stable ref avoids reactContext churn on every render (setActiveView
-  // identity is stable from useState, saveBriefing from useBriefing).
-  // saveBriefing is async (it awaits the cold-tier POST), so we must await
-  // it here — passing the unresolved Promise into the template literal
-  // produces `briefing:[object Promise]` and breaks the subsequent loadBriefing.
   // The latest state an automatic proposal round reads: saveBriefingAndSwitch
   // runs it long after the render that defined it.
   const proposalInputsRef = useRef(null);
+  // What the pipeline calls with a finished briefing: save it, bring it to the
+  // reader, and maybe prepare profile proposals.
   const saveBriefingAndSwitch = async (date, briefing, metadata, options) => {
+    // saveBriefing resolves to the id after the disk write; an unresolved
+    // Promise here would produce `briefing:[object Promise]`.
     const newId = await saveBriefing(date, briefing, metadata, options);
-    setActiveView(`briefing:${newId}`);
-    // Extend dedupe index with papers reachable from this briefing
-    // (briefed + filterResults union). Best-effort — failures shouldn't
-    // block the user-visible briefing render.
-    try {
-      const entryForExtraction = {
-        briefing,
-        generationMetadata: metadata,
-        pipelineArchive: options?.pipelineArchive,
-      };
-      const papers = papersFromBriefing(entryForExtraction);
-      if (papers.length > 0) {
-        // Interpret the briefing's logical YYYY-MM-DD as UTC midnight (trailing
-        // 'Z'), NOT local. recordRun re-serializes the timestamp via UTC
-        // toISOString(), and the migration path derives its date from
-        // entry.timestamp the same way. Parsing as LOCAL here would, in UTC+
-        // timezones, push the epoch ms back into the previous UTC day → the
-        // live path and a future migration rebuild would disagree on
-        // firstSeenDate and could flip 90-day-window membership.
-        const briefingTs = date ? new Date(date + 'T00:00:00Z').getTime() : Date.now();
-        seenPapers.recordRun(
-          papers,
-          Number.isFinite(briefingTs) ? briefingTs : Date.now(),
-          metadata?.coverage?.through
-        );
-      }
-    } catch (err) {
-      console.warn('[App] seenPapers.recordRun on briefing save failed:', err);
-    }
+    // A switch would discard a comment that is still being written, wherever
+    // the focus is. The page then stays, under a notice that links to the briefing.
+    const hasText = [...document.querySelectorAll('.shell-main textarea')].some((t) =>
+      t.value.trim()
+    );
+    setActiveView((view) => (AUTO_SWITCH_VIEWS.has(view) && !hasText ? `briefing:${newId}` : view));
+    setReadyBriefingId(newId);
     // After a real briefing, maybe prepare profile proposals for the reader
     // (lib/profile/runProposalRound.js): one briefing-model call when the
     // pending feedback adds up; nothing changes until the reader accepts.
@@ -285,8 +316,6 @@ export default function App() {
       saveBriefingAndSwitchRef.current(date, briefing, metadata, options),
     []
   );
-
-  const { recordRun: recordSeenRun } = seenPapers;
 
   // Publish React-hook values into the store's reactContext slice so
   // the pipeline can read them via store().reactContext.
@@ -315,7 +344,7 @@ export default function App() {
     setReactContext,
   ]);
 
-  useAnalyzerPersistence({
+  const { startNewSession } = useAnalyzerPersistence({
     config,
     results,
     filterResults,
@@ -351,8 +380,9 @@ export default function App() {
     if (currentBriefing?.id) {
       // After hydration on purpose: the server renders the welcome view, so
       // picking the stored briefing during render would mismatch its HTML.
+      // Another view means that the reader chose it before the first briefing.
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setActiveView(`briefing:${currentBriefing.id}`);
+      setActiveView((view) => (view === 'welcome' ? `briefing:${currentBriefing.id}` : view));
       initialViewSet.current = true;
     }
   }, [currentBriefing]);
@@ -403,8 +433,8 @@ export default function App() {
   const handleLogout = useCallback(() => {
     setIsAuthenticated(false);
     setPassword('');
-    localStorage.removeItem('arxivAnalyzerState');
-  }, [setIsAuthenticated, setPassword]);
+    forgetStoredPassword(config);
+  }, [setIsAuthenticated, setPassword, config]);
 
   // --- Pipeline control handlers ---
   // All useCallback'd with store-action deps only (stable identities from
@@ -517,7 +547,9 @@ export default function App() {
     resetCostTracking();
     msClear();
     setSynthesisError(null);
-    localStorage.removeItem('arxivAnalyzerState');
+    // The next debounced save writes the empty results. The key also holds
+    // the settings, so it is never removed.
+    startNewSession();
   }, [
     handleStop,
     resetResults,
@@ -529,6 +561,7 @@ export default function App() {
     resetCostTracking,
     msClear,
     setSynthesisError,
+    startNewSession,
   ]);
 
   // --- Export handlers ---
@@ -884,16 +917,10 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config, profile, password, stableSaveBriefingAndSwitch]);
 
-  const openSuggestDialog = useCallback(() => {
-    setSuggestPreset(null);
-    setShowSuggestDialog(true);
-  }, []);
-  // Proposals the editor prepared after a briefing open the same dialog,
-  // straight at the review step.
-  const reviewAutoProposals = useCallback(() => {
-    setSuggestPreset(autoProposals.pending);
-    setShowSuggestDialog(true);
-  }, [autoProposals.pending]);
+  // Proposals that wait for a decision open at the review step. They come from
+  // the round after a briefing or from a request in this dialog that the
+  // reader closed without deciding.
+  const openSuggestDialog = useCallback(() => setShowSuggestDialog(true), []);
 
   // --- Derived data (useMemo) ---
   const abstractOnlyPapers = useMemo(() => {
@@ -981,10 +1008,10 @@ export default function App() {
   // --- Stable wrappers for handlers previously declared inline in JSX ---
   const handleRemoveOrphanBriefing = useCallback(
     (id) => {
-      deleteBriefing(id);
+      forgetBriefing(id);
       setActiveView('welcome');
     },
-    [deleteBriefing]
+    [forgetBriefing]
   );
 
   // Resolve the paper from whichever briefing is active. Current briefing
@@ -1214,12 +1241,38 @@ export default function App() {
       )}
 
       <div className="shell-main">
+        <div className="shell-notices">
+          {unsavedBriefings.length > 0 && (
+            <ShellNotice
+              tone="danger"
+              actionLabel={retryingUnsaved ? 'Saving…' : 'Try again'}
+              onAction={retryUnsaved}
+              disabled={retryingUnsaved}
+            >
+              {unsavedBriefings.length === 1
+                ? `The briefing of ${unsavedBriefings[0].date} is not saved to disk.`
+                : `${unsavedBriefings.length} briefings are not saved to disk.`}{' '}
+              {briefingSaveError && `The last attempt failed with "${briefingSaveError}". `}
+              This browser holds the only copy, so keep its site data.
+            </ShellNotice>
+          )}
+          {readyBriefingId !== null && briefingHistory.some((b) => b.id === readyBriefingId) && (
+            <ShellNotice
+              actionLabel="Open briefing"
+              onAction={() => setActiveView(`briefing:${readyBriefingId}`)}
+            >
+              Your new briefing is ready.
+            </ShellNotice>
+          )}
+        </div>
         <MainArea
           activeView={activeView}
           onNavigate={setActiveView}
           // Briefing views
           selectedEntry={selectedEntry}
           selectedStatus={selectedStatus}
+          selectedError={selectedError}
+          onRetryLoadBriefing={retryLoadBriefing}
           onRemoveOrphanBriefing={handleRemoveOrphanBriefing}
           currentBriefing={currentBriefing}
           quickSummariesById={quickSummariesById}
@@ -1235,7 +1288,6 @@ export default function App() {
           updateProfile={updateProfile}
           updateNotes={updateNotes}
           pendingProposals={autoProposals.pending}
-          onReviewProposals={reviewAutoProposals}
           revertToRevision={handleRevertToRevision}
           clearHistory={clearHistory}
           migrationNotice={migrationNotice}
@@ -1329,17 +1381,16 @@ export default function App() {
         ).toLowerCase()}
         password={password}
         rejectedSuggestions={profile?.rejectedSuggestions ?? []}
-        preset={suggestPreset}
+        preset={autoProposals.pending}
+        onProposals={(proposals) => autoProposals.recordRound({ pending: proposals })}
         onAccept={(outcome) => {
           // Profile side: content + revision for accepted changes. Feedback
           // side: only the events behind accepted changes become
           // incorporated, stamped with the same appliedAt as the revision.
           recordSuggestionOutcome(outcome);
           feedback.markIncorporated(outcome.incorporatedEventIds, outcome.appliedAt);
-          if (suggestPreset) {
-            autoProposals.clearPending();
-            setSuggestPreset(null);
-          }
+          // A "no change" answer decides nothing about earlier proposals.
+          if (outcome.kind !== 'no-change') autoProposals.clearPending();
           setShowSuggestDialog(false);
         }}
       />

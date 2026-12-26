@@ -26,9 +26,10 @@ import YourProfile from '../profile/YourProfile.jsx';
 import SettingsPanel from '../settings/SettingsPanel.jsx';
 import WelcomeView from '../welcome/WelcomeView.jsx';
 import PreBriefingGate from './PreBriefingGate.jsx';
+import ViewErrorBoundary from './ViewErrorBoundary.jsx';
 import { useAnalyzerStore } from '../../stores/analyzerStore.js';
 
-// Memoized below (see `export default memo(MainArea)`): App subscribes to
+// Memoized below (see the default export): App subscribes to
 // high-frequency store slices (processing/statusLog, filterResults), so
 // anything that keeps ~70 props referentially stable across those ticks
 // lets whole subtrees skip re-rendering.
@@ -37,6 +38,8 @@ function MainArea({
   // For briefing views
   selectedEntry,
   selectedStatus,
+  selectedError,
+  onRetryLoadBriefing,
   onRemoveOrphanBriefing,
   currentBriefing,
   quickSummariesById,
@@ -47,9 +50,8 @@ function MainArea({
   onDismiss,
   onAddComment,
   onAnswer,
-  // Profile proposals prepared after a briefing, and how to open them.
+  // Profile proposals that wait for a decision; onSuggestClick opens them.
   pendingProposals = null,
-  onReviewProposals,
   // For profile view
   profile,
   updateProfile,
@@ -138,6 +140,10 @@ function MainArea({
   const skippedDueToRecaptcha = useAnalyzerStore((s) => s.skippedDueToRecaptcha);
   const refusals = useAnalyzerStore((s) => s.refusals);
 
+  // The profile editor holds unsaved text. A committed change would replace it,
+  // so the actions that change the profile are off.
+  const profileDirty = draftContent !== (profile?.content ?? '');
+
   // Profile view
   if (activeView === 'profile') {
     return (
@@ -148,7 +154,7 @@ function MainArea({
           profile={profile}
           updateProfile={updateProfile}
           setConfig={setConfig}
-          disabled={disabled}
+          disabled={disabled || profileDirty}
         />
         <YourProfile
           profile={profile}
@@ -341,13 +347,16 @@ function MainArea({
     );
   }
 
-  // Pipeline details view — paired with a briefing via "pipeline:<id>"
-  if (activeView.startsWith('pipeline:')) {
-    const entryKey = activeView.slice('pipeline:'.length);
+  // Both views below show one briefing, which App loads asynchronously. While
+  // it loads (or during a view switch) selectedEntry may be null or stale.
+  if (activeView.startsWith('pipeline:') || activeView.startsWith('briefing:')) {
+    const entryKey = activeView.slice(activeView.indexOf(':') + 1);
     if (selectedStatus === 'not-found') {
       return renderBriefingNotFound(entryKey, onRemoveOrphanBriefing);
     }
-    // selectedEntry is async-resolved by App's useSelectedBriefing effect.
+    if (selectedStatus === 'error') {
+      return renderBriefingLoadError(selectedError, onRetryLoadBriefing);
+    }
     if (!selectedEntry || selectedEntry.id !== entryKey) {
       return (
         <div className="briefing-surface">
@@ -357,32 +366,20 @@ function MainArea({
         </div>
       );
     }
+  }
+
+  // Pipeline details view — paired with a briefing via "pipeline:<id>"
+  if (activeView.startsWith('pipeline:')) {
     return (
       <PipelineArchiveView
         entry={selectedEntry}
-        onBack={() => onNavigate?.(`briefing:${entryKey}`)}
+        onBack={() => onNavigate?.(`briefing:${selectedEntry.id}`)}
       />
     );
   }
 
   // Briefing view — matched by "briefing:<id>" pattern
   if (activeView.startsWith('briefing:')) {
-    const entryKey = activeView.slice('briefing:'.length);
-    if (selectedStatus === 'not-found') {
-      return renderBriefingNotFound(entryKey, onRemoveOrphanBriefing);
-    }
-    // selectedEntry is async-resolved by App's useSelectedBriefing effect.
-    // While loading (or during a view switch) selectedEntry may be null or
-    // stale; show a loading shim until it matches.
-    if (!selectedEntry || selectedEntry.id !== entryKey) {
-      return (
-        <div className="briefing-surface">
-          <p style={{ color: 'var(--aparture-mute)', fontFamily: 'var(--aparture-font-sans)' }}>
-            Loading…
-          </p>
-        </div>
-      );
-    }
     const entry = selectedEntry;
 
     return (
@@ -425,7 +422,11 @@ function MainArea({
 
         {/* Proposals the editor prepared after the latest briefing. */}
         {entry.id === currentBriefing?.id && (
-          <ProposalsCard pending={pendingProposals} onReview={onReviewProposals} />
+          <ProposalsCard
+            pending={pendingProposals}
+            onReview={onSuggestClick}
+            profileDirty={profileDirty}
+          />
         )}
 
         <GenerationDetails generationMetadata={entry.generationMetadata} />
@@ -446,12 +447,14 @@ function MainArea({
             briefingId={entry.id}
             onAddGeneralComment={onAddGeneralComment}
             onSuggestClick={onSuggestClick}
+            profileDirty={profileDirty}
             lastFeedbackCutoff={lastFeedbackCutoff}
             runFeedbackSavedText={runFeedbackSavedText}
             // Run-scope feedback is bound to TODAY's date; under an archived
             // briefing it would render today's note and stamp today's date on
             // save. Only offer it on the current briefing.
-            onRunFeedback={entry.id === currentBriefing?.id ? onRunFeedback : null}
+            onRunFeedback={onRunFeedback}
+            isCurrentBriefing={entry.id === currentBriefing?.id}
           />
         </div>
 
@@ -483,12 +486,18 @@ function MainArea({
   return null;
 }
 
-export default memo(MainArea);
+function MainAreaWithBoundary(props) {
+  return (
+    <ViewErrorBoundary view={props.activeView}>
+      <MainArea {...props} />
+    </ViewErrorBoundary>
+  );
+}
 
-// Shared not-found UI: index entry exists but disk file is missing (404 from
-// /api/briefings/[id]). Offers to remove the orphan from the local index so
-// the briefing list stays consistent with what's actually loadable.
-function renderBriefingNotFound(entryKey, onRemoveOrphanBriefing) {
+export default memo(MainAreaWithBoundary);
+
+// A briefing page without a briefing: a heading, an explanation, one action.
+function briefingMessage({ title, children, actionLabel, onAction }) {
   return (
     <div className="briefing-surface">
       <div
@@ -499,22 +508,49 @@ function renderBriefingNotFound(entryKey, onRemoveOrphanBriefing) {
           color: 'var(--aparture-ink)',
         }}
       >
-        <p style={{ margin: 0, fontWeight: 600 }}>This briefing isn’t on disk.</p>
+        <p style={{ margin: 0, fontWeight: 600 }}>{title}</p>
         <p style={{ marginTop: 'var(--aparture-space-3)', color: 'var(--aparture-mute)' }}>
-          The sidebar shows it because it’s in your local index, but no matching file lives in{' '}
-          <code>reports/briefings/</code>. Most often this means an earlier save failed mid-write
-          (atomic rename can fail on Dropbox-on-Windows) or the file was deleted manually.
+          {children}
         </p>
-        {onRemoveOrphanBriefing && (
+        {onAction && (
           <Button
             variant="secondary"
-            onClick={() => onRemoveOrphanBriefing(entryKey)}
+            onClick={onAction}
             style={{ marginTop: 'var(--aparture-space-4)' }}
           >
-            Remove from list
+            {actionLabel}
           </Button>
         )}
       </div>
     </div>
   );
+}
+
+// The index lists a briefing whose disk file is missing (404 from
+// /api/briefings/[id]). Removal takes it off the local index alone.
+function renderBriefingNotFound(entryKey, onRemoveOrphanBriefing) {
+  return briefingMessage({
+    title: 'This briefing isn’t on disk.',
+    children: (
+      <>
+        The sidebar lists it, but <code>reports/briefings/</code> has no file for it.
+      </>
+    ),
+    actionLabel: 'Remove from list',
+    onAction: onRemoveOrphanBriefing && (() => onRemoveOrphanBriefing(entryKey)),
+  });
+}
+
+function renderBriefingLoadError(error, onRetry) {
+  return briefingMessage({
+    title: 'This briefing could not be loaded.',
+    children: (
+      <>
+        The request failed with &ldquo;{error}&rdquo;. The briefing file is unchanged. Check that
+        the server is running, then try again.
+      </>
+    ),
+    actionLabel: 'Try again',
+    onAction: onRetry,
+  });
 }

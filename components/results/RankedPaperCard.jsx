@@ -6,6 +6,7 @@
 import PropTypes from 'prop-types';
 import { memo, useState } from 'react';
 import DuplicateBadge from '../ui/DuplicateBadge.jsx';
+import { useGateDraft } from '../run/GateDrafts.jsx';
 import ActionPill, { ROW_TINT, SEMANTIC_COLORS } from '../ui/ActionPill.jsx';
 import {
   COMMENT_CANCEL_BUTTON_STYLE,
@@ -57,6 +58,9 @@ const RankedPaperCard = memo(function RankedPaperCard({
     setCommentText('');
     setShowCommentInput(false);
   };
+  useGateDraft(() => {
+    if (commentText.trim()) handleSaveComment();
+  });
   const handleCancelComment = () => {
     setCommentText('');
     setShowCommentInput(false);

@@ -14,8 +14,9 @@
 // Heavy fields (results.allPapers, results.scoredPapers, full filterResults
 // arrays) are dropped from the hot blob — they live only on disk now.
 
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { DEFAULT_MODEL_ID, MODEL_REGISTRY } from '../utils/models.js';
+import { postWithRetry } from '../lib/persistence/postWithRetry.js';
 import { safeSetItem } from '../lib/persistence/safeStorage.js';
 import { encodePasswordHeader } from '../lib/auth/passwordHeader.js';
 import { buildHotEntry, buildColdEntry } from '../lib/session/buildHotEntry.js';
@@ -355,69 +356,16 @@ export function readInitialConfig() {
   }
 }
 
-// Number of cold-session POST attempts before we give up and warn the user.
-// Most failures are transient (disk contention, dropped connection, 5xx/429);
-// a short retry ladder recovers those without poisoning the UX. Permanent
-// client errors (413 oversized body, other 4xx) bypass the ladder via
-// isRetryableStatus and fail after a single attempt — a retry can't help.
-const COLD_SAVE_MAX_ATTEMPTS = 3;
-const COLD_SAVE_BASE_DELAY_MS = 500;
-
-function delay(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-// Permanent client-error statuses that cannot succeed on retry with the same
-// body. 413 (Payload Too Large) is the motivating case: a 30-paper run can
-// exceed the 20mb body limit, and the body doesn't shrink between attempts, so
-// retrying just wastes the backoff before surfacing the warning. The other 4xx
-// here (400/401/403/404) are equally permanent for an identical request.
-// Everything else — thrown/network errors, all 5xx, and the transient 408/429 —
-// stays on the retry ladder.
-const NON_RETRYABLE_STATUSES = new Set([400, 401, 403, 404, 413]);
-
-// Decide whether a non-ok response status is worth retrying. Called only on
-// responses (thrown/network errors are always retryable and handled in the
-// catch block).
-function isRetryableStatus(status) {
-  return !NON_RETRYABLE_STATUSES.has(status);
-}
-
-// POST the cold-tier session entry with bounded retry + linear-ish backoff.
-// Resolves true on the first HTTP-ok response, false once all attempts are
-// exhausted OR a non-retryable status (413/4xx) is hit. Best-effort: never
-// throws, so the live run is never disrupted.
-async function postColdSessionWithRetry({ password, coldEntry }) {
-  for (let attempt = 1; attempt <= COLD_SAVE_MAX_ATTEMPTS; attempt++) {
-    try {
-      const res = await fetch('/api/sessions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password, entry: coldEntry }),
-      });
-      if (res.ok) return true;
-      // Fail fast on permanent client errors (e.g. 413 oversized body): a
-      // retry with the same payload can't succeed, so don't burn the backoff.
-      if (!isRetryableStatus(res.status)) {
-        console.warn(
-          `[useAnalyzerPersistence] cold session POST returned non-retryable HTTP ${res.status}; not retrying`
-        );
-        return false;
-      }
-      console.warn(
-        `[useAnalyzerPersistence] cold session POST returned HTTP ${res.status} (attempt ${attempt}/${COLD_SAVE_MAX_ATTEMPTS})`
-      );
-    } catch (err) {
-      console.warn(
-        `[useAnalyzerPersistence] cold session POST threw (attempt ${attempt}/${COLD_SAVE_MAX_ATTEMPTS}):`,
-        err
-      );
-    }
-    if (attempt < COLD_SAVE_MAX_ATTEMPTS) {
-      await delay(COLD_SAVE_BASE_DELAY_MS * attempt);
-    }
-  }
-  return false;
+/**
+ * Logout: removes the saved password and keeps the settings, which share the
+ * key with it. `config` is written too, because the debounced save of a change
+ * made just before logout is cancelled.
+ */
+export function forgetStoredPassword(config) {
+  const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{}');
+  // Removed first, so that the password goes even if the settings do not fit.
+  window.localStorage.removeItem(STORAGE_KEY);
+  safeSetItem(STORAGE_KEY, JSON.stringify({ ...stored, config, password: '' }));
 }
 
 // Lazy-fetch the cold-tier session payload by id. Returns null on any
@@ -607,6 +555,8 @@ export function useAnalyzerPersistence({
           blockEmptyColdSaveRef.current = true;
           return;
         }
+        // The reader cleared the results while this GET was in flight.
+        if (sessionIdRef.current !== parsed.sessionId) return;
         // Staleness guard: if a new run started while this GET was in flight,
         // merging the PREVIOUS run's heavy data over the in-flight run's
         // state would corrupt it. The new run repopulates everything itself.
@@ -662,6 +612,11 @@ export function useAnalyzerPersistence({
   useEffect(() => {
     onColdSaveFailedRef.current = onColdSaveFailed;
   }, [onColdSaveFailed]);
+
+  // Cold saves all write the same file, so they run one at a time, and one
+  // that a newer save has outdated stops. A retry of an older save could
+  // otherwise land after the newer save and replace it.
+  const coldSavesRef = useRef({ newest: 0, queue: Promise.resolve() });
 
   const saveTimeoutRef = useRef(null);
   useEffect(() => {
@@ -737,12 +692,23 @@ export function useAnalyzerPersistence({
         // request is in flight.
         const saveTimestamp = Date.now();
         const papersSnapshot = results?.allPapers ?? [];
-        postColdSessionWithRetry({ password, coldEntry }).then((saved) => {
+        const coldSaves = coldSavesRef.current;
+        const saveNumber = ++coldSaves.newest;
+        const save = async () => {
+          const { saved, error } = await postWithRetry(
+            '/api/sessions',
+            { password, entry: coldEntry },
+            {
+              label: '[useAnalyzerPersistence] cold session POST',
+              isStale: () => saveNumber !== coldSaves.newest,
+            }
+          );
           if (saved) {
             const cb = onColdSessionSavedRef.current;
             if (cb) cb(papersSnapshot, saveTimestamp);
             return;
           }
+          if (!error) return;
           // All retries exhausted — the heavy run data lives only on disk, so
           // a refresh now loses it. Surface a visible, non-blocking warning.
           console.warn(
@@ -755,7 +721,9 @@ export function useAnalyzerPersistence({
                 'Try again, or reduce "Papers to Analyze" if this run is unusually large.'
             );
           }
-        });
+        };
+        // Also after a failure: one save must not hold up the next.
+        coldSaves.queue = coldSaves.queue.then(save, save);
       }
     }, SAVE_DEBOUNCE_MS);
 
@@ -777,4 +745,11 @@ export function useAnalyzerPersistence({
     password,
     isAuthenticated,
   ]);
+
+  // After "Clear results": the next save starts a new session file. Under the
+  // old id, a reload would load the cleared results from disk again.
+  const startNewSession = useCallback(() => {
+    sessionIdRef.current = null;
+  }, []);
+  return { startNewSession };
 }

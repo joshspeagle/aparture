@@ -102,11 +102,16 @@ describe('ProfileSwitcher', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('already exists');
   });
 
-  it('Delete calls deleteProfile with the active name', () => {
+  it('Delete asks first, then calls deleteProfile with the active name', () => {
     const deleteProfile = vi.fn();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     render(<ProfileSwitcher {...defaultProps} deleteProfile={deleteProfile} />);
     fireEvent.click(screen.getByRole('button', { name: /delete/i }));
+    expect(deleteProfile).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole('button', { name: /delete/i }));
     expect(deleteProfile).toHaveBeenCalledWith('Default');
+    confirm.mockRestore();
   });
 
   it('Delete is disabled when only one profile exists', () => {
