@@ -2,8 +2,7 @@ import { heldReason } from '../../lib/podcast/episodeClient.js';
 import Button from '../ui/Button.jsx';
 import ScriptText from './ScriptText.jsx';
 
-// A saved script that waits for the reader. It needs no papers any more, so
-// it can also be voiced from an older briefing.
+// A saved script that waits for the reader.
 export default function HeldScript({ podcast, settings, disabled }) {
   const { held } = podcast;
   if (!held || podcast.busy) return null;

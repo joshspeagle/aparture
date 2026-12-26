@@ -11,6 +11,8 @@ import { buildBundleFiles } from '../../lib/notebooklm/buildBundleFiles.js';
 import { bundleZip } from '../../lib/notebooklm/bundleZip.js';
 import { DEFAULT_PODCAST_LENGTH } from '../../lib/notebooklm/podcastLength.js';
 
+export const config = { api: { bodyParser: { sizeLimit: '20mb' } } };
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -19,6 +21,7 @@ export default async function handler(req, res) {
   const {
     briefing,
     papers = [],
+    profile,
     // A length preset id; older clients sent a minute count.
     podcastDuration = DEFAULT_PODCAST_LENGTH,
     podcastNotes = [],
@@ -78,6 +81,7 @@ export default async function handler(req, res) {
     const files = await buildBundleFiles({
       briefing,
       papers,
+      profile,
       podcastDuration,
       podcastNotes,
       date: runDate,

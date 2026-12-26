@@ -98,10 +98,10 @@ test(
 describe('podcast notes', () => {
   test('go into the focus prompt the reader pastes, and nowhere when there are none', async () => {
     const { buildFocusPrompt } = await import('../../../lib/notebooklm/buildFocusPrompt.js');
-    const withNotes = buildFocusPrompt({}, 15, { notes: ['Keep the pace brisk.'] });
+    const withNotes = buildFocusPrompt(15, { notes: ['Keep the pace brisk.'] });
     expect(withNotes).toContain("## The listener's notes");
     expect(withNotes).toContain('- Keep the pace brisk.');
-    expect(buildFocusPrompt({}, 15)).toBe(buildFocusPrompt({}, 15, { notes: [] }));
-    expect(buildFocusPrompt({}, 15)).not.toContain("listener's notes");
+    expect(buildFocusPrompt(15)).toBe(buildFocusPrompt(15, { notes: [] }));
+    expect(buildFocusPrompt(15)).not.toContain("listener's notes");
   });
 });

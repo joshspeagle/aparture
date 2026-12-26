@@ -105,8 +105,8 @@ describe('generate-notebooklm API route (fixture mode)', () => {
     // re-enumerating them.
     expect(focus).toContain('discussion-guide.md');
     expect(focus).toContain('briefing.md');
-    // Depth-strategy language scaled to the preset
-    expect(focus.toLowerCase()).toMatch(/deep-dive|prune|drop/);
+    // Pace scaled to the preset
+    expect(focus).toContain('about 2 minutes each');
 
     const guide = await zip.file('discussion-guide.md').async('string');
     expect(guide).toContain('Podcast Outline');

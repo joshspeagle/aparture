@@ -213,11 +213,11 @@ While your research profile specifies _what_ topics you study, **editorial notes
 
 Every editorial note belongs to one of three routing scopes that determine which pipeline prompts receive it:
 
-| Scope     | Reaches                                                                    |
-| --------- | -------------------------------------------------------------------------- |
-| Selection | Quick filter, abstract scoring, Stage 3.5 score review, and PDF analysis   |
-| Writing   | Stage 5 briefing synthesis and post-briefing editor questions              |
-| Podcast   | Script of Aparture's podcast episodes and the Gemini Notebook focus prompt |
+| Scope     | Reaches                                                                                |
+| --------- | -------------------------------------------------------------------------------------- |
+| Selection | Quick filter, abstract scoring, Stage 3.5 score review, and PDF analysis               |
+| Writing   | Stage 5 briefing synthesis and post-briefing editor questions                          |
+| Podcast   | Script of Aparture's podcast episodes and the Gemini Notebook outline and focus prompt |
 
 Inside those prompts, the active scope's notes are appended directly beneath your research profile under a precedence rule stating that the research profile governs whenever a note and the profile conflict. The Stage 5 hallucination audit receives no editorial notes because it verifies factual grounding against source text regardless of stylistic preferences.
 

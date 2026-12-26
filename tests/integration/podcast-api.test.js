@@ -573,7 +573,7 @@ describe('POST /api/send-to-notebook', () => {
     briefing,
     papers: papers.map((p) => ({ ...p, finalScore: 9, deepAnalysis: { summary: 'Deep.' } })),
     podcastDuration: 'short',
-    model: DEFAULT_MODEL_ID,
+    notebookLMModel: DEFAULT_MODEL_ID,
     date: '2026-12-25',
   };
   const signIn = async () => {

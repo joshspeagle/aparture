@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import NotebookLMCard, {
-  SavedEpisodeCard,
-} from '../../../components/notebooklm/NotebookLMCard.jsx';
+import NotebookLMCard from '../../../components/notebooklm/NotebookLMCard.jsx';
 import EpisodePlayer from '../../../components/podcast/EpisodePlayer.jsx';
 import { useAnalyzerStore } from '../../../stores/analyzerStore.js';
 import { DEFAULT_MODEL_ID } from '../../../utils/models.js';
@@ -11,6 +9,12 @@ const entry = {
   id: 'briefing-1',
   date: '2026-12-25',
   briefing: { executiveSummary: 'x', themes: [], papers: [{ arxivId: '2612.00001' }] },
+  pipelineArchive: {
+    finalRanking: [
+      { id: '2612.00002', arxivId: '2612.00002', title: 'Left out of the briefing', finalScore: 9 },
+      { id: '2612.00001', arxivId: '2612.00001', title: 'One', finalScore: 9 },
+    ],
+  },
 };
 const words = ' word'.repeat(700);
 const script = {
@@ -80,7 +84,7 @@ beforeEach(() => {
       if (episode) server.saved['briefing-1'] = { episode };
       return json({ episode });
     },
-    notebook: () => json({}),
+    notebook: () => json({ sources: [] }),
   };
   vi.stubGlobal('fetch', async (url, init) => {
     const body = init?.body ? JSON.parse(init.body) : undefined;
@@ -93,6 +97,7 @@ beforeEach(() => {
     if (url === '/api/check-briefing') return server.check(body);
     if (url === '/api/podcast-speech') return server.speech(body);
     if (url === '/api/send-to-notebook') return server.notebook(body);
+    if (url === '/api/generate-notebooklm') return new Response('zip');
     throw new Error(`unexpected request: ${url}`);
   });
   URL.createObjectURL = vi.fn(() => 'blob:episode');
@@ -104,7 +109,7 @@ beforeEach(() => {
     results: {
       ...initial.results,
       finalRanking: [
-        { id: '2612.00001', arxivId: '2612.00001', title: 'One', finalScore: 9 },
+        { id: '2612.00001', arxivId: '2612.00001', title: 'One, in a newer run', finalScore: 2 },
         { id: '2612.09999', arxivId: '2612.09999', title: 'From a newer run', finalScore: 9 },
       ],
     },
@@ -118,22 +123,19 @@ afterEach(() => {
   delete URL.revokeObjectURL;
 });
 
-async function renderCard(props = {}) {
-  const view = render(
-    <NotebookLMCard
-      podcastDuration="default"
-      setPodcastDuration={() => {}}
-      notebookLMModel={DEFAULT_MODEL_ID}
-      setNotebookLMModel={() => {}}
-      notebookLMGenerating={false}
-      notebookLMStatus=""
-      notebookLMContent={null}
-      onGenerateNotebookLM={() => {}}
-      processing={{ isRunning: false }}
-      currentBriefing={entry}
-      {...props}
-    />
-  );
+const card = (props) => (
+  <NotebookLMCard
+    podcastDuration="default"
+    setPodcastDuration={() => {}}
+    notebookLMModel={DEFAULT_MODEL_ID}
+    setNotebookLMModel={() => {}}
+    processing={{ isRunning: false }}
+    entry={entry}
+    {...props}
+  />
+);
+async function renderCard(props) {
+  const view = render(card(props));
   await act(async () => {});
   return view;
 }
@@ -272,30 +274,23 @@ describe('making an episode', () => {
     expect(button('Voice this script')).toBeEnabled();
   });
 
-  it('is not offered for a dry run, or once the papers are gone', async () => {
+  it('is not offered for a dry run, or without all of the briefing’s papers', async () => {
     const { unmount } = await renderCard({
-      currentBriefing: { ...entry, generationMetadata: { testMode: true } },
+      entry: { ...entry, generationMetadata: { testMode: true } },
     });
+    const refused = () => {
+      expect(screen.queryByRole('button', { name: 'Make episode' })).toBeNull();
+      expect(button('Send to Gemini Notebook')).toBeDisabled();
+      expect(button('Generate podcast bundle')).toBeDisabled();
+    };
     expect(screen.getByText(/came from a dry run/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Make episode' })).toBeNull();
-    expect(button('Send to Gemini Notebook')).toBeDisabled();
+    refused();
     unmount();
 
-    useAnalyzerStore.setState({ results: { ...initial.results, finalRanking: [] } });
-    const gone = await renderCard();
-    expect(screen.getByText(/no longer all loaded/)).toBeInTheDocument();
-    gone.unmount();
-
-    // A dry run started after a real briefing leaves mock papers behind it.
-    useAnalyzerStore.setState((s) => ({
-      results: {
-        ...s.results,
-        fromDryRun: true,
-        finalRanking: [{ id: '2612.00001', arxivId: '2612.00001' }],
-      },
-    }));
-    await renderCard();
-    expect(screen.queryByRole('button', { name: 'Make episode' })).toBeNull();
+    // The session still holds a run with this paper, but not the briefing's own.
+    await renderCard({ entry: { ...entry, pipelineArchive: undefined } });
+    expect(screen.getByText(/saved without all of its papers/)).toBeInTheDocument();
+    refused();
   });
 });
 
@@ -305,7 +300,7 @@ describe('a saved episode', () => {
     const play = vi
       .spyOn(window.HTMLMediaElement.prototype, 'play')
       .mockImplementation(async () => {});
-    render(<SavedEpisodeCard entry={entry} />);
+    await renderCard();
     const chapter = await screen.findByRole('button', { name: 'Play from 1:02, The end' });
     await waitFor(() => expect(chapter).toBeEnabled());
     fireEvent.click(chapter);
@@ -331,13 +326,13 @@ describe('a saved episode', () => {
 
   it('says that the cost leaves out voices of unknown price', async () => {
     server.saved['briefing-1'] = { episode: { ...savedEpisode, speechModel: 'own-service' } };
-    render(<SavedEpisodeCard entry={entry} />);
+    await renderCard();
     expect(await screen.findByText(/for the script/)).toBeInTheDocument();
   });
 
-  it('offers an unfinished script of an older briefing', async () => {
+  it('offers an unfinished script', async () => {
     server.saved['briefing-1'] = { held };
-    render(<SavedEpisodeCard entry={entry} />);
+    await renderCard();
     fireEvent.click(await screen.findByRole('button', { name: 'Voice this script' }));
     await screen.findByRole('heading', { name: 'One paper' });
     expect(sent('/api/podcast-script')).toHaveLength(0);
@@ -350,8 +345,8 @@ describe('a saved episode', () => {
     server.load = (id) =>
       id === 'briefing-1' ? new Promise((resolve) => (answerFirst = resolve)) : load(id);
     server.saved['briefing-2'] = { episode: { ...savedEpisode, id: 'briefing-2', title: 'Two' } };
-    const { rerender } = render(<SavedEpisodeCard entry={entry} />);
-    rerender(<SavedEpisodeCard entry={other} />);
+    const { rerender } = await renderCard();
+    rerender(card({ entry: other }));
     await screen.findByRole('heading', { name: 'Two' });
     await act(async () => answerFirst(json({ episode: savedEpisode, held: null })));
     expect(screen.getByRole('heading', { name: 'Two' })).toBeInTheDocument();
@@ -368,7 +363,7 @@ describe('a saved episode', () => {
       },
     }));
     server.saved['briefing-1'] = { episode: savedEpisode, held };
-    render(<SavedEpisodeCard entry={entry} />);
+    await renderCard();
     await screen.findByRole('heading', { name: 'One paper' });
     expect(screen.queryByText('broken')).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent('Working on another briefing');
@@ -377,16 +372,10 @@ describe('a saved episode', () => {
 
   it('drops a recording that arrives after the reader has left', async () => {
     server.saved['briefing-1'] = { episode: savedEpisode };
-    const { unmount } = render(<SavedEpisodeCard entry={entry} />);
+    const { unmount } = await renderCard();
     await screen.findByRole('link', { name: /Download audio/ });
     unmount();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:episode');
-  });
-
-  it('shows nothing for a briefing without one', async () => {
-    const { container } = render(<SavedEpisodeCard entry={entry} />);
-    await act(async () => {});
-    expect(container).toBeEmptyDOMElement();
   });
 });
 
@@ -407,7 +396,38 @@ describe('sending to Gemini Notebook', () => {
     expect(await screen.findByText(/1 of 2 files are in the notebook/)).toBeInTheDocument();
     expect(screen.getByText('papers/01.md: too large')).toBeInTheDocument();
     expect(screen.getByText('Talk about it.')).toBeInTheDocument();
-    expect(sent('/api/send-to-notebook')[0].papers.map((p) => p.id)).toEqual(['2612.00001']);
+  });
+
+  it('sends and downloads the briefing’s own papers, with the reader’s stars and profile', async () => {
+    useAnalyzerStore.setState((s) => ({
+      reactContext: {
+        ...s.reactContext,
+        profile: { content: 'I study priors.' },
+        feedback: { events: [{ id: 'f1', type: 'star', arxivId: '2612.00001', timestamp: 1 }] },
+      },
+    }));
+    let download;
+    vi.spyOn(window.HTMLAnchorElement.prototype, 'click').mockImplementation(function click() {
+      download = this.download;
+    });
+    await renderCard();
+    fireEvent.click(button('Generate podcast bundle'));
+    expect(await screen.findByText(/^Downloaded aparture-/)).toBeInTheDocument();
+    expect(download).toBe('aparture-notebooklm-2026-12-25.zip');
+    await waitFor(() => expect(button('Send to Gemini Notebook')).toBeEnabled());
+    fireEvent.click(button('Send to Gemini Notebook'));
+    await waitFor(() => expect(sent('/api/send-to-notebook')).toHaveLength(1));
+    const [body] = sent('/api/send-to-notebook');
+    expect(sent('/api/generate-notebooklm')).toEqual([body]);
+    // The session's newer run has the same paper with another analysis.
+    expect(body.papers).toEqual([
+      {
+        ...entry.pipelineArchive.finalRanking[1],
+        engagement: { starred: true, dismissed: false },
+      },
+    ]);
+    expect(body.profile).toBe('I study priors.');
+    await act(async () => {});
   });
 
   it('shows the setup step when the Google sign-in is missing', async () => {
