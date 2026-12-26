@@ -1,4 +1,4 @@
-// The skill's runner: a paper with no HTML version gets its figure list
+// The headless runner: a paper with no HTML version gets its figure list
 // from the PDF's captions, and render crops the chosen figure from the PDF.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { execFileSync } from 'node:child_process';

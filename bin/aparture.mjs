@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Headless Aparture runner. Runs pipeline steps from Node without the web
-// app, reusing lib/ and the API route handlers in-process. Used by the
-// agent skill (.claude/skills/aparture) and usable from cron/launchd.
+// app, reusing lib/ and the API route handlers in-process. Documented in
+// docs/add-ons/headless-runner.md.
 //
 //   node bin/aparture.mjs fetch --categories stat.ML,astro-ph.GA --days 1 --out run/candidates.json
 //   node bin/aparture.mjs help
@@ -106,7 +106,7 @@ async function cmdFetch(flags) {
   const routeFetch = await createArxivFetch();
 
   const config = readJson(flags.config, {});
-  // The skill's config.json says `categories`; the app's config says
+  // The runner's config.json says `categories`; the app's config says
   // `selectedCategories`. Accept either.
   config.selectedCategories ??= config.categories;
   if (flags.categories) config.selectedCategories = list(flags.categories);

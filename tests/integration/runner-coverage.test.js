@@ -1,4 +1,4 @@
-// The skill's runner: fetch continues from the announcement that the last
+// The headless runner: fetch continues from the announcement that the last
 // recorded briefing covered. arXiv is replaced by a preloaded fetch.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { spawnSync } from 'node:child_process';

@@ -19,6 +19,7 @@ const guideSidebar = [
     items: [
       { text: 'Running as an agent skill', link: '/add-ons/agent-skill' },
       { text: 'Generating a podcast', link: '/add-ons/podcast' },
+      { text: 'The headless runner', link: '/add-ons/headless-runner' },
     ],
   },
 ];
