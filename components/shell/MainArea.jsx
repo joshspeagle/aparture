@@ -24,6 +24,7 @@ import ScopedCommentInput from '../feedback/ScopedCommentInput.jsx';
 import NotebookLMCard from '../notebooklm/NotebookLMCard.jsx';
 import StarterTemplatePicker from '../profile/StarterTemplatePicker.jsx';
 import YourProfile from '../profile/YourProfile.jsx';
+import MemoryFolderCard from '../settings/MemoryFolderCard.jsx';
 import SettingsPanel from '../settings/SettingsPanel.jsx';
 import WelcomeView from '../welcome/WelcomeView.jsx';
 import PreBriefingGate from './PreBriefingGate.jsx';
@@ -191,6 +192,11 @@ function MainArea({
     return (
       <div className="config-surface">
         <SettingsPanel config={config} setConfig={setConfig} processing={processing} />
+        <MemoryFolderCard
+          profile={profile}
+          feedbackEvents={feedbackEvents}
+          categories={config.selectedCategories}
+        />
         {/* Logout button at bottom of settings */}
         <div style={{ marginTop: 'var(--aparture-space-6)' }}>
           <button

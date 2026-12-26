@@ -1,6 +1,6 @@
 # Aparture memory folder, format 1
 
-One folder of plain files that the skill reads and writes. The web app does not use it yet, though some fields are there for it. The reader can open, edit and move it. Every file is UTF-8.
+One folder of plain files that the skill reads and writes. The web app can copy the reader's profile, rules and reactions into it, and does not read it for its own runs yet. The reader can open, edit and move it. Every file is UTF-8.
 
 | Path                        | Holds                                                                                                      | Changed by                           |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------ |
@@ -130,7 +130,7 @@ Each line has `at` (when the reader reacted, in UTC, such as `2026-12-26T13:05:0
 {"at": "2026-12-26T13:08:00Z", "run": "2026-12-26", "source": "page", "type": "proposal-decision", "proposal": "p1", "decision": "accept"}
 ```
 
-`unstar`, `dismiss`, `undismiss` and `already-knew` look like `star`. A `proposal-decision` can hold the words of the edit in `text`. `proposal-applied` and `proposal-stale` carry `proposal`. A comment without `id` is about the whole briefing. `from` can be `null` when the filter gave no verdict. Reactions belong to the paper, whichever run showed it. When a star replaces a skip, write `undismiss` first, and `unstar` when a skip replaces a star.
+`unstar`, `dismiss`, `undismiss` and `already-knew` look like `star`. A `proposal-decision` can hold the words of the edit in `text`. `proposal-applied` and `proposal-stale` carry `proposal`. A comment without `id` is about the whole briefing, unless `about` names another subject, as the app's comments can. `from` can be `null` when the filter gave no verdict. Reactions belong to the paper, whichever run showed it. When a star replaces a skip, write `undismiss` first, and `unstar` when a skip replaces a star.
 
 ## Rules for programs
 

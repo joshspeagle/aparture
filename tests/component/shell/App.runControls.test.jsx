@@ -171,12 +171,11 @@ describe('while a briefing is written on request', () => {
 
 describe('calls that a provider declined', () => {
   const decline = () => act(() => store().addRefusal({ stage: 'pdf', scope: 'Paper one' }));
-  // The Podcast card has a status line of its own under a briefing.
+  // Cards on a page have status lines of their own.
   const notices = () =>
-    screen
-      .queryAllByRole('status')
-      .filter((n) => !n.closest('.podcast-card'))
-      .map((n) => n.firstChild.textContent);
+    [...document.querySelectorAll('.shell-notices [role="status"]')].map(
+      (n) => n.firstChild.textContent
+    );
   const openSettings = () => {
     render(<App />);
     fireEvent.click(button('Settings'));

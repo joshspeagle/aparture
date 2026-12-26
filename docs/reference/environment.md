@@ -2,7 +2,7 @@
 
 Aparture reads its authentication secrets and runtime configuration flags from `.env.local` in the repository root. This file is gitignored; if you have not created it yet, follow the steps in [Install](/getting-started/install).
 
-For standard local use, you configure `ACCESS_PASSWORD` and at least one provider API key (`CLAUDE_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_AI_API_KEY`, `XAI_API_KEY`, or `OPENROUTER_API_KEY`) or [your own model server](#your-own-model-server), alongside optional runtime settings (`NODE_ENV`, `ARXIV_CONTACT_EMAIL`, and `APARTURE_REPORTS_DIR`). The table below also documents test-only overrides used by the automated Vitest suite.
+For standard local use, you configure `ACCESS_PASSWORD` and at least one provider API key (`CLAUDE_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_AI_API_KEY`, `XAI_API_KEY`, or `OPENROUTER_API_KEY`) or [your own model server](#your-own-model-server), alongside optional runtime settings (`NODE_ENV`, `ARXIV_CONTACT_EMAIL`, `APARTURE_REPORTS_DIR`, and `APARTURE_MEMORY_DIR`). The table below also documents test-only overrides used by the automated Vitest suite.
 
 ```bash
 # .env.local (gitignored, repository root)
@@ -44,6 +44,7 @@ Next.js reads `.env.local` once when the development server starts. Whenever you
 | `NODE_ENV`                              | No                        | `lib/llm/resolveCallModelMode.js` · `pages/api/analyze-pdf.js` (test gates)                                              | `development` (set by Next)                             |
 | `ARXIV_CONTACT_EMAIL`                   | No                        | `pages/api/harvest-arxiv.js` · `fetch-arxiv.js` · `bin/aparture.mjs`                                                     | Unset (no `From` header sent)                           |
 | `APARTURE_REPORTS_DIR`                  | No                        | `lib/persistence/coldStore.js` · `pages/api/{briefings,sessions}/*.js` · `lib/figures/store.js` · `lib/podcast/store.js` | `<cwd>/reports`                                         |
+| `APARTURE_MEMORY_DIR`                   | No                        | `lib/memory/folder.js`                                                                                                   | `<cwd>/aparture-memory`                                 |
 | `GOOGLE_CLOUD_PROJECT`                  | No                        | `lib/notebooklm/googleCredentials.js`                                                                                    | The quota project saved with your `gcloud` sign-in      |
 | `GOOGLE_APPLICATION_CREDENTIALS`        | No                        | `lib/notebooklm/googleCredentials.js`                                                                                    | The file `gcloud auth application-default login` writes |
 | `ELEVENLABS_API_KEY`                    | No                        | `lib/podcast/speechService.js`, via `lib/llm/resolveRouteAuth.js`                                                        | ElevenLabs' voices unavailable if unset                 |
@@ -178,6 +179,14 @@ APARTURE_REPORTS_DIR=/path/to/alternate/reports
 ```
 
 In tests, Vitest points `APARTURE_REPORTS_DIR` at a temporary directory so integration tests do not write to the repository's `reports/` folder; in the planned desktop application, it points to `~/aparture/`.
+
+### `APARTURE_MEMORY_DIR`
+
+The [agent skill](/add-ons/agent-skill)'s memory folder, to which **Settings → Memory folder** copies your profile, editorial notes, and feedback. Set it when the skill keeps its folder outside this repository. When unset, it defaults to `<cwd>/aparture-memory`:
+
+```bash
+APARTURE_MEMORY_DIR=/path/to/aparture-memory
+```
 
 ### `GOOGLE_CLOUD_PROJECT` and `GOOGLE_APPLICATION_CREDENTIALS`
 
