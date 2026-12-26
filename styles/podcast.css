@@ -68,6 +68,10 @@
   cursor: pointer;
 }
 
+.podcast-card summary h3 {
+  display: inline-block;
+}
+
 .podcast-card pre {
   max-height: 240px;
   overflow: auto;
