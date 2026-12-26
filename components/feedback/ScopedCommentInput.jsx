@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import TextArea from '../ui/TextArea.jsx';
+import { useGateDraft } from '../run/GateDrafts.jsx';
 
 export default function ScopedCommentInput({
   scope,
@@ -23,6 +24,16 @@ export default function ScopedCommentInput({
     setText(savedText);
     setExpanded(true);
   };
+
+  const handleSave = () => {
+    const trimmed = text.trim();
+    if (trimmed) onSave({ scope, text: trimmed });
+    setExpanded(false);
+  };
+
+  useGateDraft(() => {
+    if (expanded && text.trim() !== savedText) handleSave();
+  });
 
   if (!expanded && savedText) {
     return (
@@ -74,16 +85,6 @@ export default function ScopedCommentInput({
       </button>
     );
   }
-
-  const handleSave = () => {
-    const trimmed = text.trim();
-    if (!trimmed) {
-      setExpanded(false);
-      return;
-    }
-    onSave({ scope, text: trimmed });
-    setExpanded(false);
-  };
 
   const handleCancel = () => {
     setText(savedText);

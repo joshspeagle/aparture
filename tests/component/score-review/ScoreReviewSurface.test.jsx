@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import ScoreReviewSurface from '../../../components/score-review/ScoreReviewSurface.jsx';
+import ScopedCommentInput from '../../../components/feedback/ScopedCommentInput.jsx';
 
 const mkPaper = (id, score) => ({
   id,
@@ -25,6 +26,55 @@ describe('ScoreReviewSurface', () => {
       />
     );
     expect(screen.getByText(/Review your scored papers before PDF analysis/i)).toBeInTheDocument();
+  });
+
+  it('Continue saves typed text, and leaves cancelled or unchanged text alone', () => {
+    const onScoped = vi.fn();
+    const onAddPaperComment = vi.fn();
+    const props = {
+      availablePapers: [mkPaper('a', 8), mkPaper('b', 7)],
+      maxDeepAnalysis: 2,
+      starredIds: new Set(),
+      dismissedIds: new Set(),
+      onStar: () => {},
+      onDismiss: () => {},
+      onContinue: () => {},
+      onAddPaperComment,
+    };
+    const scoped = (savedText) => (
+      <ScopedCommentInput
+        scope={{ kind: 'score-review' }}
+        triggerLabel="+ note"
+        savedText={savedText}
+        onSave={onScoped}
+      />
+    );
+    const { rerender } = render(<ScoreReviewSurface {...props} scopedCommentInput={scoped('')} />);
+    const leave = () => fireEvent.click(screen.getByRole('button', { name: /Continue to PDF/ }));
+
+    fireEvent.click(screen.getByRole('button', { name: '+ note' }));
+    fireEvent.change(screen.getByLabelText('Feedback on this scoring round'), {
+      target: { value: 'More applied papers' },
+    });
+    const openers = screen.getAllByRole('button', { name: /add comment/ });
+    fireEvent.click(openers[0]);
+    fireEvent.change(screen.getByLabelText('Comment on this paper'), {
+      target: { value: 'Cancelled' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(openers[1]);
+    fireEvent.change(screen.getByLabelText('Comment on this paper'), {
+      target: { value: 'Kept' },
+    });
+    leave();
+    expect(onScoped.mock.calls.map(([e]) => e.text)).toEqual(['More applied papers']);
+    expect(onAddPaperComment.mock.calls).toEqual([[{ arxivId: 'b', text: 'Kept' }]]);
+
+    // Reopened and not edited: the saved note keeps its date and status.
+    rerender(<ScoreReviewSurface {...props} scopedCommentInput={scoped('More applied papers')} />);
+    fireEvent.click(screen.getByRole('button', { name: /feedback saved/ }));
+    leave();
+    expect(onScoped).toHaveBeenCalledTimes(1);
   });
 
   // Harvested papers carry only `id`; the row used to print a blank ID.

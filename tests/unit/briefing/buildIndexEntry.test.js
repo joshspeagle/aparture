@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buildIndexEntry } from '../../../lib/briefing/buildIndexEntry.js';
+import { filterBriefings } from '../../../lib/briefing/filterBriefings.js';
 
 describe('buildIndexEntry', () => {
   it('extracts the search-capable subset of a full entry', () => {
@@ -68,6 +69,17 @@ describe('buildIndexEntry', () => {
     // readStoredHistory re-runs buildIndexEntry on index entries, which carry
     // no generationMetadata — the flag must survive that.
     expect(buildIndexEntry(dry).testRun).toBe(true);
+  });
+
+  it('a malformed briefing can be searched', () => {
+    const malformed = (briefing) =>
+      buildIndexEntry({ id: 'm', date: '2026-04-21', timestamp: 0, archived: false, briefing });
+    const history = [
+      malformed({ executiveSummary: ['x'], papers: [null, { arxivId: 'a', title: 2048 }] }),
+      malformed({ executiveSummary: 42, papers: 7 }),
+    ];
+    expect(filterBriefings(history, [], { query: '2048' })).toEqual([history[0]]);
+    expect(filterBriefings(history, [], { query: '42' })).toEqual([history[1]]);
   });
 
   it('tolerates missing papers array', () => {

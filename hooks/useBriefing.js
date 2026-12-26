@@ -1,10 +1,17 @@
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { buildIndexEntry } from '../lib/briefing/buildIndexEntry.js';
+import { describeFailedResponse, postWithRetry } from '../lib/persistence/postWithRetry.js';
 import { safeSetItem } from '../lib/persistence/safeStorage.js';
 import { encodePasswordHeader } from '../lib/auth/passwordHeader.js';
+import { useSharedStorage } from './useSharedStorage.js';
 
 const CURRENT_KEY = 'aparture-briefing-current';
 const HISTORY_KEY = 'aparture-briefing-index';
+const UNSAVED_KEY = 'aparture-briefings-unsaved';
+
+// Briefings that are not on disk are tried again this long after a load.
+// The delay lets a password typed at the login form settle.
+const UNSAVED_RETRY_DELAY_MS = 1000;
 
 // Retention. Every saved briefing is a permanent record on disk
 // (reports/briefings/<id>.json): nothing here ever deletes a cold file — only
@@ -72,9 +79,8 @@ function stripHeavy(entry) {
 // "unlink to stay consistent" behavior deleted real briefings for good —
 // including whenever a dry run pushed the history past its cap.
 function persistHistory(entries) {
-  if (typeof window === 'undefined') return;
   let toPersist = entries;
-  while (toPersist.length > 0) {
+  for (;;) {
     if (safeSetItem(HISTORY_KEY, JSON.stringify(toPersist))) return;
     if (toPersist.length <= 1) break;
     toPersist = dropOne(toPersist);
@@ -94,13 +100,29 @@ function persistHistory(entries) {
   );
 }
 
+// Briefings the disk does not hold yet, as full entries. This list is separate
+// from the current-briefing key because the next briefing replaces that one.
+// When they do not fit, entries lose their heavy fields one at a time, the
+// oldest first.
+function persistUnsaved(entries) {
+  const toStore = [...entries];
+  for (let oldest = entries.length - 1; ; oldest--) {
+    if (safeSetItem(UNSAVED_KEY, JSON.stringify(toStore))) return;
+    if (oldest < 0) break;
+    toStore[oldest] = stripHeavy(toStore[oldest]);
+  }
+  console.warn(
+    '[useBriefing] localStorage quota exceeded; a briefing that is not on disk is held in memory only'
+  );
+}
+
 function persistCurrent(entry) {
   if (typeof window === 'undefined') return;
   if (safeSetItem(CURRENT_KEY, JSON.stringify(entry))) return;
   // Quota fallback: drop heavy fields from the HOT tier, but flag the blob so
   // a later rehydrate (readStoredCurrent → loadBriefing) knows the in-memory
   // copy is incomplete and must be rehydrated from the COLD disk tier, where
-  // postBriefing already wrote the full entry. Without this flag, loadBriefing's
+  // storeOnDisk writes the full entry. Without this flag, loadBriefing's
   // fast path would return the stripped current and render placeholders for the
   // freshest briefing — the one most likely to have tripped quota.
   if (safeSetItem(CURRENT_KEY, JSON.stringify({ ...stripHeavy(entry), _strippedFromHot: true }))) {
@@ -156,21 +178,21 @@ const LEGACY_HISTORY_KEY = 'aparture-briefing-history';
 // attempt can retry — historically we removed the legacy key on partial
 // failure, which silently orphaned briefings as soon as the post-migration
 // disk file was missing.
-async function migrateLegacyHistoryIfNeeded({ password }) {
-  if (typeof window === 'undefined') return null;
+async function migrateLegacyHistoryIfNeeded({ password, addToIndex }) {
+  if (typeof window === 'undefined') return;
   const raw = window.localStorage.getItem(LEGACY_HISTORY_KEY);
-  if (!raw) return null;
+  if (!raw) return;
 
   let legacy;
   try {
     legacy = JSON.parse(raw);
   } catch {
     window.localStorage.removeItem(LEGACY_HISTORY_KEY);
-    return null;
+    return;
   }
   if (!Array.isArray(legacy)) {
     window.localStorage.removeItem(LEGACY_HISTORY_KEY);
-    return null;
+    return;
   }
 
   const succeededIndexEntries = [];
@@ -195,25 +217,8 @@ async function migrateLegacyHistoryIfNeeded({ password }) {
     }
   }
 
-  // Merge successes into whatever index already exists (prior successful
-  // migration runs from earlier mounts) — preferring the freshly built
-  // index entry on duplicate id so any schema bumps in migrateEntry/
-  // buildIndexEntry land.
-  const existing = readStoredHistory();
-  const mergedById = new Map();
-  for (const entry of existing) mergedById.set(entry.id, entry);
-  for (const entry of succeededIndexEntries) mergedById.set(entry.id, entry);
-  const merged = Array.from(mergedById.values()).sort(
-    (a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0)
-  );
-
-  // safeSetItem: a quota failure here must not throw out of the migration —
-  // log and carry on with in-memory state; the next attempt rewrites both keys.
-  if (!safeSetItem(HISTORY_KEY, JSON.stringify(merged))) {
-    console.warn(
-      '[useBriefing migration] localStorage quota exceeded; merged index could not be persisted (in-memory state preserved for this session)'
-    );
-  }
+  // Before the legacy key goes, so that no briefing drops out of both.
+  addToIndex(succeededIndexEntries);
   if (remainingLegacy.length === 0) {
     window.localStorage.removeItem(LEGACY_HISTORY_KEY);
   } else {
@@ -229,50 +234,70 @@ async function migrateLegacyHistoryIfNeeded({ password }) {
       `[useBriefing migration] ${remainingLegacy.length}/${legacy.length} legacy entries could not be migrated; will retry later`
     );
   }
-  return merged;
 }
 
-function readStoredHistory() {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = window.localStorage.getItem(HISTORY_KEY);
-    if (!raw) return [];
-    const entries = JSON.parse(raw);
-    return entries.map((b, i) => buildIndexEntry(migrateEntry(b, i)));
-  } catch {
-    return [];
-  }
+const HISTORY_STORE = {
+  key: HISTORY_KEY,
+  empty: [],
+  load: (parsed) => parsed.map((b, i) => buildIndexEntry(migrateEntry(b, i))),
+  save: persistHistory,
+};
+
+const UNSAVED_STORE = {
+  key: UNSAVED_KEY,
+  empty: [],
+  load: (parsed) => (Array.isArray(parsed) ? parsed : null),
+  save: persistUnsaved,
+};
+
+/** A ref to the latest committed value, for callbacks that must stay stable. */
+function useLatest(value) {
+  const ref = useRef(value);
+  useEffect(() => {
+    ref.current = value;
+  }, [value]);
+  return ref;
 }
 
-export function useBriefing({ password = '' } = {}) {
+/**
+ * @param {{ password?: string, onStored?: (entry: object) => void }} [opts]
+ *   `onStored` is called once a briefing is safely on disk, which can be on a
+ *   later visit when the first save failed.
+ */
+export function useBriefing({ password = '', onStored } = {}) {
   const [current, setCurrent] = useState(readStoredCurrent);
-  const [history, setHistory] = useState(readStoredHistory);
+  const [history, updateHistory] = useSharedStorage(HISTORY_STORE);
+  // Every briefing that the disk does not hold, also while its first save runs.
+  const [notOnDisk, updateNotOnDisk] = useSharedStorage(UNSAVED_STORE);
+  // The ones to tell the reader about: left by an earlier visit, or failed.
+  const [failedIds, setFailedIds] = useState(() => new Set(notOnDisk.map((b) => b.id)));
+  const unsaved = useMemo(
+    () => notOnDisk.filter((b) => failedIds.has(b.id)),
+    [notOnDisk, failedIds]
+  );
+  // Why the last disk save failed, and whether a retry is under way.
+  const [saveError, setSaveError] = useState(null);
+  const [retryingUnsaved, setRetryingUnsaved] = useState(false);
 
-  // Password is plumbed through a ref so async methods read the latest value
-  // without forcing the callbacks to re-create on every render. The ref is
-  // kept in sync via an effect (assigning during render would trip the
-  // react-hooks/refs rule).
-  const passwordRef = useRef(password);
-  useEffect(() => {
-    passwordRef.current = password;
-  }, [password]);
+  const passwordRef = useLatest(password);
+  const currentRef = useLatest(current);
+  const historyRef = useLatest(history);
+  const notOnDiskRef = useLatest(notOnDisk);
+  const unsavedRef = useLatest(unsaved);
+  const onStoredRef = useLatest(onStored);
 
-  // Current briefing ref for loadBriefing's fast path — lets the callback
-  // read the latest `current` without listing it as a dep (which would
-  // force the callback to re-create on every briefing save).
-  const currentRef = useRef(current);
-  useEffect(() => {
-    currentRef.current = current;
-  }, [current]);
-
-  // History ref for toggleArchive so we can read the current archived flag
-  // synchronously outside the setHistory updater (React 18 batches state
-  // updaters so reading a closed-over variable written inside the updater
-  // races the rest of the callback).
-  const historyRef = useRef(history);
-  useEffect(() => {
-    historyRef.current = history;
-  }, [history]);
+  // Adds entries rebuilt from disk or from the legacy key. A rebuilt entry
+  // replaces the listed one with the same id.
+  const addToIndex = useCallback(
+    (entries) =>
+      updateHistory((prev) => {
+        const byId = new Map([...prev, ...entries].map((entry) => [entry.id, entry]));
+        return fitHotIndex(
+          [...byId.values()].sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0))
+        );
+      }),
+    [updateHistory]
+  );
 
   // Migration from the legacy single-key history to filesystem + search-
   // capable index. Depends on `password` so it waits for the store-hydrated
@@ -286,10 +311,9 @@ export function useBriefing({ password = '' } = {}) {
   useEffect(() => {
     if (!password || legacyMigrationSuccessRef.current) return;
     let cancelled = false;
-    migrateLegacyHistoryIfNeeded({ password })
-      .then((migrated) => {
+    migrateLegacyHistoryIfNeeded({ password, addToIndex })
+      .then(() => {
         if (cancelled) return;
-        if (migrated) setHistory(migrated);
         // Only seal once the legacy key is gone (every entry POSTed, or there
         // was nothing to migrate). Entries retained for retry leave it unset.
         if (typeof window !== 'undefined' && !window.localStorage.getItem(LEGACY_HISTORY_KEY)) {
@@ -302,7 +326,7 @@ export function useBriefing({ password = '' } = {}) {
     return () => {
       cancelled = true;
     };
-  }, [password]);
+  }, [password, addToIndex]);
 
   // Fallback: when the local hot-tier index is empty but disk has briefings
   // (e.g. fresh machine on a Dropbox-synced repo, or localStorage was
@@ -341,11 +365,7 @@ export function useBriefing({ password = '' } = {}) {
           reindexTriedRef.current = true;
           return;
         }
-        const sorted = fitHotIndex(
-          entries.slice().sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0))
-        );
-        setHistory(sorted);
-        persistHistory(sorted);
+        addToIndex(entries);
         reindexTriedRef.current = true;
       } catch (err) {
         console.warn('[useBriefing reindex] failed:', err);
@@ -355,24 +375,92 @@ export function useBriefing({ password = '' } = {}) {
       cancelled = true;
       clearTimeout(handle);
     };
-  }, [password]);
+  }, [password, addToIndex, historyRef]);
 
-  // Fire-and-await POST to the filesystem tier. Best-effort: failures log but
-  // don't throw, since hot-tier state already reflects the save.
-  const postBriefing = useCallback(async (entry) => {
-    try {
-      const res = await fetch('/api/briefings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: passwordRef.current, entry }),
-      });
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
+  const deleteFile = useCallback(
+    async (id) => {
+      try {
+        await fetch(`/api/briefings/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          headers: { 'x-aparture-password': encodePasswordHeader(passwordRef.current) },
+        });
+      } catch (err) {
+        console.warn('[useBriefing] delete failed for', id, err);
       }
-    } catch (err) {
-      console.warn('[useBriefing] failed to persist briefing to disk:', err);
+    },
+    [passwordRef]
+  );
+
+  const patchArchived = useCallback(
+    async (id, archived) => {
+      try {
+        await fetch(`/api/briefings/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: passwordRef.current, patch: { archived } }),
+        });
+      } catch (err) {
+        console.warn('[useBriefing] toggleArchive failed for', id, err);
+      }
+    },
+    [passwordRef]
+  );
+
+  const deletedRef = useRef(new Set());
+
+  // Write a briefing to disk. It is on the unsaved list from before the first
+  // attempt until it is on disk, so closing the tab in between loses nothing.
+  // App shows the ones that failed above every page. The briefing stays
+  // readable either way (see loadBriefing).
+  const storeOnDisk = useCallback(
+    async (entry) => {
+      const { id } = entry;
+      const isDeleted = () => deletedRef.current.has(id);
+      if (isDeleted()) return;
+      updateNotOnDisk((prev) => (prev.some((b) => b.id === id) ? prev : [entry, ...prev]));
+      const { saved, error } = await postWithRetry(
+        '/api/briefings',
+        { password: passwordRef.current, entry },
+        { label: '[useBriefing] saving the briefing to disk', isStale: isDeleted }
+      );
+      // The reader can delete or archive the briefing while it is being saved.
+      // Those requests may have found no file, so they are repeated here.
+      if (isDeleted()) {
+        if (saved) await deleteFile(id);
+        return;
+      }
+      if (!saved) {
+        setSaveError(error);
+        setFailedIds((prev) => new Set(prev).add(id));
+        return;
+      }
+      const latest = notOnDiskRef.current.find((b) => b.id === id);
+      if (latest && latest.archived !== entry.archived) await patchArchived(id, latest.archived);
+      updateNotOnDisk((prev) => prev.filter((b) => b.id !== id));
+      onStoredRef.current?.(entry);
+    },
+    [updateNotOnDisk, deleteFile, patchArchived, passwordRef, notOnDiskRef, onStoredRef]
+  );
+
+  const retryUnsaved = useCallback(async () => {
+    setRetryingUnsaved(true);
+    try {
+      for (const entry of unsavedRef.current) {
+        // The current-briefing key may hold a fuller copy than the unsaved
+        // list, which drops the heavy fields when localStorage is full.
+        const full = currentRef.current;
+        await storeOnDisk(full?.id === entry.id && !full._strippedFromHot ? full : entry);
+      }
+    } finally {
+      setRetryingUnsaved(false);
     }
-  }, []);
+  }, [storeOnDisk, unsavedRef, currentRef]);
+
+  useEffect(() => {
+    if (!password || unsavedRef.current.length === 0) return;
+    const handle = setTimeout(retryUnsaved, UNSAVED_RETRY_DELAY_MS);
+    return () => clearTimeout(handle);
+  }, [password, retryUnsaved, unsavedRef]);
 
   const saveBriefing = useCallback(
     async (
@@ -399,102 +487,105 @@ export function useBriefing({ password = '' } = {}) {
       };
       setCurrent(entry);
       persistCurrent(entry);
-      setHistory((prev) => {
-        // No entry cap and no cold-file deletion (see the retention note at
-        // the top): only the storage budget trims the hot index, test runs
-        // first, so a dry run never pushes out a real briefing.
-        const next = fitHotIndex([buildIndexEntry(entry), ...prev]);
-        persistHistory(next);
-        return next;
-      });
-      await postBriefing(entry);
+      // No entry cap and no cold-file deletion (see the retention note at
+      // the top): only the storage budget trims the hot index, test runs
+      // first, so a dry run never pushes out a real briefing.
+      updateHistory((prev) => fitHotIndex([buildIndexEntry(entry), ...prev]));
+      await storeOnDisk(entry);
       return id;
     },
-    [postBriefing]
+    [storeOnDisk, updateHistory]
   );
 
-  const loadBriefing = useCallback(async (id) => {
-    // Fast path: the current briefing has its heavy fields in memory already.
-    // Skip it when the in-memory copy was rehydrated from a quota-stripped hot
-    // blob (`_strippedFromHot`) — that copy is missing pipelineArchive /
-    // quickSummariesById / fullReportsById and would render placeholders. Fall
-    // through to the disk GET below, which holds the full entry (postBriefing
-    // always wrote it on save).
-    const state = currentRef.current;
-    if (state?.id === id && !state._strippedFromHot) return state;
+  // Resolves to the entry, or to null when the disk has no such file. Any
+  // other failure throws, because the file may be healthy.
+  const loadBriefing = useCallback(
+    async (id) => {
+      // Fast path: the current briefing has its heavy fields in memory already.
+      // Skip it when the in-memory copy was rehydrated from a quota-stripped hot
+      // blob (`_strippedFromHot`) — that copy is missing pipelineArchive /
+      // quickSummariesById / fullReportsById and would render placeholders. Fall
+      // through to the disk GET below, which holds the full entry.
+      const state = currentRef.current;
+      if (state?.id === id && !state._strippedFromHot) return state;
 
-    try {
+      const unsavedCopy = notOnDiskRef.current.find((b) => b.id === id);
+      if (unsavedCopy) return unsavedCopy;
+
       const res = await fetch(`/api/briefings/${encodeURIComponent(id)}`, {
         headers: { 'x-aparture-password': encodePasswordHeader(passwordRef.current) },
       });
       if (res.status === 404) return null;
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
-    } catch (err) {
-      console.warn('[useBriefing] failed to load briefing', id, err);
-      return null;
-    }
-  }, []);
+      if (!res.ok) throw new Error(await describeFailedResponse(res));
+      return res.json();
+    },
+    [currentRef, notOnDiskRef, passwordRef]
+  );
 
-  const deleteBriefing = useCallback(async (id) => {
-    setHistory((prev) => {
-      const next = prev.filter((b) => b.id !== id);
-      persistHistory(next);
-      return next;
-    });
-    setCurrent((prev) => {
-      if (prev?.id === id) {
-        if (typeof window !== 'undefined') {
-          window.localStorage.removeItem(CURRENT_KEY);
+  // Drops a briefing from this browser. The disk is left alone.
+  const forgetBriefing = useCallback(
+    (id) => {
+      const without = (prev) => prev.filter((b) => b.id !== id);
+      updateHistory(without);
+      updateNotOnDisk(without);
+      setCurrent((prev) => {
+        if (prev?.id === id) {
+          if (typeof window !== 'undefined') {
+            window.localStorage.removeItem(CURRENT_KEY);
+          }
+          return null;
         }
-        return null;
-      }
-      return prev;
-    });
-
-    try {
-      await fetch(`/api/briefings/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        headers: { 'x-aparture-password': encodePasswordHeader(passwordRef.current) },
+        return prev;
       });
-    } catch (err) {
-      console.warn('[useBriefing] delete failed for', id, err);
-    }
-  }, []);
+    },
+    [updateHistory, updateNotOnDisk]
+  );
 
-  const toggleArchive = useCallback(async (id) => {
-    const entry = historyRef.current.find((b) => b.id === id);
-    if (!entry) return;
-    const nextArchived = !entry.archived;
+  const deleteBriefing = useCallback(
+    async (id) => {
+      deletedRef.current.add(id);
+      forgetBriefing(id);
+      await deleteFile(id);
+    },
+    [forgetBriefing, deleteFile]
+  );
 
-    setHistory((prev) => {
-      const next = prev.map((b) => (b.id === id ? { ...b, archived: nextArchived } : b));
-      persistHistory(next);
-      return next;
-    });
+  const toggleArchive = useCallback(
+    async (id) => {
+      const entry = historyRef.current.find((b) => b.id === id);
+      if (!entry) return;
+      const nextArchived = !entry.archived;
 
-    // Keep the current briefing in sync when the toggled entry IS current,
-    // so loadBriefing's fast path doesn't return a stale archived flag.
-    setCurrent((prev) => {
-      if (prev?.id !== id) return prev;
-      const next = { ...prev, archived: nextArchived };
-      persistCurrent(next);
-      return next;
-    });
+      const setArchived = (prev) =>
+        prev.map((b) => (b.id === id ? { ...b, archived: nextArchived } : b));
+      updateHistory(setArchived);
+      updateNotOnDisk(setArchived);
 
-    try {
-      await fetch(`/api/briefings/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          password: passwordRef.current,
-          patch: { archived: nextArchived },
-        }),
+      // Keep the current briefing in sync when the toggled entry IS current,
+      // so loadBriefing's fast path doesn't return a stale archived flag.
+      setCurrent((prev) => {
+        if (prev?.id !== id) return prev;
+        const next = { ...prev, archived: nextArchived };
+        persistCurrent(next);
+        return next;
       });
-    } catch (err) {
-      console.warn('[useBriefing] toggleArchive failed for', id, err);
-    }
-  }, []);
 
-  return { current, history, saveBriefing, deleteBriefing, toggleArchive, loadBriefing };
+      await patchArchived(id, nextArchived);
+    },
+    [updateHistory, updateNotOnDisk, patchArchived, historyRef]
+  );
+
+  return {
+    current,
+    history,
+    saveBriefing,
+    deleteBriefing,
+    forgetBriefing,
+    toggleArchive,
+    loadBriefing,
+    unsaved,
+    saveError,
+    retryingUnsaved,
+    retryUnsaved,
+  };
 }

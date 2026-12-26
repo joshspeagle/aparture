@@ -352,6 +352,7 @@ export default function YourProfile({
             currentContent={profile?.content ?? ''}
             currentNotes={profile?.notes ?? []}
             onRevert={revertToRevision}
+            revertDisabled={dirty}
             onClearHistory={clearHistory}
           />
         </>

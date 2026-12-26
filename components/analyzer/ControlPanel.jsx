@@ -68,6 +68,13 @@ export default function ControlPanel({
   const password = useAnalyzerStore((s) => s.password);
   const notebookLMModel = useAnalyzerStore((s) => s.notebookLM.notebookLMModel);
 
+  const confirmClear = () => {
+    const confirmed = window.confirm(
+      `${processing.isRunning ? 'Stop this run and clear' : 'Clear'} the results on this page? Saved briefings, feedback, your profile and settings are kept.`
+    );
+    if (confirmed) onReset();
+  };
+
   const runSetupCheck = async () => {
     const slotDefs = [
       ['Filter', config?.filterModel],
@@ -193,9 +200,9 @@ export default function ControlPanel({
             </Button>
           )}
 
-          <Button variant="secondary" onClick={onReset}>
+          <Button variant="secondary" onClick={confirmClear}>
             <RotateCcw className="w-4 h-4" />
-            Reset
+            Clear results
           </Button>
         </div>
       </div>

@@ -2,6 +2,7 @@ import { memo, useMemo, useState } from 'react';
 import TextArea from '../ui/TextArea.jsx';
 import ActionPill, { ROW_TINT, SEMANTIC_COLORS } from '../ui/ActionPill.jsx';
 import ReviewGateBanner from '../run/ReviewGateBanner.jsx';
+import { GateDrafts, useGateDraft } from '../run/GateDrafts.jsx';
 import { resolveAdditiveSet } from '../../lib/analyzer/resolveAdditiveSet.js';
 import { estimateStageCost, formatUsd } from '../../lib/analyzer/costEstimate.js';
 import { getModel } from '../../utils/models.js';
@@ -13,6 +14,21 @@ import {
 function RowComment({ arxivId, onAddPaperComment }) {
   const [expanded, setExpanded] = useState(false);
   const [text, setText] = useState('');
+
+  const save = () => {
+    const trimmed = text.trim();
+    if (!trimmed) {
+      setExpanded(false);
+      return;
+    }
+    onAddPaperComment({ arxivId, text: trimmed });
+    setExpanded(false);
+    setText('');
+  };
+
+  useGateDraft(() => {
+    if (expanded) save();
+  });
 
   if (!expanded) {
     return (
@@ -31,17 +47,6 @@ function RowComment({ arxivId, onAddPaperComment }) {
       </button>
     );
   }
-
-  const save = () => {
-    const trimmed = text.trim();
-    if (!trimmed) {
-      setExpanded(false);
-      return;
-    }
-    onAddPaperComment({ arxivId, text: trimmed });
-    setExpanded(false);
-    setText('');
-  };
 
   return (
     <div style={{ marginTop: '6px' }}>
@@ -252,69 +257,71 @@ export default function ScoreReviewSurface({
   }, [availablePapers, maxDeepAnalysis, starredIds, dismissedIds, pdfModel]);
 
   return (
-    <section
-      style={{
-        color: 'var(--aparture-ink)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 'var(--aparture-space-2, 8px)',
-      }}
-    >
-      <ReviewGateBanner
-        title={`Score review — ${availablePapers.length} papers`}
-        description="Review your scored papers before PDF analysis. Star to guarantee inclusion; dismiss to skip."
-        continueLabel="Continue to PDF analysis →"
-        onContinue={onContinue}
-        onSkipRemaining={onSkipRemaining}
-      >
-        {/* Conditional so the banner's children wrapper (and its margin)
-            doesn't render when there's nothing to put in it. */}
-        {costLine || scopedCommentInput ? (
-          <>
-            {costLine && (
-              <div
-                style={{
-                  fontSize: 'var(--aparture-text-xs)',
-                  color: 'var(--aparture-mute)',
-                  marginBottom: scopedCommentInput ? 'var(--aparture-space-2, 8px)' : 0,
-                }}
-              >
-                {costLine}
-              </div>
-            )}
-            {scopedCommentInput}
-          </>
-        ) : null}
-      </ReviewGateBanner>
-      <div
+    <GateDrafts>
+      <section
         style={{
-          border: '1px solid var(--aparture-border)',
-          borderRadius: '8px',
-          overflow: 'hidden',
+          color: 'var(--aparture-ink)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 'var(--aparture-space-2, 8px)',
         }}
       >
-        <ScoreGroup
-          label="Will PDF (top-N)"
-          papers={topN}
-          defaultExpanded={true}
-          isInTopN={true}
-          {...groupProps}
-        />
-        <ScoreGroup
-          label="Borderline"
-          papers={borderline}
-          defaultExpanded={false}
-          isInTopN={false}
-          {...groupProps}
-        />
-        <ScoreGroup
-          label="Low score"
-          papers={lowScore}
-          defaultExpanded={false}
-          isInTopN={false}
-          {...groupProps}
-        />
-      </div>
-    </section>
+        <ReviewGateBanner
+          title={`Score review — ${availablePapers.length} papers`}
+          description="Review your scored papers before PDF analysis. Star to guarantee inclusion; dismiss to skip."
+          continueLabel="Continue to PDF analysis →"
+          onContinue={onContinue}
+          onSkipRemaining={onSkipRemaining}
+        >
+          {/* Conditional so the banner's children wrapper (and its margin)
+            doesn't render when there's nothing to put in it. */}
+          {costLine || scopedCommentInput ? (
+            <>
+              {costLine && (
+                <div
+                  style={{
+                    fontSize: 'var(--aparture-text-xs)',
+                    color: 'var(--aparture-mute)',
+                    marginBottom: scopedCommentInput ? 'var(--aparture-space-2, 8px)' : 0,
+                  }}
+                >
+                  {costLine}
+                </div>
+              )}
+              {scopedCommentInput}
+            </>
+          ) : null}
+        </ReviewGateBanner>
+        <div
+          style={{
+            border: '1px solid var(--aparture-border)',
+            borderRadius: '8px',
+            overflow: 'hidden',
+          }}
+        >
+          <ScoreGroup
+            label="Will PDF (top-N)"
+            papers={topN}
+            defaultExpanded={true}
+            isInTopN={true}
+            {...groupProps}
+          />
+          <ScoreGroup
+            label="Borderline"
+            papers={borderline}
+            defaultExpanded={false}
+            isInTopN={false}
+            {...groupProps}
+          />
+          <ScoreGroup
+            label="Low score"
+            papers={lowScore}
+            defaultExpanded={false}
+            isInTopN={false}
+            {...groupProps}
+          />
+        </div>
+      </section>
+    </GateDrafts>
   );
 }
