@@ -77,6 +77,34 @@ describe('ScoreReviewSurface', () => {
     expect(onScoped).toHaveBeenCalledTimes(1);
   });
 
+  it('shows what the reader needs to judge a paper', () => {
+    const paper = {
+      ...mkPaper('2610.17146', 6.7),
+      authors: ['A. One', 'B. Two', 'C. Three'],
+      abstract: 'We measure a thing.',
+      isDuplicate: true,
+      firstSeenDate: '2026-10-01',
+    };
+    render(
+      <ScoreReviewSurface
+        availablePapers={[paper]}
+        maxDeepAnalysis={1}
+        starredIds={new Set()}
+        dismissedIds={new Set()}
+        onStar={() => {}}
+        onDismiss={() => {}}
+        onContinue={() => {}}
+      />
+    );
+    expect(screen.getByRole('link', { name: 'arXiv:2610.17146' })).toHaveAttribute(
+      'href',
+      'https://arxiv.org/abs/2610.17146'
+    );
+    expect(screen.getByText(/A\. One et al\./)).toBeInTheDocument();
+    expect(screen.getByText('We measure a thing.')).toBeInTheDocument();
+    expect(screen.getByText('seen 2026-10-01')).toBeInTheDocument();
+  });
+
   // Harvested papers carry only `id`; the row used to print a blank ID.
   it('shows the arXiv ID of a harvested paper that has no arxivId field', () => {
     const { arxivId: _omit, ...harvested } = mkPaper('2610.17146', 6.7);
@@ -91,7 +119,7 @@ describe('ScoreReviewSurface', () => {
         onContinue={() => {}}
       />
     );
-    expect(screen.getByText('2610.17146 · score 6.7')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'arXiv:2610.17146' })).toBeInTheDocument();
   });
 
   it('renders the title with paper count', () => {
@@ -275,7 +303,7 @@ describe('ScoreReviewSurface — projected PDF spend', () => {
       />
     );
     expect(
-      screen.getByText(/1 paper will be deep-read — est\. \$\d+\.\d{2} \(Claude Haiku 4\.5\)/)
+      screen.getByText(/1 paper will be read in full, est\. \$\d+\.\d{2} \(Claude Haiku 4\.5\)/)
     ).toBeInTheDocument();
   });
 
@@ -288,7 +316,7 @@ describe('ScoreReviewSurface — projected PDF spend', () => {
         pdfModel="claude-haiku-4.5"
       />
     );
-    expect(screen.getByText(/1 paper will be deep-read/)).toBeInTheDocument();
+    expect(screen.getByText(/1 paper will be read in full/)).toBeInTheDocument();
     // Starring the borderline paper grows the additive set to 2.
     rerender(
       <ScoreReviewSurface
@@ -299,7 +327,7 @@ describe('ScoreReviewSurface — projected PDF spend', () => {
         pdfModel="claude-haiku-4.5"
       />
     );
-    expect(screen.getByText(/2 papers will be deep-read/)).toBeInTheDocument();
+    expect(screen.getByText(/2 papers will be read in full/)).toBeInTheDocument();
     // Dismissing the top paper shrinks it back to 1.
     rerender(
       <ScoreReviewSurface
@@ -311,7 +339,7 @@ describe('ScoreReviewSurface — projected PDF spend', () => {
         pdfModel="claude-haiku-4.5"
       />
     );
-    expect(screen.getByText(/1 paper will be deep-read/)).toBeInTheDocument();
+    expect(screen.getByText(/1 paper will be read in full/)).toBeInTheDocument();
   });
 
   it('hides the estimate when the PDF model has no registry pricing', () => {
@@ -323,7 +351,7 @@ describe('ScoreReviewSurface — projected PDF spend', () => {
         pdfModel="mystery-model"
       />
     );
-    expect(screen.queryByText(/will be deep-read/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/will be read in full/)).not.toBeInTheDocument();
     expect(screen.queryByText(/\$null/)).not.toBeInTheDocument();
   });
 
@@ -331,6 +359,6 @@ describe('ScoreReviewSurface — projected PDF spend', () => {
     render(
       <ScoreReviewSurface {...base} availablePapers={[mkPaper('a', 8)]} maxDeepAnalysis={1} />
     );
-    expect(screen.queryByText(/will be deep-read/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/will be read in full/)).not.toBeInTheDocument();
   });
 });

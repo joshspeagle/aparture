@@ -175,7 +175,7 @@ export default function NotebookLMCard({
           style={{
             marginTop: 'var(--aparture-space-2)',
             fontSize: 'var(--aparture-text-sm)',
-            color: notebookLMContent ? 'var(--aparture-ink)' : 'var(--aparture-accent)',
+            color: notebookLMContent ? 'var(--aparture-ink)' : 'var(--aparture-accent-text)',
           }}
         >
           {notebookLMStatus}

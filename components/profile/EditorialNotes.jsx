@@ -26,7 +26,7 @@ const linkButton = {
   background: 'transparent',
   border: 'none',
   padding: 0,
-  color: 'var(--aparture-accent)',
+  color: 'var(--aparture-accent-text)',
   fontFamily: 'var(--aparture-font-sans)',
   fontSize: '12px',
   textDecoration: 'underline',
@@ -140,8 +140,8 @@ export default function EditorialNotes({ notes = [], onChange, disabled = false 
       <p style={{ ...metaStyle, fontSize: 'var(--aparture-text-xs)', lineHeight: 1.6, margin: 0 }}>
         Short notes on your taste, learned from your feedback or written by you. Each scope’s notes
         follow your research profile in the prompts that scope covers. Where a note and your profile
-        disagree, the profile wins. Suggestions can propose notes; nothing changes here unless you
-        accept it.
+        disagree, the profile wins. Suggestions can propose notes, and nothing changes here unless
+        you accept it.
       </p>
       {NOTE_SCOPES.map((scope) => {
         const items = notesForScope(notes, scope);

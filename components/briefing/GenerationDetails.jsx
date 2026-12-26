@@ -140,7 +140,7 @@ export default function GenerationDetails({ generationMetadata, open, onOpenChan
                   style={{
                     fontFamily: 'var(--aparture-font-sans)',
                     fontSize: 'var(--aparture-text-xs)',
-                    color: 'var(--aparture-accent)',
+                    color: 'var(--aparture-accent-text)',
                     background: 'none',
                     border: 'none',
                     cursor: 'pointer',
@@ -195,13 +195,13 @@ export default function GenerationDetails({ generationMetadata, open, onOpenChan
             <div style={labelStyle}>Settings</div>
             <div>
               <span style={flagStyle(pauseAfterFilter)}>
-                pauseAfterFilter: {pauseAfterFilter ? 'on' : 'off'}
+                Pause after filter: {pauseAfterFilter ? 'on' : 'off'}
               </span>
               <span style={flagStyle(briefingRetryOnYes)}>
-                briefingRetryOnYes: {briefingRetryOnYes ? 'on' : 'off'}
+                Retry on YES: {briefingRetryOnYes ? 'on' : 'off'}
               </span>
               <span style={flagStyle(briefingRetryOnMaybe)}>
-                briefingRetryOnMaybe: {briefingRetryOnMaybe ? 'on' : 'off'}
+                Retry on MAYBE: {briefingRetryOnMaybe ? 'on' : 'off'}
               </span>
             </div>
           </div>
@@ -213,7 +213,7 @@ export default function GenerationDetails({ generationMetadata, open, onOpenChan
             // Clears the sticky top bar on a phone.
             style={{ ...sectionStyle, scrollMarginTop: '64px' }}
           >
-            <div style={labelStyle}>Hallucination audit</div>
+            <div style={labelStyle}>Claims check</div>
             {hallucinationCheck ? (
               <div>
                 <div
@@ -318,7 +318,7 @@ export default function GenerationDetails({ generationMetadata, open, onOpenChan
               <div style={valueStyle}>
                 {hallucinationCheckError
                   ? `The claims check did not run (${hallucinationCheckError}). This briefing is unaudited.`
-                  : 'Hallucination check did not run or result not captured.'}
+                  : 'The claims check did not run, or its result was not saved.'}
               </div>
             )}
           </div>

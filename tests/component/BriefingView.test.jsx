@@ -275,7 +275,7 @@ describe('BriefingView — full report panel', () => {
   it('says why a paper has no report instead of opening blank', () => {
     open({ p1: '', p2: '## Summary\n\nReal report.' }, 'Paper One');
     expect(screen.getByRole('dialog')).toHaveTextContent(
-      'No full report for this paper: its PDF was not analyzed in this run.'
+      'This paper has no full report because its PDF was not analyzed in this run.'
     );
   });
 

@@ -90,7 +90,7 @@ function PaperEntry({ arxivId, title, score, justification, summary, adjustment 
           style={{
             fontFamily: 'var(--aparture-font-sans)',
             fontSize: 'var(--aparture-text-xs)',
-            color: 'var(--aparture-accent)',
+            color: 'var(--aparture-accent-text)',
             marginTop: '2px',
           }}
         >

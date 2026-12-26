@@ -2,7 +2,7 @@
 
 Aparture reads its authentication secrets and runtime configuration flags from `.env.local` in the repository root. This file is gitignored; if you have not created it yet, follow the steps in [Install](/getting-started/install).
 
-For standard local use, you configure `ACCESS_PASSWORD` and at least one provider API key (`CLAUDE_API_KEY`, `OPENAI_API_KEY`, or `GOOGLE_AI_API_KEY`), alongside optional runtime settings (`PORT`, `NODE_ENV`, `ARXIV_CONTACT_EMAIL`, and `APARTURE_REPORTS_DIR`). The table below also documents test-only overrides used by the automated Vitest suite.
+For standard local use, you configure `ACCESS_PASSWORD` and at least one provider API key (`CLAUDE_API_KEY`, `OPENAI_API_KEY`, or `GOOGLE_AI_API_KEY`), alongside optional runtime settings (`NODE_ENV`, `ARXIV_CONTACT_EMAIL`, and `APARTURE_REPORTS_DIR`). The table below also documents test-only overrides used by the automated Vitest suite.
 
 ```bash
 # .env.local (gitignored, repository root)
@@ -12,7 +12,6 @@ OPENAI_API_KEY=
 GOOGLE_AI_API_KEY=
 
 # Optional
-# PORT=3001
 # ARXIV_CONTACT_EMAIL=you@example.edu
 ```
 
@@ -28,7 +27,7 @@ Next.js reads `.env.local` once when the development server starts. Whenever you
 | `CLAUDE_API_KEY`                        | At least one of the three | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                                              | Anthropic models unavailable if unset                   |
 | `OPENAI_API_KEY`                        | At least one of the three | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                                              | OpenAI models unavailable if unset                      |
 | `GOOGLE_AI_API_KEY`                     | At least one of the three | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                                              | Google models unavailable if unset                      |
-| `PORT`                                  | No                        | Next.js CLI (not read from source)                                                                                       | `3000`                                                  |
+| `PORT`                                  | No                        | Next.js CLI, from the shell only                                                                                         | `3000`                                                  |
 | `NODE_ENV`                              | No                        | `lib/llm/resolveCallModelMode.js` · `pages/api/analyze-pdf.js` (test gates)                                              | `development` (set by Next)                             |
 | `ARXIV_CONTACT_EMAIL`                   | No                        | `pages/api/harvest-arxiv.js` · `fetch-arxiv.js` · `bin/aparture.mjs`                                                     | Unset (no `From` header sent)                           |
 | `APARTURE_REPORTS_DIR`                  | No                        | `lib/persistence/coldStore.js` · `pages/api/{briefings,sessions}/*.js` · `lib/figures/store.js` · `lib/podcast/store.js` | `<cwd>/reports`                                         |
@@ -95,10 +94,10 @@ GOOGLE_AI_API_KEY=your-gemini-api-key
 
 ### `PORT`
 
-Sets the HTTP port for `npm run dev` when port `3000` is already in use by another process. `PORT` is read directly by the Next.js CLI and requires a server restart when changed:
+Sets the HTTP port when port `3000` is already in use by another process. The Next.js CLI reads `PORT` from the shell before it loads `.env.local`, so a value in that file has no effect. Pass the port on the command line:
 
 ```bash
-PORT=3001
+npm run dev -- -p 3001
 ```
 
 ### `NODE_ENV`

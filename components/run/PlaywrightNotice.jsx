@@ -43,7 +43,8 @@ export default function PlaywrightNotice({ arxivId, title }) {
           arXiv:{arxivId}
         </div>
         <div style={{ marginTop: '4px' }}>
-          PDF blocked by reCAPTCHA. Install Playwright to enable the workaround:{' '}
+          arXiv blocked this PDF with a reCAPTCHA. Install Playwright so that a browser can fetch
+          it:{' '}
           <code
             style={{
               fontFamily: 'var(--aparture-font-mono)',
@@ -52,7 +53,7 @@ export default function PlaywrightNotice({ arxivId, title }) {
           >
             npx playwright install chromium
           </code>
-          . Paper will be included based on abstract-level analysis only.
+          . The paper stays in the run with its abstract score.
         </div>
       </div>
     </div>

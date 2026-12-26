@@ -177,7 +177,7 @@ describe('PreBriefingGate — projected briefing spend', () => {
         results={{ allAnalyzedPapers: [], finalRanking: [mkPaper('a'), mkPaper('b')] }}
       />
     );
-    expect(screen.getByText(/Briefing over 2 papers — est\. \$\d+\.\d{2}/)).toBeInTheDocument();
+    expect(screen.getByText(/Briefing over 2 papers, est\. \$\d+\.\d{2}/)).toBeInTheDocument();
   });
 
   it('hides the estimate when any involved model has no registry pricing', () => {

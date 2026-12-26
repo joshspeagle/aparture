@@ -43,13 +43,13 @@ Generates up to two multiple-choice editor's questions after a briefing via `/ap
 
 Generates proposed edits to the research profile text and editorial notes (`add`, `revise`, or `retire`) from accumulated reader feedback via `/api/suggest-profile`.
 
-**Variables:** `profile`, `feedback`
+**Variables:** `profile`, `notes`, `feedback`
 
 ### `prompts/notebooklm-discussion-guide.md`
 
 Generates the podcast discussion outline for Gemini Notebook (formerly NotebookLM) via `/api/generate-notebooklm` and `/api/send-to-notebook`, scaling theme coverage, paper pruning, and technical depth to the selected length preset (`Short`, `Default`, or `Long`).
 
-**Variables:** `themes`, `papers`, `duration`, `date`
+**Variables:** `themes`, `papers`, `length`, `date`
 
 ### `prompts/podcast-common.md`
 
@@ -96,12 +96,12 @@ Edits to any file in `prompts/` take effect on the very next API call that reads
 Template variables are substituted by string replacement using these conventions:
 
 - `notes` in `suggest-profile.md` lists the current editorial notes grouped by scope, each labeled with its identifier so proposals can revise or retire specific notes.
-- `profile` contains the exact research profile text stored in `scoringCriteria` in your configuration, followed by the active scope's editorial notes when present (`lib/profile/editorialNotes.js`). Because it is inserted verbatim, your Markdown headings and bullet structure carry directly into the prompt.
+- `profile` contains the exact text of your active research profile, followed by the active scope's editorial notes when present (`lib/profile/editorialNotes.js`). Because it is inserted verbatim, your Markdown headings and bullet structure carry directly into the prompt.
 - `papers` in `synthesis.md` is a JSON-serialized array of the final-round papers containing each paper's arXiv ID, title, abstract, score, scoring justification, `readStatus` (`full PDF`, `text only`, or `abstract only`), full PDF report, and an `engagement` object whenever you starred, dismissed, or commented on the paper (excluding quick summaries).
 - `papers` in `check-briefing.md` is rendered plain text formatted with one untruncated block per paper (`lib/synthesis/checkCorpus.js`) containing the exact material the synthesis writer saw: title, relevance score, read status, reader engagement, abstract, scoring justification, and full report. `briefing` is a plain-text rendering of the executive summary, theme arguments, and paper cards.
 - `papers` in the filter, scoring, and rescoring rubrics is a list of `<paper index="N">` elements. `lib/llm/paperBatch.js` escapes these tags inside titles and abstracts so that a paper's text cannot pose as another entry.
 - `feedback` in `suggest-profile.md` is a structured block assembled by `lib/profile/suggestPrompt.js` that groups selected pending feedback events by type, includes an `ANSWERS TO THE EDITOR'S QUESTIONS` section when answers exist, lists Gate 3 notes under `INSTRUCTIONS FOR ONE DAY'S BRIEFING`, and ends with `PREVIOUSLY REJECTED SUGGESTIONS` (listing up to 10 recently declined proposals). Each event starts with a handle such as `[f3]`. Because `resolveSuggestionOutcome` marks as incorporated only the events that an accepted change lists in `evidence`, preserve the evidence instructions in `suggest-profile.md`.
-- In `editor-questions.md`, `papers` lists the briefing's paper cards (`id`, `title`, `score`, and `pitch`), `nearMisses` lists the highest-scoring papers that fell below the cutoff, and `feedback` lists recent stars, dismissals, comments, and prior question answers so the model does not repeat answered questions.
+- In `editor-questions.md`, `papers` lists the briefing's paper cards (arXiv ID, title, score, and pitch), `nearMisses` lists the highest-scoring papers that fell below the cutoff, and `feedback` lists the 40 most recent stars, dismissals, comments, and answers, plus every answer from the last 90 days, so the model does not repeat answered questions.
 - In `notebooklm-discussion-guide.md`, `themes` and `papers` carry briefing-level summaries (theme arguments, paper indices, and scores) because the full Stage 4 reports are uploaded to Gemini Notebook as separate source files.
 - In `podcast-common.md`, `papers` uses the same plain-text rendering as `check-briefing.md`, so the script's writer and its auditor read identical material. `profile` is your research profile and `notes` holds your podcast editorial notes. The budgets in the task prompts come from `lib/notebooklm/podcastLength.js`, and `max_chapter_words` from `lib/podcast/script.js`.
 
@@ -131,7 +131,7 @@ A smaller set of short repair templates and programmatic prompt builders lives d
 | `pages/api/check-briefing.js`                                               | Hallucination-check schema-repair template                                                           | Only when `/api/check-briefing` output fails schema validation                    |
 | `pages/api/suggest-profile.js`                                              | Suggest-profile schema-repair template and the overlap-retry hint                                    | Only when `/api/suggest-profile` output fails validation                          |
 | `pages/api/{quick-filter,score-abstracts,rescore-abstracts,analyze-pdf}.js` | The `# RETRY NOTICE` hint appended to the rubric prompt                                              | When the initial response fails the route's validation checks                     |
-| `lib/analyzer/briefingClient.js`                                            | The retry hint for a flagged briefing                                                                | When the hallucination audit returns a verdict that triggers a synthesis retry    |
+| `lib/synthesis/audit.js`                                                    | The retry hint for a flagged briefing                                                                | When the hallucination audit returns a verdict that triggers a synthesis retry    |
 | `lib/profile/suggestPrompt.js`                                              | The `USER GUIDANCE FOR THIS CALL` block and the rejected-suggestions section                         | When you enter custom guidance in the Suggest dialog or have declined suggestions |
 
 `buildFocusPrompt.js` computes paper and theme budgets dynamically from the selected podcast preset, while the repair templates and retry hints are tightly coupled to their corresponding route validators.

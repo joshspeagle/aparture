@@ -9,10 +9,10 @@ import FeedbackTimeline from './FeedbackTimeline.jsx';
 import FeedbackEmptyState from './FeedbackEmptyState.jsx';
 
 const BRIEFING_GENERAL_PLACEHOLDER =
-  'e.g., "Theme 2 grouping is wrong — different topics." Or: "Exec summary missed the methodology angle." Or: "Lead with the diffusion-models cluster next time." Or: "Briefing nailed it."';
+  'e.g., "Theme 2 groups papers on different topics." Or: "The executive summary missed the methodology angle." Or: "Lead with the diffusion-models cluster next time." Or: "This briefing covered what I needed."';
 
 const RUN_FEEDBACK_PLACEHOLDER =
-  'e.g., "Felt narrow this week — I expected more cosmology." Or: "Scoring was too compressed — everything scored 6-7." Or: "Quantum-info was over-filtered." Or: "Filter felt too aggressive overall." Or: "Run felt right — keep it as is."';
+  'e.g., "The selection was narrow this week. I expected more cosmology." Or: "The scores were too close together, and every paper scored 6-7." Or: "The filter rejected too many quantum information papers." Or: "This run matched my interests. Keep it as is."';
 
 export default function FeedbackPanel({
   events,
