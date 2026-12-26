@@ -38,6 +38,7 @@ const NODE_PROJECT_INCLUDE = [
   'tests/unit/editorQuestions/**/*.test.{js,jsx}',
   'tests/unit/figures/**/*.test.{js,jsx}',
   'tests/unit/llm/**/*.test.{js,jsx}',
+  'tests/unit/memory/**/*.test.{js,jsx}',
   'tests/unit/notebooklm/**/*.test.{js,jsx}',
   'tests/unit/persistence/**/*.test.{js,jsx}',
   'tests/unit/podcast/**/*.test.{js,jsx}',
