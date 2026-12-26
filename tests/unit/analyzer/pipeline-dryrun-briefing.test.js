@@ -115,6 +115,9 @@ describe('pipeline — dry-run briefing is fully mocked', () => {
       // (the TEST MODE chip in BriefingHeader keys off this).
       expect(metadata.testMode).toBe(true);
 
+      // The writing stage does not show the PDF stage's count as its progress.
+      expect(state.processing.progress).toEqual({ current: 0, total: 0 });
+
       // No swallowed briefing failure.
       expect(state.briefingUI.synthesisError).toBeNull();
     }

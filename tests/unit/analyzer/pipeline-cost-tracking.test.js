@@ -1,8 +1,8 @@
-// Verifies per-stage token-usage accumulation (the costTracking slice):
-// every LLM-backed route's 200 response carries tokensIn/tokensOut/
-// cacheReadTok, and the pipeline records them against the stage that made
-// the call. Responses without usage fields (mock/dry-run shape, or an older
-// server) must record nothing — the cost UI hides rather than showing $0.00.
+// Verifies per-stage token-usage accumulation (the costTracking slice): every
+// LLM-backed route replies with `usage`, one entry per billed call, and the
+// pipeline records them against the stage and model that made the call. Replies
+// without it (mock/dry-run shape, or an older server) must record nothing — the
+// cost UI hides rather than showing $0.00.
 
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createAnalysisPipeline } from '../../../lib/analyzer/pipeline.js';
@@ -49,7 +49,7 @@ function setupStore(configOverrides = {}) {
 
 function mockRoutes({ withUsage }) {
   const u = (tokensIn, tokensOut, cacheReadTok = 0) =>
-    withUsage ? { tokensIn, tokensOut, cacheReadTok } : {};
+    withUsage ? { usage: [{ tokensIn, tokensOut, cacheReadTok, cacheCreateTok: 0 }] } : {};
   return vi.fn(async (url, options) => {
     const body = options?.body ? JSON.parse(options.body) : {};
     const count = body.papers?.length ?? 1;
@@ -156,7 +156,23 @@ describe('pipeline — per-stage cost tracking', () => {
 
     await pipeline.startProcessing(false, true); // 5 TEST_PAPERS
 
-    const { byStage } = useAnalyzerStore.getState().costTracking;
+    const { byStage: calls } = useAnalyzerStore.getState().costTracking;
+    const byStage = Object.fromEntries(
+      Object.entries(calls).map(([stage, list]) => {
+        const sum = (field) => list.reduce((total, call) => total + call[field], 0);
+        expect(new Set(list.map((call) => call.model)).size).toBe(1);
+        return [
+          stage,
+          {
+            model: list[0].model,
+            tokensIn: sum('tokensIn'),
+            tokensOut: sum('tokensOut'),
+            cacheReadTok: sum('cacheReadTok'),
+            calls: list.length,
+          },
+        ];
+      })
+    );
 
     // One filter batch of 5 papers.
     expect(byStage.filter).toMatchObject({

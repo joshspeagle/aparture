@@ -4,9 +4,8 @@
 // as "no questions today" (lib/analyzer/briefingClient.js).
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { callModel } from '../../lib/llm/callModel.js';
-import { sendProviderErrorResponse, unusableReply } from '../../lib/llm/ProviderError.js';
-import { sendRefusalErrorResponse } from '../../lib/llm/RefusalError.js';
+import { openModelRequest } from '../../lib/llm/modelRequest.js';
+import { unusableReply } from '../../lib/llm/ProviderError.js';
 import { checkRoutePassword, resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
 import {
   editorQuestionsJsonSchema,
@@ -51,6 +50,7 @@ export default async function handler(req, res) {
   }
   const { apiKey, callMode } = auth;
 
+  const { callModel, send, fail } = openModelRequest(res);
   try {
     const templatePath = path.resolve(process.cwd(), 'prompts', 'editor-questions.md');
     const template = await fs.readFile(templatePath, 'utf8');
@@ -91,18 +91,8 @@ export default async function handler(req, res) {
 
     const allowedIds = [...papers, ...nearMisses].map((p) => p?.arxivId).filter(Boolean);
     const { questions, dropped } = validateEditorQuestions(response.structured, allowedIds);
-    res.status(200).json({
-      questions,
-      dropped,
-      tokensIn: response.tokensIn,
-      tokensOut: response.tokensOut,
-      cacheReadTok: response.cacheReadTok ?? 0,
-    });
+    send(200, { questions, dropped });
   } catch (err) {
-    if (sendRefusalErrorResponse(res, err)) return;
-    if (sendProviderErrorResponse(res, err)) return;
-    res
-      .status(500)
-      .json({ error: 'editor questions failed', details: String(err?.message ?? err) });
+    fail(err, 'editor questions failed');
   }
 }

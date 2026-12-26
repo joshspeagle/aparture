@@ -1,10 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { callModel } from '../../lib/llm/callModel.js';
+import { openModelRequest } from '../../lib/llm/modelRequest.js';
 import { checkRoutePassword, resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
-import { sendProviderErrorResponse } from '../../lib/llm/ProviderError.js';
-import { sendRefusalErrorResponse } from '../../lib/llm/RefusalError.js';
 import {
   renderSuggestPrompt,
   validateNonOverlappingChanges,
@@ -241,6 +239,7 @@ export default async function handler(req, res) {
   const registryEntry = MODEL_REGISTRY[briefingModel];
   const modelApiId = registryEntry?.apiId ?? briefingModel;
 
+  const { callModel, send, fail } = openModelRequest(res);
   try {
     // Load the suggest-profile prompt template
     const templatePath = path.resolve(process.cwd(), 'prompts', 'suggest-profile.md');
@@ -297,7 +296,7 @@ export default async function handler(req, res) {
     );
 
     if (!response.structured) {
-      res.status(502).json({
+      send(502, {
         error: 'model did not return structured output',
         text: response.text,
       });
@@ -307,9 +306,6 @@ export default async function handler(req, res) {
     // Schema validation (first pass)
     const firstCheck = SuggestedProfileSchema.safeParse(response.structured);
     let data;
-    let totalTokensIn = response.tokensIn;
-    let totalTokensOut = response.tokensOut;
-    let totalCacheReadTok = response.cacheReadTok ?? 0;
     let repaired = false;
     let firstErrors = null;
 
@@ -333,7 +329,7 @@ export default async function handler(req, res) {
         callMode
       );
       if (!repairedResp?.structured) {
-        res.status(500).json({
+        send(500, {
           error: 'repair callModel returned no structured output',
           originalValidationErrors: firstErrors,
         });
@@ -344,7 +340,7 @@ export default async function handler(req, res) {
         const secondErrors = secondCheck.error.issues.map(
           (i) => `schema: ${i.path.join('.')} ${i.message}`
         );
-        res.status(500).json({
+        send(500, {
           error: 'suggest-profile validation failed after repair',
           originalValidationErrors: firstErrors,
           repairValidationErrors: secondErrors,
@@ -352,9 +348,6 @@ export default async function handler(req, res) {
         return;
       }
       data = secondCheck.data;
-      totalTokensIn += repairedResp.tokensIn ?? 0;
-      totalTokensOut += repairedResp.tokensOut ?? 0;
-      totalCacheReadTok += repairedResp.cacheReadTok ?? 0;
       repaired = true;
     }
 
@@ -384,7 +377,7 @@ export default async function handler(req, res) {
       );
 
       if (!retryResponse?.structured) {
-        res.status(422).json({
+        send(422, {
           error: 'CHANGES_OVERLAP_UNRESOLVABLE',
           details: overlapCheck,
           retryError: 'retry callModel returned no structured output',
@@ -397,7 +390,7 @@ export default async function handler(req, res) {
         const retryErrors = retryCheck.error.issues.map(
           (i) => `schema: ${i.path.join('.')} ${i.message}`
         );
-        res.status(422).json({
+        send(422, {
           error: 'CHANGES_OVERLAP_UNRESOLVABLE',
           details: overlapCheck,
           retryValidationErrors: retryErrors,
@@ -412,7 +405,7 @@ export default async function handler(req, res) {
           : validateNonOverlappingChanges(retryData.changes, currentProfile);
 
       if (!retryOverlap.ok) {
-        res.status(422).json({
+        send(422, {
           error: 'CHANGES_OVERLAP_UNRESOLVABLE',
           details: retryOverlap,
           firstAttempt: {
@@ -424,14 +417,11 @@ export default async function handler(req, res) {
       }
 
       const retryNotes = validateNoteChanges(retryData.noteChanges, notes);
-      res.status(200).json({
+      send(200, {
         changes: retryData.changes,
         noteChanges: retryNotes.kept,
         ...(retryNotes.dropped ? { droppedNoteChanges: retryNotes.dropped } : {}),
         noChangeReason: retryData.noChangeReason,
-        tokensIn: totalTokensIn + (retryResponse.tokensIn ?? 0),
-        tokensOut: totalTokensOut + (retryResponse.tokensOut ?? 0),
-        cacheReadTok: totalCacheReadTok + (retryResponse.cacheReadTok ?? 0),
         repaired,
         retried: true,
         ...(firstErrors ? { originalValidationErrors: firstErrors } : {}),
@@ -441,21 +431,16 @@ export default async function handler(req, res) {
 
     // First response (possibly repaired) passed both schema and overlap checks.
     const checkedNotes = validateNoteChanges(data.noteChanges, notes);
-    res.status(200).json({
+    send(200, {
       changes: data.changes,
       noteChanges: checkedNotes.kept,
       ...(checkedNotes.dropped ? { droppedNoteChanges: checkedNotes.dropped } : {}),
       noChangeReason: data.noChangeReason,
-      tokensIn: totalTokensIn,
-      tokensOut: totalTokensOut,
-      cacheReadTok: totalCacheReadTok,
       repaired,
       retried: false,
       ...(firstErrors ? { originalValidationErrors: firstErrors } : {}),
     });
   } catch (err) {
-    if (sendRefusalErrorResponse(res, err)) return;
-    if (sendProviderErrorResponse(res, err)) return;
-    res.status(500).json({ error: 'suggest-profile failed', details: String(err?.message ?? err) });
+    fail(err, 'suggest-profile failed');
   }
 }

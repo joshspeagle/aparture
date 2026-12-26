@@ -68,6 +68,11 @@ export default function ControlPanel({
   const password = useAnalyzerStore((s) => s.password);
   const notebookLMModel = useAnalyzerStore((s) => s.notebookLM.notebookLMModel);
 
+  // A gate is released by its own Continue button, so Resume must not do it.
+  const betweenGates = processing.isRunning && !processing.stage?.endsWith('-review');
+  // The calls that write the briefing do not look at the pause flag.
+  const canPause = betweenGates && processing.stage !== 'synthesizing';
+
   const confirmClear = () => {
     const confirmed = window.confirm(
       `${processing.isRunning ? 'Stop this run and clear' : 'Clear'} the results on this page? Saved briefings, feedback, your profile and settings are kept.`
@@ -167,7 +172,7 @@ export default function ControlPanel({
             </Button>
           )}
 
-          {processing.isRunning && !processing.isPaused && (
+          {canPause && !processing.isPaused && (
             <Button
               variant="secondary"
               onClick={onPause}
@@ -178,7 +183,7 @@ export default function ControlPanel({
             </Button>
           )}
 
-          {processing.isRunning && processing.isPaused && (
+          {betweenGates && processing.isPaused && (
             <Button
               variant="secondary"
               onClick={onResume}
