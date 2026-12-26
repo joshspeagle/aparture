@@ -32,6 +32,7 @@ describe('pipeline — dry-run briefing is fully mocked', () => {
 
     useAnalyzerStore.setState({
       reactContext: {
+        seenPapersReady: true,
         profile: { content: 'test profile content' },
         config: {
           pdfModel: 'claude-haiku-4.5',
@@ -147,6 +148,7 @@ describe('pipeline — dry-run briefing is fully mocked', () => {
     expect(metadata.coverage).toEqual({
       from: '2026-12-22',
       to: '2026-12-22',
+      latest: null,
       through: '2026-12-22',
     });
   });

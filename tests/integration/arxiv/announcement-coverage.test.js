@@ -171,6 +171,7 @@ describe('announcement coverage at default settings', () => {
     expect(coverage).toEqual({
       from: '2026-11-30',
       newest: '2026-11-30',
+      latest: '2026-11-30',
       through: '2026-11-30',
     });
   });
@@ -296,8 +297,9 @@ describe('announcement coverage: records that are not plain new papers', () => {
       papers: [...papers, edit],
       config: { lookbackExtensions: [] },
     });
-    const { kept } = await reader.run('2026-11-14T12:00:00Z');
+    const { kept, coverage } = await reader.run('2026-11-14T12:00:00Z');
     expect(new Set(kept.map((p) => p.announced))).toEqual(new Set(['2026-11-13', '2026-11-14']));
+    expect(coverage).toMatchObject({ latest: '2026-11-13', through: '2026-11-14' });
   });
 
   it('does not take a weekend for an announcement when the last submissions were edited', async () => {

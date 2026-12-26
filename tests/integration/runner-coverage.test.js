@@ -62,6 +62,12 @@ function brief(run) {
 const announced = ({ papers }) => [...new Set(papers.map((p) => p.announced))];
 
 describe('runner announcement coverage', () => {
+  it('records the covered date of a run without a briefing', () => {
+    const { run } = fetchOn('2026-12-22', '--latest-only');
+    runner('record', '--run', run, '--state', state);
+    expect(seen()._coveredThrough).toBe('2026-12-22');
+  });
+
   it('records the covered date and continues from it', () => {
     const first = fetchOn('2026-12-22', '--latest-only');
     expect(announced(first)).toEqual(['2026-12-22']);

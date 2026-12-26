@@ -44,11 +44,7 @@ describe('proposalGate', () => {
 
 describe('rememberEvaluated', () => {
   it('adds ids once and forgets those that are no longer pending', () => {
-    expect(rememberEvaluated(['a', 'b', 'used'], ['b', 'c'], ['a', 'b', 'c'])).toEqual([
-      'a',
-      'b',
-      'c',
-    ]);
+    expect(rememberEvaluated(['a', 'b', 'used'], ['b', 'c'], ['used'])).toEqual(['a', 'b', 'c']);
   });
 });
 
@@ -100,7 +96,7 @@ describe('runProposalRound', () => {
     expect(args.autoProposals.recordRound).toHaveBeenCalledWith({
       pending: null,
       evaluatedIds: [events[0].id],
-      pendingIds: [events[0].id],
+      settledIds: [],
     });
   });
 
@@ -119,6 +115,22 @@ describe('runProposalRound', () => {
     expect(JSON.parse(fetchImpl.mock.calls[0][1].body).feedback).toHaveLength(8);
   });
 
+  it('keeps what a second round weighed while this one waited for its reply', async () => {
+    const [first, second, settled] = [ev('answer', 'd1'), ev('answer', 'd2'), ev('answer', 'd0')];
+    const args = base();
+    let weighed = [settled.id];
+    args.autoProposals.evaluatedIds = weighed;
+    args.autoProposals.recordRound = ({ evaluatedIds, settledIds }) => {
+      weighed = rememberEvaluated(weighed, evaluatedIds, settledIds);
+    };
+    const fetchImpl = vi.fn(async () => {
+      weighed = [...weighed, second.id];
+      return { ok: true, json: async () => ({ changes: [], noteChanges: [] }) };
+    });
+    await runProposalRound({ ...args, pendingFeedback: [first], fetchImpl });
+    expect(weighed).toEqual([second.id, first.id]);
+  });
+
   it('stops asking about uncited stars, however many there are', async () => {
     const fetchImpl = vi.fn(async () => ({
       ok: true,
@@ -130,11 +142,11 @@ describe('runProposalRound', () => {
       timestamp: i,
     }));
     const args = base();
-    args.autoProposals.recordRound = ({ evaluatedIds, pendingIds }) => {
+    args.autoProposals.recordRound = ({ evaluatedIds, settledIds }) => {
       args.autoProposals.evaluatedIds = rememberEvaluated(
         args.autoProposals.evaluatedIds,
         evaluatedIds,
-        pendingIds
+        settledIds
       );
     };
     for (let briefing = 0; briefing < 15; briefing += 1) {
@@ -154,11 +166,11 @@ describe('runProposalRound', () => {
       timestamp: i,
     }));
     const args = base();
-    args.autoProposals.recordRound = ({ evaluatedIds, pendingIds }) => {
+    args.autoProposals.recordRound = ({ evaluatedIds, settledIds }) => {
       args.autoProposals.evaluatedIds = rememberEvaluated(
         args.autoProposals.evaluatedIds,
         evaluatedIds,
-        pendingIds
+        settledIds
       );
     };
     for (let briefing = 0; briefing < 6; briefing += 1) {

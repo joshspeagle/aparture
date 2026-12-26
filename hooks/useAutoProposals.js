@@ -29,13 +29,13 @@ export function useAutoProposals(activeProfileName) {
   // A finished round: `pending` is {response, sentEvents, profileName,
   // createdAt, briefingDate} when it found something to propose, else null.
   const recordRound = useCallback(
-    ({ pending, evaluatedIds, pendingIds }) =>
+    ({ pending, evaluatedIds, settledIds }) =>
       update((prev) => ({
         pending: pending
           ? [...withoutProposalFor(prev.pending, pending.profileName), pending]
           : prev.pending,
         evaluatedIds: evaluatedIds
-          ? rememberEvaluated(prev.evaluatedIds, evaluatedIds, pendingIds)
+          ? rememberEvaluated(prev.evaluatedIds, evaluatedIds, settledIds)
           : prev.evaluatedIds,
       })),
     [update]

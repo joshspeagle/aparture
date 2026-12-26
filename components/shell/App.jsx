@@ -256,9 +256,9 @@ export default function App() {
   let pipelineNeeds = null;
   if (activeView !== 'pipeline') {
     if (isGateWaiting) pipelineNeeds = 'The run is waiting for your review.';
-    else if (errorCount <= seenErrorCount) pipelineNeeds = null;
-    else if (errorCount === 1) pipelineNeeds = 'The Pipeline page shows an error.';
-    else if (errorCount > 1) pipelineNeeds = `The Pipeline page shows ${errorCount} errors.`;
+    else if (errorCount > seenErrorCount) {
+      pipelineNeeds = `The Pipeline page shows ${errorCount === 1 ? 'an error' : `${errorCount} errors`}.`;
+    }
   }
 
   // MS (score-review gate) state.
@@ -334,6 +334,9 @@ export default function App() {
     );
     setActiveView((view) => (AUTO_SWITCH_VIEWS.has(view) && !hasText ? `briefing:${newId}` : view));
     setReadyBriefingId(newId);
+    // The run's errors leave the view with this switch, and nobody may have been
+    // at the screen while they were in it.
+    if (AUTO_SWITCH_VIEWS.has(activeView)) setSeenErrorCount(0);
     // After a real briefing, maybe prepare profile proposals for the reader
     // (lib/profile/runProposalRound.js): one briefing-model call when the
     // pending feedback adds up; nothing changes until the reader accepts.
