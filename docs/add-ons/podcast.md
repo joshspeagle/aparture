@@ -45,7 +45,7 @@ Aparture voices the script straight away when the claims check returns <span cla
 
 ### Cost
 
-Google bills speech by the length of the audio. `gemini-3.8-flash-tts` costs about \$0.027 per minute and `gemini-3.8-flash-lite-tts` about \$0.018 per minute from January 1, 2027, and half of that until then (prices checked 2026-12-25). The script and its check are billed by the text model you selected.
+Google bills speech by the length of the audio. `gemini-3.8-flash-tts` costs about \$0.027 per minute and `gemini-3.8-flash-lite-tts` about \$0.018 per minute from January 1, 2027, and half of that until then (prices checked 2026-12-25). The script and its check are billed by the text model you selected. The card gives no estimate for an OpenRouter model that you named in `.env.local`, and counts a model on your own server as \$0.
 
 Aparture saves the checked script and each voiced chapter as they are finished. If a request fails or you close the page, open the briefing again and click <span class="ui-action">Voice this script</span>: chapters that are already saved are not billed again, and the rest are voiced with the voices the episode started with.
 

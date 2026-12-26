@@ -55,7 +55,7 @@ Name any other model in `.env.local`, as OpenRouter writes it, with commas betwe
 APARTURE_OPENROUTER_MODELS=qwen/qwen4-max,z-ai/glm-5.4
 ```
 
-After a restart, the models appear at the end of every model menu in Settings. Two things differ from the models in the table:
+After a restart, the models appear at the end of every model menu in Settings and on the Podcast card. Two things differ from the models in the table:
 
 - **Text only:** Aparture sends the text of a paper without page images, because it does not know whether the model accepts images. The briefing marks these papers _text only_.
 - **No estimate before a run:** The review gates show no projected cost for these models.

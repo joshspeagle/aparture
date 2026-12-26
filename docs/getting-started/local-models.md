@@ -5,7 +5,7 @@ Aparture can send its requests to a model that runs on your own computer or on a
 The server must meet two conditions:
 
 - **Chat Completions with a JSON schema:** Aparture calls `/chat/completions` with `response_format: {type: "json_schema"}`, because almost every stage reads structured replies. The documentation or source code of all three programs above describes this support.
-- **Enough context:** With its reply, one paper takes about 32,000 tokens and a 20-paper briefing about 60,000. These are Aparture's planning figures. Long papers and models that reason first need more. The filter, scoring, and quick summaries need a few thousand.
+- **Enough context:** With its reply, one paper takes about 32,000 tokens, a 20-paper briefing about 60,000, and a podcast script for 20 papers about 55,000. These are Aparture's planning figures. Long papers and models that reason first need more. The filter, scoring, and quick summaries need a few thousand.
 
 A smaller model can run the filter, the scoring, and the quick summaries on your server while a hosted model reads the papers and writes the briefing. Each slot is set separately.
 
@@ -33,7 +33,7 @@ APARTURE_LLM_MODELS=qwen3.8:27b
 APARTURE_LLM_CONTEXT=64000
 ```
 
-Restart `npm run dev`. The models then appear at the end of every model menu in Settings, marked "(your server)".
+Restart `npm run dev`. The models then appear at the end of every model menu in Settings and on the Podcast card, marked "(your server)".
 
 | Variable               | Meaning                                                      | Default |
 | ---------------------- | ------------------------------------------------------------ | ------- |
