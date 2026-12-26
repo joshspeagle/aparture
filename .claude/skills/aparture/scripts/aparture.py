@@ -71,6 +71,12 @@ FLAT_ARCHIVES = {"cs", "econ", "eess", "math", "q-bio", "q-fin", "stat"}
 MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
 # May 14, 2026; May 14; 14 May 2026; May 2026; 2026-05-14.
 SPOKEN_DATE = rf"\b(?:\d{{1,2}} )?(?:{MONTHS})(?: \d{{1,2}}\b(?!,\d))?(?:,? \d{{4}}\b)?|\b\d{{4}}-\d\d-\d\d\b"
+# An arXiv number in a text: year and month, then the paper. It has five digits from 2015 on.
+# Before April 2007, numbers look like hep-th/9901001.
+PAPER_NUMBER = (
+    r"(?a:(?<![\w.])(?:(?:1[5-9]|[23]\d)(?:0[1-9]|1[0-2])\.\d{5}|(?:0[7-9]|1[0-4])(?:0[1-9]|1[0-2])\.\d{4}"
+    r"|[a-z-]+(?:\.[A-Z]{2})?/\d{7})(?:v\d+)?(?!\w))"
+)
 NEW_ID = re.compile(r"(?<![\d.])\d{4}\.\d{4,5}(?!\d)")
 SKILL_DIR = Path(__file__).resolve().parent.parent
 
@@ -797,8 +803,8 @@ def read_notes(path):
 
 def quotes_in(text):
     """The quoted passages of a text: runs of lines that start with ">"."""
-    blocks = re.findall(r"(?:^>.*(?:\n|$))+", text, re.MULTILINE)
-    return [re.sub(r"^> ?", "", block, flags=re.MULTILINE).strip() for block in blocks]
+    blocks = re.findall(r"(?:^[ \t]*>.*(?:\n|$))+", text, re.MULTILINE)
+    return [re.sub(r"^[ \t]*> ?", "", block, flags=re.MULTILINE).strip() for block in blocks]
 
 
 SCALES = {"thousand": 3, "million": 6, "billion": 9, "trillion": 12}
@@ -814,11 +820,11 @@ def numbers_in(text):
     """The numbers of a sentence that need a source.
 
     These are numbers of two digits or more, and single digits with a unit.
-    Dates, figure marks and link addresses do not count. "1.2 million" is one
-    number, and keeps its two digits.
+    Dates, arXiv numbers, figure marks and link addresses do not count. "1.2
+    million" is one number, and keeps its two digits.
     """
     found = set()
-    words = tokens(re.sub(rf"\[\[.*?\]\]|\]\(.*?\)|{SPOKEN_DATE}", " ", text))
+    words = tokens(re.sub(rf"\[\[.*?\]\]|\]\(.*?\)|{PAPER_NUMBER}|{SPOKEN_DATE}", " ", text))
     for i, word in enumerate(words):
         digits = word.lstrip("-").replace(",", "")
         after = words[i + 1] if i + 1 < len(words) else ""
@@ -1069,7 +1075,8 @@ def check_briefing(briefing, papers, notes, sources, visuals_html, settings):
         return problems, checks
     seen = set()
     # The texts that speak about several papers can use all notes and the abstracts of the listed papers.
-    shared = [note["text"] for note in notes.values()] + [str(len(papers))]
+    counts = [len(papers), sum(note["read"] != "abstract" for note in notes.values())]
+    shared = [note["text"] for note in notes.values()] + [str(count) for count in counts]
     entries = [("theme", p) for theme in briefing["themes"] for p in theme["papers"]]
     entries += [(part, p) for part in ("also", "missed") for p in briefing.get(part, [])]
     for part, entry in entries:

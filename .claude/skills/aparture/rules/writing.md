@@ -1,5 +1,7 @@
 # Writing the briefing
 
+The web app gives its models the sections from "The page" to "Style" word for word. Commands and file names belong in "Two checks before the page goes out" and "The file".
+
 The reader opens the page to find out what changed in their field today and which papers deserve their time. Someone who follows the subject loosely should be able to say, after two minutes with a paper's entry, what problem it takes on, what the authors did, what they found and where it stops working.
 
 ## The page, from top to bottom
@@ -25,7 +27,7 @@ Each entry has layers. The reader sees the first and opens the others.
 | `text`       | 100 to 200 words, in short paragraphs | the problem with a concrete case, the idea, the result with its number, the limit         |
 | `for_reader` | 1 to 3 sentences                      | something specific that the reader could do, check or connect                             |
 | `more`       | 90 to 180 words                       | how it works, for someone who opens it                                                    |
-| notes        | 400 to 700 words                      | the file that `rules/reading.md` describes                                                |
+| notes        | 400 to 700 words                      | what was written down while reading the paper                                             |
 
 The day's first paper gets 300 to 400 words of `text`, with its figure in view, and no `more`. Every other theme gets one figure in view. Further figures go in `more`.
 
@@ -44,10 +46,10 @@ The day's first paper gets 300 to 400 words of `text`, with its figure in view, 
 
 ## Earlier papers
 
-The reader's memory holds what earlier briefings explained. Before writing, run the `related` command on each paper in the themes and read the notes on the closest matches. Mention an earlier paper when the new one changes what the reader learned from it: it removes an assumption, contradicts a result, explains a mechanism, or supplies what a method was missing.
+The reader's memory holds what earlier briefings explained. Before writing, read the notes on the earlier papers closest to each paper in the themes. Mention an earlier paper when the new one changes what the reader learned from it: it removes an assumption, contradicts a result, explains a mechanism, or supplies what a method was missing.
 
 - Say what changes, in one or two sentences inside `text`, and give the date: "On December 3 you read a distance estimator that assumes a known extinction law. This survey measures the law along the same sight lines."
-- Check both sides in the papers' own text. Notes marked as unchecked are a lead, so open the earlier paper again before you use them.
+- Check both sides in the papers' own text. From notes marked as unchecked, say what the paper is about, and take no number or result unless you have opened the paper again.
 - Say when the link is your own inference and neither paper makes it.
 - A shared topic is no reason for a mention. Most papers will have no link, and a page without any is normal.
 - Put the strongest link of the day in the opening.

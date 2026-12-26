@@ -1,6 +1,6 @@
 # Aparture memory folder, format 1
 
-One folder of plain files that the skill reads and writes. The web app can copy the reader's profile, rules and reactions into it, and its `choose` command reads it. The reader can open, edit and move it. Every file is UTF-8.
+One folder of plain files that the skill reads and writes. The web app can copy the reader's profile, rules and reactions into it, and its `choose` and `brief` commands read it. `brief` also saves its runs in it. The reader can open, edit and move it. Every file is UTF-8.
 
 | Path                        | Holds                                                                                                      | Changed by                           |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------ |
@@ -15,11 +15,11 @@ One folder of plain files that the skill reads and writes. The web app can copy 
 | `profile-history/<date>.md` | An earlier profile, named for the day it was replaced. A second one that day ends in `-2`                  | Whoever changes `profile.md`         |
 | `README.md`                 | Remarks for people. Programs ignore it                                                                     | Anyone                               |
 
-`config.json` can also hold `models`, such as `{"grading": "...", "ranking": "..."}`, which the web app's `choose` command reads.
+`config.json` can also hold `models`, which the web app's commands read: `grading`, `ranking`, `reading`, `writing` and `checking`, each with a model's name. Each can be left out.
 
 Every field shown below is required unless its description says otherwise, and may be `null` only where that is stated. Programs can add fields of their own.
 
-`<run>` is a date, such as `2026-12-26`. The skill uses the newest announcement date that the run covers, and other runs use the day of the run in the reader's time zone. When another run has the date, it is `2026-12-26-2`. `<id>` is an arXiv number without version, such as `2612.00001` or `hep-th/9901001`. In file names, an underscore replaces the slash.
+`<run>` is a date, such as `2026-12-26`. Runs of the skill and the app use the newest announcement date that the run covers. Loaded runs use the day of the run in the reader's time zone. When another run has the date, it is `2026-12-26-2`. `<id>` is an arXiv number without version, such as `2612.00001` or `hep-th/9901001`. In file names, an underscore replaces the slash.
 
 ## run.json
 
@@ -110,7 +110,7 @@ To learn the reader's taste, use their reactions. An old grade is a model's gues
 }
 ```
 
-This is what `aparture.py save` writes: the skill's own `briefing.json`, whose fields `rules/writing.md` explains, with `format` added.
+This is what `aparture.py save` and the web app's `brief` write: the `briefing.json` whose fields `rules/writing.md` explains, with `format` added.
 
 - `headline`, `lede`, `themes` with `title`, `intro` and `papers`, and a paper's `id`, `short`, `pitch` and `text` are always there. The other fields can be missing, empty or `null`.
 - The papers of a theme are in reading order. `earlier` lists the earlier papers that the text connects to.
@@ -136,7 +136,7 @@ Each line has `at` (when the reader reacted, in UTC, such as `2026-12-26T13:05:0
 
 ## Rules for programs
 
-1. **Starting a run.** Create its folder in `runs`. If the folder exists without a `run.json`, another run may still be going, so take the next id, or wait until nothing in it has changed for six hours.
+1. **Starting a run.** Create its folder in `runs`. If the folder exists without a `run.json`, another run may still be going, so take the next id, or wait until nothing in it has changed for six hours. The web app leaves the run's `key` there in a file named `unfinished`, and a run with that key goes on at once.
 2. **Saving a run.** Write each file under a temporary name and rename it. Write `run.json` last. Replace a finished run only with a later version of itself, which has the same `key`.
 3. **Adding a reaction.** Append one line, after a line break if the file lacks one at its end. Skip any line that is not valid JSON, wherever it is, and report it.
 4. **New papers.** Skip any paper that a finished run of the last 90 days screened. Start from the newest `coveredThrough`, at most 30 days back. If every run has `null`, take the newest announcement.

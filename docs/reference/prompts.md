@@ -103,6 +103,12 @@ Edits to any file in `prompts/`, or to a text in the podcast's shared folder, ta
 - **Rules:** The rules themselves are in `.claude/skills/aparture/rules/grading.md`, which the agent skill reads too. The code puts its sections "Grades", "Ranking", and "Choosing" in place of `{{rules}}`.
 - **Tuning:** Change what a grade means in `grading.md`, and keep commands and file names in its section "With the scripts". The two templates hold only what the models see and what they return.
 
+### The other `prompts/daily-*.md` files
+
+- **Purpose:** `node bin/aparture.mjs brief` uses them for the rest of a daily run ([A daily briefing](/add-ons/headless-runner#a-daily-briefing)). `daily-notes.md` asks for notes on one paper, `daily-briefing.md` for the briefing, `daily-fact-check.md` and `daily-cold-read.md` for the two checks, and `daily-fix.md` for corrections.
+- **Rules:** `daily-notes.md` gets the sections "Reading" and "Notes" of the skill's `rules/reading.md`. `daily-briefing.md` and `daily-fix.md` get the sections of `rules/writing.md` from "The page, from top to bottom" to "Style".
+- **Your own rules:** Notes under "Selection" in `learned.md` go to the grading, the choice, and the full reads. Notes under "Writing" go to the briefing, its corrections, and the fact check.
+
 ### Variable conventions
 
 Template variables are substituted by string replacement using these conventions:
