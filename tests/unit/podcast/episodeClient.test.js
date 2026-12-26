@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { heldReason, prepareEpisode } from '../../../lib/podcast/episodeClient.js';
+import { heldReason, prepareEpisode, voiceEpisode } from '../../../lib/podcast/episodeClient.js';
 import { DEFAULT_MODEL_ID } from '../../../utils/models.js';
 
 const scriptOf = (title, { words = 800, text = 'Why?' } = {}) => ({
@@ -169,5 +169,33 @@ describe('prepareEpisode', () => {
     await expect(prepare()).rejects.toThrow(/failed its checks.*a symbol/);
     serve(unspeakable, failure);
     await expect(prepare()).rejects.toThrow('overloaded');
+  });
+});
+
+describe('voiceEpisode', () => {
+  it('asks for the same chapter until it is done, with retries for each line', async () => {
+    vi.useFakeTimers();
+    try {
+      const line = { episode: null, more: true };
+      const limited = [{ error: 'slow down', retryAfterMs: 1000 }, { status: 429 }];
+      const replies = [[line], limited, limited, [line], limited, limited, [{ episode: null }]];
+      const asked = [];
+      vi.stubGlobal('fetch', async (_url, init) => {
+        asked.push(JSON.parse(init.body).chapter);
+        return Response.json(...(replies.shift() ?? [{ episode: {} }]));
+      });
+      const voicing = voiceEpisode({
+        episodeId: 'briefing-1',
+        prepared: { script: { chapters: [{}, {}] }, savedAt: 'now' },
+        speechModel: 'own-service',
+        onStatus: (status) => statuses.push(status),
+      });
+      await vi.runAllTimersAsync();
+      await voicing;
+      expect(asked).toEqual([0, 0, 0, 0, 0, 0, 0, 1]);
+      expect(statuses).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

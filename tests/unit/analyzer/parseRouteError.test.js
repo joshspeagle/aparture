@@ -171,6 +171,17 @@ describe('parseRouteError — retry classification', () => {
     expect(err.message).toBe('anthropic: invalid x-api-key');
   });
 
+  it('reads the reason a FastAPI speech server gives', async () => {
+    const forms = ['Not Found', { error: 'x', message: 'Not Found' }, [{ msg: 'Not Found' }]];
+    for (const detail of forms) {
+      const err = await catchFrom(404, {
+        details: JSON.stringify({ detail }),
+        provider: 'speech-service',
+      });
+      expect(err.message).toBe('speech-service: Not Found');
+    }
+  });
+
   it('keeps 5xx (and 502 validation failures) retryable', async () => {
     for (const status of [500, 502]) {
       const err = await catchFrom(status, { error: 'model did not return structured output' });

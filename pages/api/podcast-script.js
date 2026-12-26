@@ -22,6 +22,7 @@ import {
   renderListenerNotes,
   renderListenerProfile,
 } from '../../lib/podcast/notes.js';
+import { resolveSpeechService } from '../../lib/podcast/speechService.js';
 import { renderCheckCorpus } from '../../lib/synthesis/checkCorpus.js';
 import { getModel, providerKeyForModel } from '../../utils/models.js';
 
@@ -74,7 +75,14 @@ const renderProblems = (problems) =>
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  const { step, model, password, length = DEFAULT_PODCAST_LENGTH, ...input } = req.body ?? {};
+  const {
+    step,
+    model,
+    speechModel,
+    password,
+    length = DEFAULT_PODCAST_LENGTH,
+    ...input
+  } = req.body ?? {};
   const { briefing, papers } = input;
 
   // Only the password is accepted, as in /api/podcast-speech: an episode is
@@ -95,10 +103,9 @@ export default async function handler(req, res) {
   const provider = providerKeyForModel(model);
   const auth = resolveRouteAuth({ password, provider });
   if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
-  // The voices are Google's whichever model writes the script. Say that the
-  // key is missing before the script is paid for.
-  const speechAuth = resolveRouteAuth({ password, provider: 'google' });
-  if (!speechAuth.ok) return res.status(speechAuth.status).json({ error: speechAuth.error });
+  // Say that the voices are not set up before the script is paid for.
+  const speech = resolveSpeechService(speechModel, password);
+  if (!speech.ok) return res.status(speech.status).json({ error: speech.error });
 
   const { callModel, send, fail } = openModelRequest(res);
   try {

@@ -147,6 +147,7 @@ export function usePodcast(entry) {
           ...p,
           authors: formatAuthorsForPrompt(papers[i].authors),
         })),
+        speechModel: settings.speechModel,
         date: entry.date,
         password,
         onStatus,

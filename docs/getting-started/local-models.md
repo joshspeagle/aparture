@@ -43,7 +43,7 @@ Restart `npm run dev`. The models then appear at the end of every model menu in 
 | `APARTURE_LLM_IMAGES`  | Page images to send with a paper                             | `0`     |
 | `APARTURE_LLM_KEY`     | The server's key, if it asks for one                         | Unset   |
 
-Aparture uses one address at a time. A vLLM server holds one model, so two vLLM models need a router in front of them.
+Aparture uses one address for text models at a time. Podcast voices have [their own](/add-ons/podcast#your-own-speech-service). A vLLM server holds one model, so two vLLM models need a router in front of them.
 
 ## 3. Verify
 

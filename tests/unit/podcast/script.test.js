@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { toReadableText, toSpokenText, wordsOf } from '../../../lib/podcast/marks.js';
+import {
+  toReadableText,
+  toPlainSpokenText,
+  toSpokenText,
+  toTaggedSpokenText,
+  wordsOf,
+} from '../../../lib/podcast/marks.js';
 import {
   countSpokenWords,
   findUnspeakable,
@@ -52,15 +58,36 @@ describe('paper marks', () => {
   it('leaves sounds to the voice and shows the reader what is said', () => {
     const text = "<laugh> So they fixed it |mm, okay| and got 6.7. <short pause> That's it.";
     expect(toSpokenText(text)).toBe(text);
+    expect(toPlainSpokenText('They fixed it |okay|, <laugh> and ran it again.')).toBe(
+      'They fixed it, and ran it again.'
+    );
+    expect(toPlainSpokenText('fixed it|okay|and ran')).toBe('fixed it and ran');
+    expect(toPlainSpokenText('fixed it |<laugh> okay| and ran')).toBe('fixed it and ran');
+    expect(toPlainSpokenText('|Right|. The truth, |okay|, so it works.')).toBe(
+      'The truth, so it works.'
+    );
     expect(toReadableText(text)).toBe("So they fixed it (mm, okay) and got 6.7. That's it.");
     expect(wordsOf('It is low,<sigh>and lower |no way?|.')).toBe('It is low, and lower (no way?).');
   });
+});
+
+it('gives ElevenLabs its own tags for the sounds, and drops the reactions', () => {
+  expect(toTaggedSpokenText('They fixed it |okay|, <laugh> and Talts [[2612.27730]] ran.')).toBe(
+    'They fixed it, [laughs] and Talts ran.'
+  );
+  expect(toTaggedSpokenText('Low,<sigh>and <short pause>lower |<laugh> no|.')).toBe(
+    'Low, [sighs] and [short pause] lower.'
+  );
+  expect(toTaggedSpokenText('<chuckle> |Right|. So <long pause> yes.')).toBe(
+    '[chuckles]. So [long pause] yes.'
+  );
 });
 
 it('keeps the space before a decimal without a leading zero', () => {
   expect(toReadableText('A scatter of .5 dex , they said .')).toBe(
     'A scatter of .5 dex, they said.'
   );
+  expect(toPlainSpokenText('|Right|. .5 dex is a lot.')).toBe('.5 dex is a lot.');
 });
 
 describe('findUnspeakable', () => {
@@ -178,6 +205,12 @@ describe('validateScript', () => {
     ]) {
       expect(check(withTurn(text)).warnings).toEqual([]);
     }
+  });
+
+  it('refuses a chapter with nothing but reactions, which most voices cannot say', () => {
+    const script = withTurn('|Right, okay|', []);
+    script.chapters[0].turns = script.chapters[0].turns.map((t) => ({ ...t, text: '|Right|' }));
+    expect(check(script).errors.join()).toContain('has only reactions');
   });
 
   it('refuses a chapter too long for one speech request', () => {

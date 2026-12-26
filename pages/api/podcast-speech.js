@@ -1,13 +1,13 @@
-// Voices one chapter of the script saved for a briefing's episode. The client
-// asks for the chapters in order; the request that finds every chapter voiced
-// joins them, saves the episode, and returns it. A chapter already on disk is
+// Voices a chapter of the script saved for a briefing's episode. The client
+// asks for the chapters in order, and again for the same one while the reply says
+// `more`; the request that finds every chapter voiced joins them, saves the
+// episode, and returns it. Audio already on disk is
 // never voiced again, and neither is a finished episode.
 
 import { sleep } from '../../lib/analyzer/rateLimit.js';
 import { checkAccessPassword } from '../../lib/auth/checkAccessPassword.js';
 import { sendProviderErrorResponse } from '../../lib/llm/ProviderError.js';
 import { sendRefusalErrorResponse } from '../../lib/llm/RefusalError.js';
-import { resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
 import {
   episodeDir,
   readEpisode,
@@ -19,7 +19,8 @@ import {
   saveScript,
   withEpisodeLock,
 } from '../../lib/podcast/store.js';
-import { chapterKey, joinChapters, voiceChapter } from '../../lib/podcast/voiceChapter.js';
+import { resolveSpeechService } from '../../lib/podcast/speechService.js';
+import { chapterParts, joinChapters, voicePart } from '../../lib/podcast/voiceChapter.js';
 import { DEFAULT_VOICES, SPEECH_MODELS, SPEECH_VOICES } from '../../utils/speechModels.js';
 
 const NOT_SAVED = 'NOT_SAVED';
@@ -54,14 +55,6 @@ export default async function handler(req, res) {
 
   if (!checkAccessPassword(password)) return res.status(401).json({ error: 'invalid password' });
   if (!episodeDir(episodeId)) return res.status(400).json({ error: 'invalid episodeId' });
-  if (!SPEECH_MODELS[speechModel]) {
-    return res.status(400).json({ error: `unknown speech model: ${speechModel}` });
-  }
-  if (![voices.A, voices.B].every((v) => SPEECH_VOICES.includes(v))) {
-    return res.status(400).json({ error: 'voices must name two of the supported voices' });
-  }
-  const auth = resolveRouteAuth({ password, provider: 'google' });
-  if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
 
   const voice = async () => {
     const saved = await readScript(episodeId);
@@ -79,33 +72,49 @@ export default async function handler(req, res) {
       const error = 'the script was replaced; reload the page to see it';
       return { status: 409, body: { error, code: 'SCRIPT_REPLACED' } };
     }
-    // An episode finishes in the voices it was started with, whatever the
-    // card says by then: its finished chapters are paid for.
+    // An episode started with Google's voices finishes in them, whatever voices
+    // the card names by then: its finished chapters are paid for. Choosing
+    // another service instead voices the script there from the start.
+    const model = SPEECH_MODELS[speechModel]?.envVoices
+      ? speechModel
+      : (saved.speechModel ?? speechModel);
+    const speech = resolveSpeechService(model, password);
+    if (!speech.ok) return { status: speech.status, body: { error: speech.error } };
     const started = {
       ...saved,
-      voices: saved.voices ?? { A: voices.A, B: voices.B },
-      speechModel: saved.speechModel ?? speechModel,
+      speechModel: model,
+      voices: speech.voices ?? saved.voices ?? { A: voices.A, B: voices.B },
     };
+    if (!speech.voices && !Object.values(started.voices).every((v) => SPEECH_VOICES.includes(v))) {
+      return { status: 400, body: { error: 'voices must name two of the supported voices' } };
+    }
     const { script, savedAt: _, ...details } = started;
     const chapter = script.chapters[index];
     if (!chapter) return { status: 400, body: { error: 'no such chapter' } };
-    const sound = { voices: started.voices, model: started.speechModel };
-    const keyOf = (c) => chapterKey(c, sound);
-
-    if (!(await readPartUsage(episodeId, keyOf(chapter)))) {
-      const { wav, usage } = await voiceChapter(chapter, { ...sound, apiKey: auth.apiKey });
-      await keepPaidAudio(() => savePart(episodeId, keyOf(chapter), wav, usage));
+    const sound = { voices: started.voices, service: speech.service };
+    const parts = script.chapters.map((c) => chapterParts(c, sound));
+    const missing = [];
+    for (const part of parts[index]) {
+      if (!(await readPartUsage(episodeId, part.key))) missing.push(part);
+    }
+    // One part per request, so that each has the client's retries to itself.
+    if (missing.length > 0) {
+      const [part] = missing;
+      const { wav, usage } = await voicePart(part, speech.service);
+      await keepPaidAudio(() => savePart(episodeId, part.key, wav, usage));
     }
     // After the audio, and also when a retry finds the audio already saved.
-    if (!saved.voices) await saveScript(episodeId, started);
+    if (!saved.voices && !speech.voices) await saveScript(episodeId, started);
+    if (missing.length > 1) return { status: 200, body: { episode: null, more: true } };
 
-    const usages = await Promise.all(
-      script.chapters.map((c) => readPartUsage(episodeId, keyOf(c)))
-    );
+    const usages = await Promise.all(parts.flat().map(({ key }) => readPartUsage(episodeId, key)));
     if (usages.some((u) => !u)) return { status: 200, body: { episode: null } };
 
-    const wavs = await Promise.all(script.chapters.map((c) => readPartWav(episodeId, keyOf(c))));
+    const wavs = await Promise.all(
+      parts.map((chapter) => Promise.all(chapter.map(({ key }) => readPartWav(episodeId, key))))
+    );
     const { wav, starts, seconds } = joinChapters(wavs);
+    const total = (count) => usages.reduce((n, u) => n + (u[count] ?? 0), 0);
     const episode = {
       ...details,
       id: episodeId,
@@ -114,8 +123,9 @@ export default async function handler(req, res) {
       seconds,
       chapters: script.chapters.map((c, i) => ({ ...c, start: starts[i] })),
       speechUsage: {
-        tokensIn: usages.reduce((n, u) => n + u.tokensIn, 0),
-        tokensOut: usages.reduce((n, u) => n + u.tokensOut, 0),
+        tokensIn: total('tokensIn'),
+        tokensOut: total('tokensOut'),
+        characters: total('characters'),
       },
     };
     await saveEpisode(episodeId, wav, episode);

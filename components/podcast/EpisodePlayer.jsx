@@ -4,6 +4,7 @@ import { formatUsd } from '../../lib/analyzer/costEstimate.js';
 import { episodeCost } from '../../lib/podcast/cost.js';
 import { loadEpisodeAudio } from '../../lib/podcast/episodeClient.js';
 import { useAnalyzerStore } from '../../stores/analyzerStore.js';
+import { OWN_SERVICE_ID } from '../../utils/speechModels.js';
 import ScriptText from './ScriptText.jsx';
 
 const clock = (seconds) =>
@@ -54,7 +55,9 @@ function Player({ episode }) {
       <h3>{episode.title}</h3>
       <p className="podcast-note">
         {clock(episode.seconds)}
-        {cost !== null && ` · about ${formatUsd(cost)}`} · AI-generated voices
+        {cost !== null &&
+          ` · about ${formatUsd(cost)}${episode.speechModel === OWN_SERVICE_ID ? ' for the script' : ''}`}{' '}
+        · AI-generated voices
       </p>
       {failed && <p role="alert">The recording could not be loaded.</p>}
       {url && (
