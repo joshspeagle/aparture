@@ -37,6 +37,11 @@ const nextConfig = {
     root: __dirname,
   },
 
+  // With proxy.js in place Next buffers each request body for it and cuts the
+  // body off at 10 MB. Allow as much as the largest route limit (sessions and
+  // briefings).
+  experimental: { proxyClientMaxBodySize: '21mb' },
+
   // Production build: tell the file tracer that serverless functions don't
   // need anything from these directories. Cuts both build time and the size
   // of the Vercel deployment.

@@ -42,4 +42,32 @@ describe('createPdfCache', () => {
     await load('a', download);
     expect(download).toHaveBeenCalledTimes(1);
   });
+
+  it('a request does not join a download that nobody wanted and that is still closing', async () => {
+    const load = createPdfCache();
+    const stop = new AbortController();
+    let closed;
+    const closing = load(
+      'a',
+      async (assertWanted) => {
+        try {
+          stop.abort();
+          await null;
+          assertWanted();
+        } finally {
+          await new Promise((resolve) => (closed = resolve));
+        }
+      },
+      stop.signal
+    ).catch((err) => err.name);
+    await vi.waitFor(() => expect(closed).toBeDefined());
+
+    const download = pdf(1);
+    expect(await load('a', download, new AbortController().signal)).toHaveLength(1);
+    closed();
+    expect(await closing).toBe('AbortError');
+    // The failure of the first download leaves the second one's bytes in place.
+    await load('a', download);
+    expect(download).toHaveBeenCalledTimes(1);
+  });
 });

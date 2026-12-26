@@ -8,6 +8,8 @@ import {
 
 export default function PdfAnalysisSection({ config, setConfig, processing }) {
   const integerInputProps = integerInputPropsFor({ config, setConfig, processing });
+  const analyzed = config.maxDeepAnalysis ?? 30;
+  const shortlisted = config.finalOutputCount ?? 30;
   return (
     <div
       style={{
@@ -32,9 +34,12 @@ export default function PdfAnalysisSection({ config, setConfig, processing }) {
           <label htmlFor="setting-finalOutputCount" style={FIELD_LABEL_STYLE}>
             Final Shortlist
           </label>
-          <Input {...integerInputProps('finalOutputCount', 30, 1, 50)} />
+          <Input {...integerInputProps('finalOutputCount', 30, 1, 100)} />
           <p style={HELP_TEXT_STYLE}>
             Top-ranked after deep analysis. Shown in the report and sent to the briefing.
+            {shortlisted > 0 &&
+              shortlisted < analyzed &&
+              ` ${analyzed} PDFs are read and paid for, and ${shortlisted} of them reach the briefing. Raise this number to include them all.`}
           </p>
         </div>
         <div style={{ flex: 1 }}>

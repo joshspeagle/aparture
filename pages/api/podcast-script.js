@@ -10,9 +10,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { checkAccessPassword } from '../../lib/auth/checkAccessPassword.js';
-import { callModel } from '../../lib/llm/callModel.js';
-import { sendProviderErrorResponse, unusableReply } from '../../lib/llm/ProviderError.js';
-import { sendRefusalErrorResponse } from '../../lib/llm/RefusalError.js';
+import { openModelRequest } from '../../lib/llm/modelRequest.js';
+import { unusableReply } from '../../lib/llm/ProviderError.js';
 import { resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
 import { DEFAULT_PODCAST_LENGTH, podcastLengthInfo } from '../../lib/notebooklm/podcastLength.js';
 import { renderBriefingMarkdown } from '../../lib/notebooklm/renderBriefingMarkdown.js';
@@ -96,6 +95,7 @@ export default async function handler(req, res) {
   const speechAuth = resolveRouteAuth({ password, provider: 'google' });
   if (!speechAuth.ok) return res.status(speechAuth.status).json({ error: speechAuth.error });
 
+  const { callModel, send, fail } = openModelRequest(res);
   try {
     const slots = promptSlots({ ...input, length });
     // Every step opens with the same sources and rules, so that Anthropic
@@ -103,7 +103,7 @@ export default async function handler(req, res) {
     const common = `${await renderPrompt('podcast-common', slots)}\n\n`;
     const task = await renderPrompt(`podcast-${step}`, slots);
     const useCaching = provider === 'anthropic';
-    const { structured, tokensIn, tokensOut, cacheCreateTok, cacheReadTok } = await callModel(
+    const { structured } = await callModel(
       {
         provider,
         model: modelCfg.apiId ?? model,
@@ -118,16 +118,12 @@ export default async function handler(req, res) {
       },
       auth.callMode
     );
-    const usage = { tokensIn, tokensOut, cacheCreateTok, cacheReadTok };
-    if (step !== 'plan') return res.status(200).json({ script: structured, usage });
+    if (step !== 'plan') return send(200, { script: structured });
     if (!structured?.notes?.trim()) {
       throw unusableReply(provider, 'the model returned no plan for the episode');
     }
-    return res.status(200).json({ plan: structured.notes, usage });
+    return send(200, { plan: structured.notes });
   } catch (err) {
-    console.error('[podcast-script] failed:', err);
-    if (sendRefusalErrorResponse(res, err)) return undefined;
-    if (sendProviderErrorResponse(res, err)) return undefined;
-    return res.status(500).json({ error: err.message ?? 'script generation failed' });
+    return fail(err, 'writing the podcast script failed');
   }
 }

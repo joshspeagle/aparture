@@ -169,7 +169,7 @@ describe('episode cost', () => {
   it('prices the voices at 25 tokens a second, before and after the January change', () => {
     const saved = {
       textModel: DEFAULT_MODEL_ID,
-      textUsage: { tokensIn: 0, tokensOut: 0 },
+      textUsage: [{ tokensIn: 0, tokensOut: 0 }],
       speechModel: 'gemini-3.8-flash-tts',
       speechUsage: { tokensIn: 0, tokensOut: 600 * 25 },
     };
@@ -205,7 +205,7 @@ describe('episode cost', () => {
     const cost = (textModel) =>
       episodeCost({
         textModel,
-        textUsage: { tokensIn: 0, tokensOut: 0, cacheCreateTok: 4e6, cacheReadTok: 1e7 },
+        textUsage: [{ cacheCreateTok: 4e6 }, { cacheReadTok: 1e7 }],
         speechModel: 'gemini-3.8-flash-tts',
         speechUsage: { tokensIn: 0, tokensOut: 0 },
       });

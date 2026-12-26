@@ -43,13 +43,15 @@ Next.js reads `.env.local` once when the development server starts. Whenever you
 
 ### `ACCESS_PASSWORD`
 
-`ACCESS_PASSWORD` gates every API route in the application. The web UI sends this password in the `password` field of the JSON request body on `POST` and `PATCH` calls, and in the percent-encoded `x-aparture-password` HTTP header on `GET` and `DELETE` calls (keeping the password out of URL query strings so it never appears in server logs or browser history). Each route compares the supplied value against `process.env.ACCESS_PASSWORD` in constant time and returns `401 Invalid password` on a mismatch. The check fails closed: when `ACCESS_PASSWORD` is unset or empty, every request is rejected. The server never sends `ACCESS_PASSWORD` to the browser; the client stores only what the user entered at login.
+`ACCESS_PASSWORD` gates every API route in the application. The web UI sends this password in the `password` field of the JSON request body on `POST` and `PATCH` calls, and in the percent-encoded `x-aparture-password` HTTP header on `GET` and `DELETE` calls (keeping the password out of URL query strings so it never appears in server logs or browser history). Each route compares the supplied value against `process.env.ACCESS_PASSWORD` in constant time and returns `401 Invalid password` on a mismatch. The check fails closed: when `ACCESS_PASSWORD` is unset or empty, every request is rejected. After ten wrong passwords in quick succession, the server checks one password per second and answers every other attempt with the same `401`, so wait a few seconds before trying again. The server never sends `ACCESS_PASSWORD` to the browser; the client stores only what the user entered at login.
 
 ```bash
 ACCESS_PASSWORD=correct-horse-battery-staple
 ```
 
 A random passphrase of 12 or more characters is well suited for a single-user local or LAN deployment. Because `npm run dev` and `npm start` bind to `127.0.0.1` by default, only the local machine can reach the server unless you pass `npm run dev -- -H 0.0.0.0` to listen on your local network. Do not expose the server directly to the public internet without an external authentication proxy.
+
+The API routes also refuse requests that a page on another website sends through your browser. The server compares the browser's `Sec-Fetch-Site` header, or its `Origin` and `Host` headers, and answers `403` when they show another site. `POST` and `PATCH` requests must have the `application/json` content type. Scripts that send neither header need the password alone. The comparison cannot recognize a site whose domain name has been pointed at your computer (DNS rebinding), and there the password is the only protection. A reverse proxy must forward the original `Host` or set `X-Forwarded-Host` when it serves the app over plain HTTP.
 
 When the headless runner (`node bin/aparture.mjs`, documented in [Running as an agent skill](/add-ons/agent-skill)) invokes the arXiv proxy routes in-process and `ACCESS_PASSWORD` is unset, it generates a random in-memory password for its own process automatically.
 

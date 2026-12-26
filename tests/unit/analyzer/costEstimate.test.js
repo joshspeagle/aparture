@@ -42,6 +42,17 @@ describe('estimateStageCost', () => {
     expect(one.cost).toBeGreaterThan(baseOnly);
   });
 
+  it('applies the long-prompt rate of Haiku 5.5 to single calls, not to the stage', () => {
+    const estimate = (stage, paperCount, modelId) =>
+      estimateStageCost({ stage, paperCount, modelId }).cost;
+    // Ten times cheaper than the comparison model below the limit, and twice above it.
+    const ratio = (stage, papers) =>
+      estimate(stage, papers, 'claude-haiku-5.5') / estimate(stage, papers, PRICED_MODEL);
+    expect(ratio('pdf', 30)).toBeCloseTo(0.1, 10);
+    expect(ratio('briefing', 30)).toBeCloseTo(0.1, 10);
+    expect(ratio('briefing', 45)).toBeCloseTo(0.5, 10);
+  });
+
   it('returns null cost for a model absent from the registry', () => {
     const { cost } = estimateStageCost({
       stage: 'pdf',
@@ -138,8 +149,8 @@ describe('estimateRunCost', () => {
 describe('computeActualCost', () => {
   it('prices accumulated usage per stage and sums the total', () => {
     const { total, byStage, hasUnknownPricing, hasUsage } = computeActualCost({
-      filter: { model: PRICED_MODEL, tokensIn: 1_000_000, tokensOut: 100_000, cacheReadTok: 0 },
-      pdf: { model: PRICED_MODEL, tokensIn: 2_000_000, tokensOut: 200_000, cacheReadTok: 0 },
+      filter: [{ model: PRICED_MODEL, tokensIn: 1_000_000, tokensOut: 100_000, cacheReadTok: 0 }],
+      pdf: [{ model: PRICED_MODEL, tokensIn: 2_000_000, tokensOut: 200_000, cacheReadTok: 0 }],
     });
     expect(hasUsage).toBe(true);
     expect(hasUnknownPricing).toBe(false);
@@ -154,15 +165,17 @@ describe('computeActualCost', () => {
 
   it('bills Anthropic cache reads at one-tenth the input rate', () => {
     const base = computeActualCost({
-      scoring: { model: PRICED_MODEL, tokensIn: 1_000_000, tokensOut: 0, cacheReadTok: 0 },
+      scoring: [{ model: PRICED_MODEL, tokensIn: 1_000_000, tokensOut: 0, cacheReadTok: 0 }],
     });
     const withCache = computeActualCost({
-      scoring: {
-        model: PRICED_MODEL,
-        tokensIn: 1_000_000,
-        tokensOut: 0,
-        cacheReadTok: 1_000_000,
-      },
+      scoring: [
+        {
+          model: PRICED_MODEL,
+          tokensIn: 1_000_000,
+          tokensOut: 0,
+          cacheReadTok: 1_000_000,
+        },
+      ],
     });
     expect(withCache.total - base.total).toBeCloseTo(ANTHROPIC_IN * 0.1, 10);
   });
@@ -170,23 +183,25 @@ describe('computeActualCost', () => {
   it('does not add a cache-read surcharge for non-Anthropic models (already in tokensIn)', () => {
     const openaiModel = 'gpt-5.4-nano';
     const base = computeActualCost({
-      scoring: { model: openaiModel, tokensIn: 1_000_000, tokensOut: 0, cacheReadTok: 0 },
+      scoring: [{ model: openaiModel, tokensIn: 1_000_000, tokensOut: 0, cacheReadTok: 0 }],
     });
     const withCache = computeActualCost({
-      scoring: {
-        model: openaiModel,
-        tokensIn: 1_000_000,
-        tokensOut: 0,
-        cacheReadTok: 500_000,
-      },
+      scoring: [
+        {
+          model: openaiModel,
+          tokensIn: 1_000_000,
+          tokensOut: 0,
+          cacheReadTok: 500_000,
+        },
+      ],
     });
     expect(withCache.total).toBeCloseTo(base.total, 10);
   });
 
   it('marks unknown-priced stages, omits them from the total, keeps them out of cost', () => {
     const { total, byStage, hasUnknownPricing } = computeActualCost({
-      filter: { model: 'mystery-model', tokensIn: 500, tokensOut: 100, cacheReadTok: 0 },
-      pdf: { model: PRICED_MODEL, tokensIn: 1_000_000, tokensOut: 0, cacheReadTok: 0 },
+      filter: [{ model: 'mystery-model', tokensIn: 500, tokensOut: 100, cacheReadTok: 0 }],
+      pdf: [{ model: PRICED_MODEL, tokensIn: 1_000_000, tokensOut: 0, cacheReadTok: 0 }],
     });
     expect(hasUnknownPricing).toBe(true);
     expect(byStage.find((s) => s.stage === 'filter').cost).toBeNull();
@@ -202,10 +217,43 @@ describe('computeActualCost', () => {
 
   it('skips stages whose accumulated usage is all zeros', () => {
     const { hasUsage, byStage } = computeActualCost({
-      filter: { model: PRICED_MODEL, tokensIn: 0, tokensOut: 0, cacheReadTok: 0 },
+      filter: [{ model: PRICED_MODEL, tokensIn: 0, tokensOut: 0, cacheReadTok: 0 }],
     });
     expect(hasUsage).toBe(false);
     expect(byStage).toEqual([]);
+  });
+
+  // Three filter calls and two on the fallback model, as in a run with refusals.
+  it('prices each call of a stage with the model that answered it', () => {
+    const slot = { model: 'claude-haiku-4.5', tokensIn: 30_000, tokensOut: 1000 };
+    const fallback = { ...slot, model: 'claude-opus-5.5' };
+    const cost = (calls) => computeActualCost({ filter: calls }).total;
+    const expected = 3 * cost([slot]) + 2 * cost([fallback]);
+    expect(cost([slot, slot, slot, fallback, fallback])).toBeCloseTo(expected, 10);
+    expect(cost([fallback, slot, fallback, slot, slot])).toBeCloseTo(expected, 10);
+  });
+
+  it('bills Anthropic cache writes at 1.25 times the input rate', () => {
+    const { total } = computeActualCost({
+      scoring: [{ model: PRICED_MODEL, tokensIn: 0, tokensOut: 0, cacheCreateTok: 1_000_000 }],
+    });
+    expect(total).toBeCloseTo(ANTHROPIC_IN * 1.25, 10);
+  });
+
+  it('bills a long Haiku 5.5 prompt at the higher rate, and two short ones at the lower', () => {
+    const { inputPerMTok, outputPerMTok } = MODEL_REGISTRY['claude-haiku-5.5'];
+    const base = (150_000 * inputPerMTok + 2000 * outputPerMTok) / 1e6;
+    const cost = (calls) =>
+      computeActualCost({ briefing: calls.map((c) => ({ model: 'claude-haiku-5.5', ...c })) })
+        .total;
+    const half = { tokensIn: 75_000, tokensOut: 1000 };
+    expect(cost([{ tokensIn: 150_000, tokensOut: 2000 }])).toBeCloseTo(5 * base, 10);
+    expect(cost([half, half])).toBeCloseTo(base, 10);
+    // Cached tokens are part of the prompt.
+    expect(cost([{ tokensIn: 0, tokensOut: 0, cacheReadTok: 100_001 }])).toBeCloseTo(
+      (5 * 0.1 * 100_001 * inputPerMTok) / 1e6,
+      10
+    );
   });
 });
 

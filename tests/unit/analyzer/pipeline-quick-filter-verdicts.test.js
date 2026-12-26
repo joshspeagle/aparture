@@ -1,8 +1,8 @@
 // Verifies the quick-filter client prefers server-validated verdicts over
 // rawResponse (audit P1-3) — the same contract as the score / rescore /
 // analyze-pdf stages. The old inverse preference re-parsed rawResponse,
-// so a thinking-model prose preamble triggered the frontend correction
-// loop (an extra billed LLM call per batch) despite valid verdicts in hand.
+// so a thinking-model prose preamble triggered another billed LLM call per
+// batch despite valid verdicts in hand.
 
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createAnalysisPipeline } from '../../../lib/analyzer/pipeline.js';
@@ -29,7 +29,6 @@ function setupStore(configOverrides = {}) {
         batchSize: 1,
         filterBatchSize: 5,
         scoringBatchSize: 5,
-        maxCorrections: 1,
         maxRetries: 0,
         categoriesToScore: ['YES', 'MAYBE'],
         filterConcurrency: 1,
@@ -57,7 +56,7 @@ describe('pipeline — quick-filter prefers validated verdicts (P1-3)', () => {
   });
 
   test(
-    'validated verdicts win over a non-JSON rawResponse (no correction call fired)',
+    'validated verdicts win over a non-JSON rawResponse (no second call fired)',
     { timeout: 30000 },
     async () => {
       setupStore();
@@ -68,12 +67,10 @@ describe('pipeline — quick-filter prefers validated verdicts (P1-3)', () => {
       });
 
       let filterCalls = 0;
-      let correctionCalls = 0;
       global.fetch = vi.fn(async (url, options) => {
         const body = options?.body ? JSON.parse(options.body) : {};
         if (typeof url === 'string' && url.includes('/api/quick-filter')) {
           filterCalls += 1;
-          if (body.correctionPrompt) correctionCalls += 1;
           // Thinking-enabled models can preface the JSON with prose; the
           // route still returns server-validated verdicts alongside.
           return {
@@ -136,14 +133,13 @@ describe('pipeline — quick-filter prefers validated verdicts (P1-3)', () => {
 
       // Exactly one filter call — the validated verdicts must be used
       // directly, never re-parsed from the prose rawResponse (which would
-      // fail and fire a billed correction call).
-      expect(correctionCalls).toBe(0);
+      // fail and fire another billed call).
       expect(filterCalls).toBe(1);
 
       const { filterResults, processing } = useAnalyzerStore.getState();
       expect(filterResults.yes).toHaveLength(5);
       expect(filterResults.maybe).toHaveLength(0);
-      // No "Initial parse failed" / batch-failure errors. The mocked synthesis
+      // No retry or batch-failure errors. The mocked synthesis
       // failure above is the only one.
       expect(processing.errors).toEqual([
         expect.stringMatching(/The briefing was not written.*not under test/),

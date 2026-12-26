@@ -45,7 +45,7 @@ const savedEpisode = {
   speechModel: 'gemini-3.8-flash-tts',
   speechUsage: { tokensIn: 0, tokensOut: 0 },
   textModel: DEFAULT_MODEL_ID,
-  textUsage: { tokensIn: 0, tokensOut: 0 },
+  textUsage: [{ tokensIn: 0, tokensOut: 0 }],
   check: { verdict: 'NO', flaggedClaims: [] },
 };
 
@@ -71,7 +71,7 @@ beforeEach(() => {
     script: ({ step }) =>
       json({
         ...(step === 'plan' ? { plan: 'a plan' } : { script }),
-        usage: { tokensIn: 1, tokensOut: 1 },
+        usage: [{ tokensIn: 1, tokensOut: 1 }],
       }),
     check: () => json({ verdict: 'NO', justification: 'fine', flaggedClaims: [] }),
     speech: ({ chapter }) => {

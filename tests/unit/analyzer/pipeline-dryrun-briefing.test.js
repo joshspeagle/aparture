@@ -53,7 +53,6 @@ describe('pipeline — dry-run briefing is fully mocked', () => {
           scoringBatchSize: 10,
           // Generous budgets so the mock's cycling failure scenarios
           // (malformed / missing_field / retry_failure / ...) all recover.
-          maxCorrections: 3,
           maxRetries: 4,
           categoriesToScore: ['YES', 'MAYBE'],
         },
@@ -115,6 +114,9 @@ describe('pipeline — dry-run briefing is fully mocked', () => {
       // Dry-run briefings stay identifiable as mock data after the run ends
       // (the TEST MODE chip in BriefingHeader keys off this).
       expect(metadata.testMode).toBe(true);
+
+      // The writing stage does not show the PDF stage's count as its progress.
+      expect(state.processing.progress).toEqual({ current: 0, total: 0 });
 
       // No swallowed briefing failure.
       expect(state.briefingUI.synthesisError).toBeNull();

@@ -5,6 +5,7 @@
 
 import { Lock } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isAbortError } from '../../lib/abort.js';
 import { localDateStr } from '../../lib/dates.js';
 import { DEFAULT_MODEL_ID, MODEL_REGISTRY } from '../../utils/models';
 import { runBriefingGeneration } from '../../lib/analyzer/briefingClient.js';
@@ -83,7 +84,11 @@ export default function App() {
   // Read password before useBriefing so it can be passed in; the store read
   // is cheap and this is a render-time closure.
   const password = useAnalyzerStore((s) => s.password);
-  const seenPapers = useSeenPapers({ password });
+  // Until login the store holds what the reader has typed so far. The hooks that
+  // load data as soon as they have a password must not send it.
+  const isAuthenticated = useAnalyzerStore((s) => s.isAuthenticated);
+  const checkedPassword = isAuthenticated ? password : '';
+  const seenPapers = useSeenPapers({ password: checkedPassword });
   const { recordRun: recordSeenRun } = seenPapers;
 
   // Papers count as seen, and the covered announcement date advances, once
@@ -127,7 +132,7 @@ export default function App() {
     saveError: briefingSaveError,
     retryingUnsaved,
     retryUnsaved,
-  } = useBriefing({ password, onStored: recordStoredBriefing });
+  } = useBriefing({ password: checkedPassword, onStored: recordStoredBriefing });
   const feedback = useFeedback();
 
   // Reverting to a revision undoes every change made at or after it, so the
@@ -207,7 +212,6 @@ export default function App() {
   const filterResults = useAnalyzerStore((s) => s.filterResults);
   const processingTiming = useAnalyzerStore((s) => s.processingTiming);
   const testState = useAnalyzerStore((s) => s.testState);
-  const isAuthenticated = useAnalyzerStore((s) => s.isAuthenticated);
 
   // Flip the tab title while the pipeline waits at a review gate; restores
   // the previous title when processing resumes or ends.
@@ -414,11 +418,12 @@ export default function App() {
       });
 
       if (response.status === 401) {
-        addError('Invalid password');
+        addError('Invalid password. After several wrong tries, wait a few seconds first.');
         return;
       }
       if (!response.ok) {
-        addError('Authentication failed');
+        const reason = (await response.json().catch(() => null))?.error;
+        addError(reason ? `Authentication failed: ${reason}` : 'Authentication failed');
         return;
       }
 
@@ -489,6 +494,10 @@ export default function App() {
     setProcessing((prev) => ({ ...prev, isPaused: false }));
   }, [setProcessing]);
 
+  // While a briefing is written on request, the stage to go back to: the
+  // results view depends on it. Null during a pipeline run.
+  const stageBeforeWritingRef = useRef(null);
+
   const handleStop = useCallback(() => {
     console.log('Stop button clicked - aborting all operations');
 
@@ -499,12 +508,9 @@ export default function App() {
 
     pauseRef.current = false;
 
-    setProcessing((prev) => ({
-      ...prev,
-      isRunning: false,
-      isPaused: false,
-      stage: 'idle',
-    }));
+    const stage = stageBeforeWritingRef.current ?? 'idle';
+    stageBeforeWritingRef.current = null;
+    setProcessing((prev) => ({ ...prev, isRunning: false, isPaused: false, stage }));
 
     setTestState((prev) => ({
       ...prev,
@@ -841,13 +847,14 @@ export default function App() {
   );
 
   // --- Briefing generation ---
-  const handleGenerateBriefing = useCallback(() => {
+  const handleGenerateBriefing = useCallback(async () => {
     // Live store reads (not the subscribed slices) keep this callback stable
     // across run-time updates so the memoized MainArea isn't invalidated.
     const {
       results: liveResults,
       filterResults: liveFilterResults,
       reactContext: liveContext,
+      processing: { stage: stageBefore },
     } = useAnalyzerStore.getState();
 
     // Run-origin signal: results.fromDryRun is stamped by startProcessing on
@@ -868,51 +875,62 @@ export default function App() {
       minimalTest: !!liveResults?.fromTestPapers,
     });
 
-    // Fresh AbortController so Stop (and any future cancel affordance) can
-    // abort a manual generation. Safe to overwrite the ref: the Generate
-    // button is disabled while the pipeline is running.
-    abortControllerRef.current = new AbortController();
+    // Writing counts as a run: Stop reaches it through the shared controller,
+    // and nothing else can start and replace that controller. Safe to overwrite
+    // the ref: the Generate button is disabled while the pipeline is running.
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    stageBeforeWritingRef.current = stageBefore;
+    setProcessing((prev) => ({
+      ...prev,
+      isRunning: true,
+      stage: 'synthesizing',
+      progress: { current: 0, total: 0 },
+    }));
 
-    return runBriefingGeneration({
-      results: liveResults,
-      briefingModel: generationMetadata.briefingModel,
-      pdfModel: config?.pdfModel,
-      quickSummaryModel: config?.quickSummaryModel,
-      quickSummaryConcurrency: config?.quickSummaryConcurrency,
-      maxRetries: config?.maxRetries,
-      briefingRetryOnYes: config.briefingRetryOnYes ?? true,
-      briefingRetryOnMaybe: config.briefingRetryOnMaybe ?? false,
-      editorQuestionsEnabled: config.editorQuestions ?? true,
-      profile,
-      password,
-      // Engagement (stars/dismisses/comments) and the pipeline archive must
-      // reach the synthesizer exactly as they do on the auto-run path.
-      feedbackEvents: liveContext?.feedback?.events ?? [],
-      filterResults: liveFilterResults,
-      saveBriefing: stableSaveBriefingAndSwitch,
-      generationMetadata,
-      setSynthesizing,
-      setSynthesisError,
-      setBriefingCheckResult,
-      setBriefingStage,
-      setQuickSummariesById,
-      setFullReportsById,
-      addStatus,
-      onRefusal: (entry) => useAnalyzerStore.getState().addRefusal(entry),
-      // Per-stage token-usage accumulation, same sink the pipeline uses.
-      onUsage: (stage, model, data) => {
-        if (typeof data?.tokensIn !== 'number' && typeof data?.tokensOut !== 'number') return;
-        useAnalyzerStore.getState().addStageUsage(stage, model, {
-          tokensIn: data.tokensIn ?? 0,
-          tokensOut: data.tokensOut ?? 0,
-          cacheReadTok: data.cacheReadTok ?? 0,
-        });
-      },
-      abortSignal: abortControllerRef.current.signal,
-      // Regenerating over dry-run results must stay fully mocked — real
-      // routes would 401 on a keyless install and bill a configured one.
-      mockTester: fromDryRun ? mockAPITesterRef.current : null,
-    });
+    try {
+      await runBriefingGeneration({
+        results: liveResults,
+        briefingModel: generationMetadata.briefingModel,
+        pdfModel: config?.pdfModel,
+        quickSummaryModel: config?.quickSummaryModel,
+        quickSummaryConcurrency: config?.quickSummaryConcurrency,
+        maxRetries: config?.maxRetries,
+        briefingRetryOnYes: config.briefingRetryOnYes ?? true,
+        briefingRetryOnMaybe: config.briefingRetryOnMaybe ?? false,
+        editorQuestionsEnabled: config.editorQuestions ?? true,
+        profile,
+        password,
+        // Engagement (stars/dismisses/comments) and the pipeline archive must
+        // reach the synthesizer exactly as they do on the auto-run path.
+        feedbackEvents: liveContext?.feedback?.events ?? [],
+        filterResults: liveFilterResults,
+        saveBriefing: stableSaveBriefingAndSwitch,
+        generationMetadata,
+        setSynthesizing,
+        setSynthesisError,
+        setBriefingCheckResult,
+        setBriefingStage,
+        setQuickSummariesById,
+        setFullReportsById,
+        addStatus,
+        onRefusal: (entry) => useAnalyzerStore.getState().addRefusal(entry),
+        // Per-stage token-usage accumulation, same sink the pipeline uses.
+        onUsage: useAnalyzerStore.getState().addStageUsage,
+        abortSignal: controller.signal,
+        // Regenerating over dry-run results must stay fully mocked — real
+        // routes would 401 on a keyless install and bill a configured one.
+        mockTester: fromDryRun ? mockAPITesterRef.current : null,
+      });
+    } catch (err) {
+      if (!isAbortError(err)) throw err;
+    } finally {
+      // After Stop, handleStop has reset the state, and a new run may own it.
+      if (!controller.signal.aborted) {
+        stageBeforeWritingRef.current = null;
+        setProcessing((prev) => ({ ...prev, isRunning: false, stage: stageBefore }));
+      }
+    }
     // Store setters (setSynthesizing etc.) are stable getState() actions.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config, profile, password, stableSaveBriefingAndSwitch]);
