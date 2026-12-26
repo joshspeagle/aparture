@@ -154,7 +154,8 @@ def load_day(run):
     Returns:
         A dict with from, through, categories, papers by number, `complete`
         (the categories that were read on every date), and `pages`: the first
-        and last date of each file that came from a browser.
+        and last date that each file covers. The script reads all dates up to
+        its last one, so its files start at "".
     """
     parts = [load_json(path) for path in sorted(Path(run, "papers").glob("*.json"))]
     if not parts:
@@ -174,7 +175,9 @@ def load_day(run):
         "through": max(dates),
         "categories": list(read),
         "complete": [category for category in read if read[category] == dates],
-        "pages": [(part["from"], part["through"]) for part in parts if part.get("source") == "browser"],
+        "pages": [
+            (part["from"] if part.get("source") == "browser" else "", part["through"]) for part in parts
+        ],
         "papers": papers,
     }
 
@@ -182,18 +185,17 @@ def load_day(run):
 def unread_dates(day, covered):
     """Finds the weekdays for which a browser read no category.
 
-    A page without entries, as on a holiday, has a file too. The script reads
-    all dates at once, so it leaves none out.
+    A page without entries, as on a holiday, has a file too.
 
     Args:
         day: What `load_day` returned.
         covered: The last date that an earlier run covered, or None.
     """
-    if not day["pages"]:
-        return []
     first, last = date.fromisoformat(day["from"]), date.fromisoformat(day["through"])
     if covered:
-        first = min(first, max(covered + timedelta(days=1), last - timedelta(days=MAX_CATCH_UP_DAYS)))
+        # `fetch` counts its limit from the day of the run, up to three days after the last page.
+        oldest = last - timedelta(days=MAX_CATCH_UP_DAYS - 3)
+        first = min(first, max(covered + timedelta(days=1), oldest))
     span = [first + timedelta(days=n) for n in range((last - first).days + 1)]
     weekdays = [each.isoformat() for each in span if each.weekday() < 5]
     return [each for each in weekdays if not any(start <= each <= end for start, end in day["pages"])]
@@ -1449,7 +1451,7 @@ def react(args):
     """Saves reactions, and skips those that the folder already holds."""
     text_in = Path(args.file).read_text(encoding="utf-8-sig") if args.file else sys.stdin.read()
     day, run_id, events, unread = read_reactions(text_in)
-    folder = Path(args.memory)
+    folder = read_memory(args.memory)["folder"]
     run_id = run_id or run_of(folder, day)
     stamp = now_utc()
     new = []
@@ -1470,7 +1472,7 @@ def react(args):
 
 def apply(args):
     """Makes the profile edit of a run's briefing, after the reader accepted it."""
-    folder = Path(args.memory)
+    folder = read_memory(args.memory)["folder"]
     events = [e for e in memory.read_events(folder) if e["run"] and e.get("proposal") == "p1"]
     latest = {e["run"]: e for e in events}
     accepted = [e["run"] for e in events if e is latest[e["run"]] and e.get("decision") == "accept"]

@@ -5,6 +5,7 @@ import subprocess
 import sys
 import time
 import types
+from datetime import date, timedelta
 
 import pytest
 from test_aparture import (
@@ -187,17 +188,39 @@ def test_a_page_that_a_browser_could_not_read_is_covered_by_the_next_run(tmp_pat
         ("2026-12-21", ("2026-12-22", "2026-12-24"), "2026-12-21"),
         ("2026-12-21", ("2026-12-22", "2026-12-23"), "2026-12-23"),
         ("2026-12-18", ("2026-12-21",), "2026-12-21"),  # A weekend has no announcement.
-        ("2026-06-01", ("2026-12-23",), "2026-11-22"),
+        ("2026-06-01", ("2026-12-23",), "2026-11-25"),
         (None, ("2026-12-23",), "2026-12-23"),
     ],
 )
-def test_a_date_without_any_page_is_covered_by_the_next_run(tmp_path, covered, read, through):
+def test_a_date_without_any_page_is_covered_by_the_next_run(tmp_path, capsys, covered, read, through):
     folder, run = make_memory(tmp_path, covered=covered), tmp_path / "run"
     for number, day in enumerate(read):
         papers = [{"id": f"2612.0000{number}", "title": "t", "abstract": ""}]
         part = {"source": "browser", "from": day, "through": day, "categories": [TWO[0]], "papers": papers}
         ap.save_json(run / f"papers/{number}.json", part)
     assert save_quickly(run, folder)["coveredThrough"] == through
+    assert ("No page was read" in capsys.readouterr().out) == (through != read[-1])
+
+
+@pytest.mark.parametrize("today", ["2026-12-21", "2026-12-23", "2026-12-26", "2026-12-27"])
+def test_a_month_read_in_a_browser_is_covered(tmp_path, today):
+    today = date.fromisoformat(today)
+    days = [today - timedelta(days=n) for n in range(1, ap.MAX_CATCH_UP_DAYS)]  # Before today's page.
+    folder, run = make_memory(tmp_path, covered="2026-06-01"), tmp_path / "run"
+    for day in (each.isoformat() for each in days if each.weekday() < 5):
+        part = {"source": "browser", "from": day, "through": day, "categories": [TWO[0]]}
+        ap.save_json(run / f"papers/{day}.json", {**part, "papers": [{"id": "2612.00001", "title": "t"}]})
+    last = max(each for each in days if each.weekday() < 5)
+    assert save_quickly(run, folder)["coveredThrough"] == last.isoformat()
+
+
+def test_a_browser_page_adds_to_what_the_script_read(tmp_path):
+    folder, run = make_memory(tmp_path, covered="2026-12-21"), tmp_path / "run"
+    for source, first in (("script", "2026-12-23"), ("browser", "2026-12-24")):
+        part = {"source": source, "from": first, "through": "2026-12-24", "categories": [TWO[0]]}
+        ap.save_json(run / f"papers/{source}.json", {**part, "papers": [{"id": "2612.00001", "title": "t"}]})
+    # The script's first paper is from the 23rd, but it asked for the 22nd too.
+    assert ap.unread_dates(ap.load_day(run), date(2026, 12, 21)) == []
 
 
 def test_papers_added_to_a_covered_day_are_caught(tmp_path, monkeypatch):
@@ -227,6 +250,16 @@ def test_coverage_and_authors_are_saved(tmp_path):
 
 
 # --- Reactions ---
+
+
+def test_reactions_leave_another_folder_alone(tmp_path):
+    folder = make_memory(tmp_path)
+    ap.save_json(folder / "config.json", {"categories": list(TWO)})
+    with pytest.raises(ap.ApartureError, match="was left alone"):
+        react(folder, "star 1 (2612.00001)")
+    with pytest.raises(ap.ApartureError, match="was left alone"):
+        ap.apply(types.SimpleNamespace(memory=folder))
+    assert memory.read_events(folder) == []
 
 
 def test_a_reaction_follows_the_latest_one(tmp_path):
