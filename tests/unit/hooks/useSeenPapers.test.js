@@ -569,8 +569,7 @@ describe('useSeenPapers — migration-window concurrency (regression: audit-2d)'
     act(() => {
       result.current.recordRun(
         [{ id: 'recorded-during-window.999' }],
-        Date.parse('2026-05-18T00:00:00Z'),
-        '2026-05-18'
+        Date.parse('2026-05-18T00:00:00Z')
       );
     });
     expect(result.current.index['recorded-during-window.999']).toBe('2026-05-18');
@@ -585,8 +584,7 @@ describe('useSeenPapers — migration-window concurrency (regression: audit-2d)'
     // by a wholesale setIndex(pruned) on migration completion).
     expect(result.current.index['recorded-during-window.999']).toBe('2026-05-18');
 
-    // The covered date is the earlier briefing's, so the next run still
-    // catches up on the days between.
+    // The covered date is the earlier briefing's.
     expect(result.current.index._coveredThrough).toBe('2026-05-08');
 
     // localStorage reflects the merged result, not just the migrated set.

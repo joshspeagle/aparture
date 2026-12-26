@@ -61,6 +61,16 @@ async function startWriting() {
   await waitFor(() => expect(writing).not.toBeNull());
 }
 
+it('the papers are called a shortlist once all of them are read', async () => {
+  const [ranked] = store().results.finalRanking;
+  store().setResults({ finalRanking: [ranked, { ...ranked, id: 'b', finalScore: undefined }] });
+  render(<App />);
+  fireEvent.click(button('Pipeline'));
+  expect(screen.getByText('Papers to Analyze (2)')).toBeInTheDocument();
+  act(() => store().setResults({ finalRanking: [ranked] }));
+  expect(screen.getByText('Final Shortlist (1)')).toBeInTheDocument();
+});
+
 describe('while a briefing is written on request', () => {
   it('no run can start, and Stop ends the writing', async () => {
     await startWriting();
@@ -97,6 +107,27 @@ describe('while a briefing is written on request', () => {
     fireEvent.click(button('Open Pipeline'));
     fireEvent.click(button('Settings'));
     expect(line()).toBeNull();
+  });
+
+  it('the errors of a new run show although an earlier one was seen', async () => {
+    await startWriting();
+    await act(async () => writing.resolve({ ok: false, status: 400, json: async () => ({}) }));
+    fireEvent.click(button('Settings'));
+    act(() => store().setProcessing({ errors: [] }));
+    act(() => store().addError('from the next run'));
+    expect(screen.getByText('The Pipeline page shows an error.')).toBeInTheDocument();
+  });
+
+  it('errors that came while Pipeline was open are named when the briefing opens itself', async () => {
+    await startWriting();
+    act(() => store().addError('Failed to analyze paper "Paper two"'));
+    expect(screen.queryByText(/^The Pipeline page shows/)).toBeNull();
+    writing.resolve(respond({ briefing: { executiveSummary: 'e', themes: [], papers: [] } }));
+    await waitFor(() => expect(saved).toBe(1));
+    expect(await screen.findByText('The Pipeline page shows an error.')).toBeInTheDocument();
+    fireEvent.click(button('Open Pipeline'));
+    fireEvent.click(button('Settings'));
+    expect(screen.queryByText(/^The Pipeline page shows/)).toBeNull();
   });
 
   it.each([

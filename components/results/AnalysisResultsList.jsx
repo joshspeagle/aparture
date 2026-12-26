@@ -10,6 +10,9 @@ export default function AnalysisResultsList({ results, abstractOnlyPapers, rende
   // run has chosen papers for PDF analysis, which fills finalRanking. The
   // stage cannot decide this, because it is not stored and a reload loses it.
   const showTwoSections = results.finalRanking.length > 0;
+  // Until every paper is read, finalRanking holds the whole set to read. The
+  // shortlist is cut from it afterwards.
+  const isReading = results.finalRanking.some((p) => p.finalScore == null);
 
   return (
     <Card>
@@ -45,7 +48,7 @@ export default function AnalysisResultsList({ results, abstractOnlyPapers, rende
                 color: 'var(--aparture-info-text)',
               }}
             >
-              Final Shortlist ({results.finalRanking.length})
+              {isReading ? 'Papers to Analyze' : 'Final Shortlist'} ({results.finalRanking.length})
             </h3>
             <div
               style={{

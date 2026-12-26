@@ -299,10 +299,7 @@ export function useSeenPapers({ password = '' } = {}) {
             anyChange = true;
           }
         }
-        // Until the migration has read the earlier briefings, a run can start
-        // without knowing which date they covered. It then leaves the date to
-        // the migration, so the next run still catches up on that gap.
-        if (ready && advanceCovered(next, covered)) anyChange = true;
+        if (advanceCovered(next, covered)) anyChange = true;
         // If nothing changed, return the same reference so React skips
         // re-renders and we avoid an unnecessary persist round-trip.
         if (!anyChange) return prev;
@@ -319,7 +316,7 @@ export function useSeenPapers({ password = '' } = {}) {
         return pruned;
       });
     },
-    [ready, updateIndex]
+    [updateIndex]
   );
 
   return { index, ready, recordRun };
