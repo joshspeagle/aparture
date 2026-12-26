@@ -465,6 +465,7 @@ async function cmdValidate(flags) {
     figureIds.set(id, new Set((rec?.figures ?? []).map((f) => f.id)));
   }
 
+  const feedback = readJsonl(path.join(stateDir, 'feedback.jsonl'));
   const result = validateBriefingV2(briefing, {
     readIds: new Set(selection.read.map((r) => r.id)),
     nearMissPool: new Set(
@@ -473,11 +474,12 @@ async function cmdValidate(flags) {
     titles: new Map(candidates.papers.map((p) => [p.id, p.title])),
     paperText,
     figureIds,
-    feedbackRefs: feedbackRefSet(readJsonl(path.join(stateDir, 'feedback.jsonl'))),
+    feedbackRefs: feedbackRefSet(feedback),
     targets: {
       profile: readText(path.join(stateDir, 'profile.md')),
       learned: readText(path.join(stateDir, 'learned.md')),
     },
+    otherText: [...candidates.papers.map((p) => p.abstract), JSON.stringify(feedback)].join('\n'),
   });
   for (const e of result.errors) log(`error: ${e}`);
   for (const w of result.warnings) log(`warning: ${w}`);

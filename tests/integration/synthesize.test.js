@@ -195,10 +195,11 @@ describe('synthesize API route — deterministic trust checks (P1-4)', () => {
     );
   };
 
-  const run = async () => {
+  const run = async (body = {}) => {
     const { req, res, getResponse } = createMockReqRes({
       profile: 'I study interpretability.',
       papers,
+      ...body,
       provider: 'anthropic',
       model: 'claude-opus-4-6',
       apiKey: 'test-key',
@@ -251,6 +252,27 @@ describe('synthesize API route — deterministic trust checks (P1-4)', () => {
       score: 9.2,
     });
     expect(jsonBody.corrections).toHaveLength(2);
+  });
+
+  it("accepts an id from the reader's profile or notes", async () => {
+    await seed({
+      executiveSummary: 'Both build on arXiv:2310.06825 and arXiv:2401.04088.',
+      themes: [{ title: 't', argument: 'a', paperIds: ['2504.01234', '2504.02345'] }],
+      papers: papers.map(({ arxivId, title, score }) => ({
+        arxivId,
+        title,
+        score,
+        onelinePitch: 'p',
+        whyMatters: 'w',
+      })),
+    });
+    const { statusCode, jsonBody } = await run({
+      profile: 'I follow work on arXiv:2310.06825.',
+      readerNotes: ['Compare with arXiv:2401.04088.'],
+    });
+    expect(statusCode).toBe(200);
+    expect(jsonBody.originalValidationErrors).toBeUndefined();
+    expect(jsonBody.briefing.executiveSummary).toContain('2310.06825');
   });
 
   it('salvages instead of failing when the repair cannot fix an orphan card and a fake id', async () => {

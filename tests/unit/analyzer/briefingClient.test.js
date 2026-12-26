@@ -11,6 +11,7 @@ import { getLLMBarrier, _resetLLMBarriers } from '../../../lib/analyzer/rateLimi
 import { localDateStr } from '../../../lib/dates.js';
 import { MockAPITester } from '../../../lib/analyzer/mockApi.js';
 import { validateBriefing } from '../../../lib/synthesis/validator.js';
+import { PLACEHOLDER_PITCH } from '../../../lib/synthesis/audit.js';
 
 beforeEach(() => {
   _resetLLMBarriers();
@@ -573,7 +574,8 @@ function makeLiveSetters() {
   };
 }
 
-function routeFetch({ checkResponses = null } = {}) {
+// `placeholders`: how many of each draft's cards Aparture had to add.
+function routeFetch({ checkResponses = null, placeholders = [] } = {}) {
   const bodies = { quick: [], synthesize: [], check: [] };
   const pendingChecks = checkResponses ? [...checkResponses] : null;
   vi.spyOn(global, 'fetch').mockImplementation(async (url, options) => {
@@ -589,18 +591,19 @@ function routeFetch({ checkResponses = null } = {}) {
     if (url === '/api/synthesize') {
       bodies.synthesize.push(body);
       const ids = body.papers.map((p) => p.arxivId);
+      const added = placeholders[bodies.synthesize.length - 1] ?? 0;
       return {
         ok: true,
         status: 200,
         json: async () => ({
           briefing: {
-            executiveSummary: 'summary',
+            executiveSummary: `draft ${bodies.synthesize.length}`,
             themes: [{ title: 't', argument: 'a', paperIds: ids }],
-            papers: body.papers.map((p) => ({
+            papers: body.papers.map((p, i) => ({
               arxivId: p.arxivId,
               title: p.title,
               score: 5,
-              onelinePitch: 'pitch',
+              onelinePitch: i < added ? PLACEHOLDER_PITCH : 'pitch',
               whyMatters: 'why',
             })),
           },
@@ -650,10 +653,10 @@ const liveRanking = [
   },
 ];
 
-async function runLive({ checkResponses, ...overrides } = {}) {
+async function runLive({ checkResponses, placeholders, ...overrides } = {}) {
   // cacheLastAnalysisRun warns in the node env (no window) — silence it.
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  const bodies = routeFetch({ checkResponses });
+  const bodies = routeFetch({ checkResponses, placeholders });
   const saveBriefing = vi.fn();
   await runBriefingGeneration({
     results: { finalRanking: liveRanking },
@@ -847,6 +850,103 @@ describe('runBriefingGeneration — a claims check that does not run is reported
     const { bodies } = await runLive({ checkResponses: [failed], addStatus });
     expect(bodies.check).toHaveLength(2);
     expect(addStatus).not.toHaveBeenCalledWith(expect.stringContaining('did not run'));
+  });
+});
+
+describe('runBriefingGeneration — the second draft after a flagged claim', () => {
+  const claim = (n, severity = 'unsupported') => ({
+    excerpt: `excerpt ${n}`,
+    paperArxivId: '2605.0001',
+    severity,
+    concern: `concern ${n}`,
+  });
+  const audit = (verdict, ...flaggedClaims) => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ verdict, justification: 'j', flaggedClaims }),
+  });
+  const run = async (checkResponses, overrides = {}) => {
+    const addStatus = vi.fn();
+    const { bodies, saveBriefing } = await runLive({
+      checkResponses,
+      addStatus,
+      generationMetadata: {},
+      ...overrides,
+    });
+    const [, briefing, metadata] = saveBriefing.mock.calls[0];
+    return { bodies, addStatus, draft: briefing.executiveSummary, metadata };
+  };
+
+  it('tells the writer each flagged claim and shows it the first draft', async () => {
+    const { bodies, draft, metadata } = await run([audit('YES', claim(1), claim(2)), audit('NO')]);
+    expect(bodies.synthesize).toHaveLength(2);
+    const { retryHint } = bodies.synthesize[1];
+    expect(retryHint).toContain('- "excerpt 1" (2605.0001, unsupported): concern 1');
+    expect(retryHint).toContain('- "excerpt 2" (2605.0001, unsupported): concern 2');
+    expect(retryHint).toContain('"executiveSummary": "draft 1"');
+    expect(draft).toBe('draft 2');
+    expect(metadata.hallucinationCheck).toMatchObject({ verdict: 'NO', retried: true });
+  });
+
+  it.each([
+    ['more unsupported claims', [claim(1)], ['YES', claim(1), claim(2)]],
+    ['a worse verdict', [claim(1, 'uncertain')], ['YES', claim(1)]],
+  ])('keeps the first draft when the second has %s', async (_label, flags, second) => {
+    const first = audit(flags[0].severity === 'uncertain' ? 'MAYBE' : 'YES', ...flags);
+    const { bodies, draft, metadata, addStatus } = await run([first, audit(...second)], {
+      briefingRetryOnMaybe: true,
+    });
+    expect(draft).toBe('draft 1');
+    expect(metadata.hallucinationCheck).toMatchObject({ flaggedClaims: flags, retried: false });
+    const { retryNote } = metadata.hallucinationCheck;
+    expect(retryNote).toMatch(/second draft did worse/);
+    expect(addStatus).toHaveBeenCalledWith(retryNote);
+    expect([bodies.synthesize.length, bodies.check.length]).toEqual([2, 2]);
+  });
+
+  it.each([
+    ['keeps the first draft when the second lost a card', [0, 1], [audit('NO')], 'draft 1'],
+    [
+      'takes the second draft when it wrote the missing card',
+      [1, 0],
+      [audit('YES', claim(1), claim(2))],
+      'draft 2',
+    ],
+  ])('%s, whatever the audit says', async (_label, placeholders, second, expected) => {
+    const { bodies, draft } = await run([audit('YES', claim(1)), ...second], { placeholders });
+    expect(draft).toBe(expected);
+    const asksForCard = /no real card for these papers: 2605\.0001\./;
+    if (placeholders[0]) expect(bodies.synthesize[1].retryHint).toMatch(asksForCard);
+    else expect(bodies.synthesize[1].retryHint).not.toMatch(asksForCard);
+  });
+
+  it('keeps the checked first draft when the second cannot be checked', async () => {
+    const failed = { ok: false, status: 502, json: async () => ({ error: 'upstream timeout' }) };
+    const { draft, metadata } = await run([audit('YES', claim(1)), failed, failed]);
+    expect(draft).toBe('draft 1');
+    expect(metadata.hallucinationCheck.verdict).toBe('YES');
+    expect(metadata.hallucinationCheck.retryNote).toContain('could not be checked');
+    expect(metadata).not.toHaveProperty('hallucinationCheckError');
+  });
+
+  it('does not ask for a second draft when no claim was listed', async () => {
+    const { bodies } = await run([audit('MAYBE')], { briefingRetryOnMaybe: true });
+    expect(bodies.synthesize).toHaveLength(1);
+  });
+});
+
+describe('runBriefingGeneration — how much of each paper was read', () => {
+  it('goes to the writer and to the checker', async () => {
+    const [read, other] = liveRanking;
+    const finalRanking = [
+      read,
+      { ...other, deepAnalysis: { summary: 'From text.', source: 'text' } },
+      { ...other, arxivId: '2605.0003', deepAnalysis: null },
+    ];
+    const { bodies } = await runLive({ results: { finalRanking } });
+    const expected = ['full PDF', 'text only', 'abstract only'];
+    expect(bodies.synthesize[0].papers.map((p) => p.readStatus)).toEqual(expected);
+    expect(bodies.check[0].papers.map((p) => p.readStatus)).toEqual(expected);
   });
 });
 

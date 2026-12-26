@@ -3,6 +3,7 @@ import path from 'node:path';
 import { openModelRequest } from '../../lib/llm/modelRequest.js';
 import { resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
 import { unusableReply } from '../../lib/llm/ProviderError.js';
+import { renderTemplate } from '../../lib/llm/renderTemplate.js';
 import { renderSynthesisPrompt } from '../../lib/synthesis/renderPrompt.js';
 import { renderReaderNotesSection } from '../../lib/synthesis/readerNotes.js';
 import { BriefingSchema, toJsonSchema } from '../../lib/synthesis/schema.js';
@@ -84,10 +85,7 @@ export default async function handler(req, res) {
     // `cachePrefix + variableTail === fullPrompt` holds byte-for-byte.
     const papersSlotPos = template.indexOf('{{papers}}');
     const templatePrefix = template.slice(0, papersSlotPos);
-    // Function replacement: a string value would get GetSubstitution semantics
-    // ($$, $&, $`, $') and corrupt LaTeX-bearing profiles — matching
-    // lib/synthesis/renderPrompt.js.
-    const cachePrefix = templatePrefix.replaceAll('{{profile}}', () => profile ?? '');
+    const cachePrefix = renderTemplate(templatePrefix, { profile });
 
     // Optional retry hint from the client-side hallucination
     // check + retry flow. Appended to the prompt so the model knows this is
@@ -154,7 +152,8 @@ export default async function handler(req, res) {
     // the input paper (the model only copies them), duplicates are dropped.
     // Reported in `corrections`, never failed. See lib/synthesis/validator.js.
     const normalized = normalizeBriefing(response.structured, papers);
-    const validation = validateBriefing(normalized.briefing, papers);
+    const readerText = `${profile}\n${notesSuffix}`;
+    const validation = validateBriefing(normalized.briefing, papers, readerText);
     if (validation.ok) {
       send(200, {
         briefing: normalized.briefing,
@@ -170,6 +169,7 @@ export default async function handler(req, res) {
       const repair = await repairBriefing({
         briefing: normalized.briefing,
         inputPapers: papers,
+        readerText,
         callModel: (input) => callModel(input, callMode),
         llmConfig: { provider, model: modelApiId, apiKey },
       });
@@ -188,24 +188,25 @@ export default async function handler(req, res) {
       // away the briefing after all the per-paper spend, salvage the best
       // schema-valid candidate — strip unknown ids, give every left-out
       // paper a labelled card, group unthemed cards — and say so.
-      const candidate = [repairErr?.briefing, normalized.briefing].find(
-        (b) => b && BriefingSchema.safeParse(b).success
-      );
-      if (!candidate) throw repairErr;
-      const salvage = salvageBriefing(candidate, papers);
-      const finalCheck = validateBriefing(salvage.briefing, papers);
-      if (!finalCheck.ok) throw repairErr;
+      // Of the two drafts, keep the one that lost fewer cards (the repaired
+      // one on a tie).
+      const best = [repairErr?.briefing, normalized.briefing]
+        .filter((b) => b && BriefingSchema.safeParse(b).success)
+        .map((candidate) => ({ candidate, ...salvageBriefing(candidate, papers, readerText) }))
+        .filter((s) => validateBriefing(s.briefing, papers, readerText).ok)
+        .sort((a, b) => a.placeholders - b.placeholders)[0];
+      if (!best) throw repairErr;
       console.warn(
         `[synthesize] repair failed (${repairErr?.message ?? repairErr}); salvaged deterministically:`,
-        salvage.actions
+        best.actions
       );
       send(200, {
-        briefing: salvage.briefing,
+        briefing: best.briefing,
         // true when the salvaged candidate is the LLM-repaired briefing,
-        // false when repair produced nothing usable and the first pass was used.
-        repaired: candidate === repairErr?.briefing,
+        // false when the first pass was the better of the two or the only one.
+        repaired: best.candidate === repairErr?.briefing,
         corrections: [...normalized.corrections, ...(repairErr?.corrections ?? [])],
-        salvaged: salvage.actions,
+        salvaged: best.actions,
         repairError: String(repairErr?.message ?? repairErr),
         preflight,
         originalValidationErrors: validation.errors,
