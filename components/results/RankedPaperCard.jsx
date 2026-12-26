@@ -3,7 +3,6 @@
 // of components/shell/App.jsx — where it lived as a module-scope `PaperCard` —
 // and renamed to avoid the name collision with components/briefing/PaperCard.jsx.
 
-import PropTypes from 'prop-types';
 import { memo, useState } from 'react';
 import { shortAuthors } from '../../lib/shortAuthors.js';
 import DuplicateBadge from '../ui/DuplicateBadge.jsx';
@@ -18,7 +17,8 @@ import {
 // cards across re-renders rather than unmount/remount them (which would destroy
 // the inline comment textarea state during active scoring / progress ticks).
 // All closure-captured data (feedback state, callbacks, the run) is now
-// passed explicitly as props.
+// passed explicitly as props. `run` is resultsStamp(results), see
+// lib/analyzer/runInfo.js.
 //
 // Memoized: with stable handler props from App, a card re-renders only when
 // its own paper/feedback props change — not on every progress tick that
@@ -471,36 +471,5 @@ const RankedPaperCard = memo(function RankedPaperCard({
     </div>
   );
 });
-
-RankedPaperCard.propTypes = {
-  paper: PropTypes.shape({
-    id: PropTypes.string.isRequired,
-    title: PropTypes.string.isRequired,
-    authors: PropTypes.arrayOf(PropTypes.string).isRequired,
-    finalScore: PropTypes.number,
-    relevanceScore: PropTypes.number,
-    scoreAdjustment: PropTypes.number,
-    adjustmentReason: PropTypes.string,
-    scoreJustification: PropTypes.string,
-    deepAnalysis: PropTypes.shape({
-      relevanceAssessment: PropTypes.string,
-      summary: PropTypes.string,
-    }),
-  }).isRequired,
-  idx: PropTypes.number.isRequired,
-  showDeepAnalysis: PropTypes.bool.isRequired,
-  starred: PropTypes.bool,
-  dismissed: PropTypes.bool,
-  // resultsStamp(results), see lib/analyzer/runInfo.js.
-  run: PropTypes.shape({
-    runId: PropTypes.string,
-    briefingDate: PropTypes.string.isRequired,
-    testMode: PropTypes.bool.isRequired,
-  }).isRequired,
-  feedbackEvents: PropTypes.array,
-  onStar: PropTypes.func,
-  onDismiss: PropTypes.func,
-  onComment: PropTypes.func,
-};
 
 export default RankedPaperCard;
