@@ -19,7 +19,8 @@ const good = scriptOf('Good');
 const edited = scriptOf('Edited');
 const unspeakable = scriptOf('Unspeakable', { text: 'Is σ lower?' });
 const short = scriptOf('Short', { words: 20 });
-const failure = { status: 500 };
+const failure = { status: 400 }; // one that is not asked for again
+const outage = { status: 500 };
 
 let steps;
 let statuses;
@@ -36,7 +37,9 @@ function serve(...replies) {
     const usage = { tokensIn: 10, tokensOut: 1, cacheReadTok: 100 };
     if (body.step === 'plan') return Response.json({ plan: 'THE PLAN', usage });
     const reply = replies.shift();
-    if (reply === failure) return Response.json({ error: 'overloaded' }, failure);
+    if (reply === failure || reply === outage) {
+      return Response.json({ error: 'overloaded' }, reply);
+    }
     return Response.json({ script: { notes: 'A list.', ...reply }, usage });
   });
 }
@@ -115,6 +118,19 @@ describe('prepareEpisode', () => {
     const { script, lengthNote } = await prepare();
     expect(script.title).toBe(title);
     expect(Boolean(lengthNote)).toBe(noted);
+  });
+
+  it('asks again after a failure that can pass', async () => {
+    vi.useFakeTimers();
+    try {
+      serve(outage, good, edited);
+      const preparing = prepare();
+      await vi.runAllTimersAsync();
+      expect((await preparing).script.title).toBe('Edited');
+      expect(steps.map((s) => s.step)).toEqual(['plan', 'script', 'script', 'edit']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('holds a script whose edit failed until the reader has seen it', async () => {

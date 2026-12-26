@@ -31,6 +31,10 @@ vi.mock('playwright', () => ({
   },
 }));
 
+vi.mock('../../../lib/llm/providerPost.js', () => ({
+  providerPost: async (_url, { body }) => provider(JSON.parse(body)),
+}));
+
 import handler from '../../../pages/api/analyze-pdf.js';
 
 const FIELD = 'A field with enough characters to pass the validation of the route.';
@@ -67,9 +71,7 @@ beforeEach(() => {
   Object.assign(browser, { visited: [], open: 0, mostOpen: 0 });
   arxiv = vi.fn(async () => new Response('%PDF-1.4'));
   provider = vi.fn(async () => answer());
-  vi.stubGlobal('fetch', async (url, init) =>
-    new URL(url).hostname.endsWith('arxiv.org') ? arxiv(url) : provider(JSON.parse(init.body))
-  );
+  vi.stubGlobal('fetch', arxiv);
 });
 
 afterEach(() => {

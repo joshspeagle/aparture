@@ -222,7 +222,7 @@ describe('making an episode', () => {
     await waitFor(() => expect(sent('/api/podcast-script')).toHaveLength(1));
     expect(screen.getByRole('status')).toHaveTextContent('Planning the episode');
     for (const b of screen.getAllByRole('button')) expect(b).toBeDisabled();
-    finish(json({ error: 'stopped' }, 500));
+    finish(json({ error: 'stopped' }, 400));
     await screen.findByRole('alert');
     expect(sent('/api/podcast-script')).toHaveLength(1);
   });
@@ -238,7 +238,7 @@ describe('making an episode', () => {
   });
 
   it('holds a script that could not be checked', async () => {
-    server.check = () => json({ error: 'overloaded' }, 500);
+    server.check = () => json({ error: 'overloaded' }, 400);
     await renderCard();
     fireEvent.click(button('Make episode'));
     await screen.findByText(/could not be checked against the papers/);
@@ -246,7 +246,7 @@ describe('making an episode', () => {
   });
 
   it('keeps the script when the voices fail, and says why', async () => {
-    server.speech = () => json({ error: 'speech is down' }, 500);
+    server.speech = () => json({ error: 'speech is down' }, 400);
     await renderCard();
     fireEvent.click(button('Make episode'));
     expect(await screen.findByRole('alert')).toHaveTextContent('speech is down');

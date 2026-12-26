@@ -6,9 +6,12 @@ import {
   readWav,
   silence,
 } from '../../../lib/podcast/wav.js';
+import { providerPost } from '../../../lib/llm/providerPost.js';
 import { DEFAULT_MODEL_ID, MODEL_REGISTRY } from '../../../utils/models.js';
 import { chapterKey, joinChapters, voiceChapter } from '../../../lib/podcast/voiceChapter.js';
 import { estimateEpisodeCost, episodeCost } from '../../../lib/podcast/cost.js';
+
+vi.mock('../../../lib/llm/providerPost.js', () => ({ providerPost: vi.fn() }));
 
 const RATE = 24000;
 const tone = (seconds, value = 1000) => {
@@ -108,23 +111,12 @@ const speechReply = (extra = {}) => ({
     usageMetadata: { promptTokenCount: 12, candidatesTokenCount: 34 },
   }),
 });
-const errorReply = (status, body = {}) => ({
-  ok: false,
-  status,
-  headers: new Headers(),
-  text: async () => JSON.stringify(body),
-});
-const quota = (retryDelay) =>
-  errorReply(429, {
-    error: { details: [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay }] },
-  });
+const mp3 = { content: { parts: [{ inlineData: { mimeType: 'audio/mpeg', data: 'SUQz' } }] } };
 
 describe('voiceChapter', () => {
-  afterEach(() => vi.unstubAllGlobals());
-
   it('sends one tagged part per turn, with IDs in words and one voice per host', async () => {
     const fetchMock = vi.fn(async () => speechReply());
-    vi.stubGlobal('fetch', fetchMock);
+    providerPost.mockImplementation(fetchMock);
     const { wav, usage } = await voiceChapter(chapter, options);
     expect(usage).toEqual({ tokensIn: 12, tokensOut: 34 });
     expect(readWav(wav).pcm.length).toBe(tone(4).length);
@@ -147,43 +139,15 @@ describe('voiceChapter', () => {
     ]);
   });
 
-  it('waits out a short rate limit for as long as Google asks', async () => {
-    const replies = [quota('23s'), speechReply()];
-    vi.stubGlobal('fetch', async () => replies.shift());
-    const sleep = vi.fn(async () => {});
-    await voiceChapter(chapter, { ...options, sleep });
-    expect(sleep).toHaveBeenCalledExactlyOnceWith(23_000);
-  });
-
-  it('gives a long limit straight back, and stops after four tries', async () => {
-    const sleep = vi.fn(async () => {});
-    const fetchMock = vi.fn(async () => quota('3600s'));
-    vi.stubGlobal('fetch', fetchMock);
-    await expect(voiceChapter(chapter, { ...options, sleep })).rejects.toThrow('429');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-
-    fetchMock.mockImplementation(async () => errorReply(503));
-    await expect(voiceChapter(chapter, { ...options, sleep })).rejects.toThrow('503');
-    expect(fetchMock).toHaveBeenCalledTimes(1 + 4);
-  });
-
-  it('refuses audio that was cut off, blocked, or missing, without asking again', async () => {
-    const sleep = vi.fn();
-    const attempt = (reply) => {
-      const fetchMock = vi.fn(async () => reply);
-      vi.stubGlobal('fetch', fetchMock);
-      return { fetchMock, result: voiceChapter(chapter, { ...options, sleep }) };
-    };
-    for (const [reply, message] of [
-      [speechReply({ finishReason: 'MAX_TOKENS' }), /before the speech was finished/],
-      [speechReply({ finishReason: 'SAFETY' }), /declined/],
-      [speechReply({ content: { parts: [] } }), /no audio/],
-      [speechReply(speechOf(0.5)), /returned 1 s of audio for a chapter of about 4 s/],
-    ]) {
-      const { fetchMock, result } = attempt(reply);
-      await expect(result).rejects.toThrow(message);
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-    }
+  it.each([
+    ['cut off', { finishReason: 'MAX_TOKENS' }, { code: 'OUTPUT_TRUNCATED' }],
+    ['blocked', { finishReason: 'SAFETY' }, { name: 'RefusalError' }],
+    ['missing', { content: { parts: [] } }, { code: 'UNUSABLE_REPLY' }],
+    ['shorter than its text', speechOf(0.5), { code: 'OUTPUT_TRUNCATED' }],
+    ['in a format it cannot read', mp3, { code: 'UNUSABLE_REPLY' }],
+  ])('refuses audio that is %s, and says whether to ask again', async (_, reply, error) => {
+    providerPost.mockImplementation(async () => speechReply(reply));
+    await expect(voiceChapter(chapter, options)).rejects.toMatchObject(error);
   });
 });
 

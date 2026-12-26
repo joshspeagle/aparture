@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom/vitest';
+import https from 'node:https';
 
 // Keep the suite hermetic. A developer's shell (or a sourced .env.local) can
 // export real provider keys, a contact email, a reports directory, or a Google
@@ -18,3 +19,10 @@ for (const name of [
 ]) {
   delete process.env[name];
 }
+
+// Model calls go through node:https (lib/llm/providerPost.js), where stubbing
+// fetch does not reach them. Refuse them here, so that a test which forgets to
+// point PROVIDERS at a local server fails instead of calling a real provider.
+https.request = (url) => {
+  throw new Error(`blocked a live request in a test: ${new URL(url).host}`);
+};
