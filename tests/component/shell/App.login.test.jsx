@@ -76,3 +76,19 @@ it('reports a failed login on the login page alone, to screen readers too', asyn
   fireEvent.click(dark);
   expect(dark).toHaveAttribute('aria-pressed', 'true');
 });
+
+it('offers the models named in .env.local after the login', async () => {
+  const answer = fetch.getMockImplementation();
+  fetch.mockImplementation(async (url, init) =>
+    String(url).includes('/api/named-models')
+      ? { ok: true, status: 200, json: async () => ({ models: ['own-server/qwen3.8:27b'] }) }
+      : answer(url, init)
+  );
+  render(<App />);
+  expect(fetch.mock.calls.flat()).not.toContain('/api/named-models');
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'good' } });
+  fireEvent.submit(screen.getByLabelText('Password'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Settings' }));
+  const options = await screen.findAllByRole('option', { name: /qwen3\.8:27b \(your server\)/ });
+  expect(options.length).toBeGreaterThan(1);
+});

@@ -56,7 +56,7 @@ Star, dismiss, or comment on papers as you read. The Suggest Improvements workfl
 
 ### Web app or agent skill
 
-Run the interactive web application in your browser (mixing Anthropic, OpenAI, Google, and xAI models per stage with keys in `.env.local`), or invoke the built-in `SKILL.md` workflow inside Claude Code, Antigravity, or Codex without separate API keys.
+Run the interactive web application in your browser (mixing Anthropic, OpenAI, Google, xAI, and OpenRouter models, or models on your own server, per stage with settings in `.env.local`), or invoke the built-in `SKILL.md` workflow inside Claude Code, Antigravity, or Codex without separate API keys.
 
 </div>
 

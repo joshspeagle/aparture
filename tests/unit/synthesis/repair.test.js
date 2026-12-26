@@ -173,4 +173,32 @@ describe('repairBriefing', () => {
     expect(prompt).toContain('Scoring note: Matches the dust interest.');
     expect(prompt).toContain('## Summary\n\nA bump.');
   });
+
+  // The reader's profile and notes may name other papers, and the check accepts those.
+  it('lets prose keep a cited paper that no error names', async () => {
+    const inputPapers = ['p1', 'p2'].map((arxivId) => ({ arxivId, abstract: 'text' }));
+    const papers = inputPapers.map(({ arxivId }) => ({
+      arxivId,
+      title: 'x',
+      score: 5,
+      onelinePitch: 'p',
+      whyMatters: 'w',
+    }));
+    const theme = { title: 't', argument: 'Follows 2501.00001.', paperIds: ['p1'] };
+    const briefing = { executiveSummary: 'ok', themes: [theme], papers };
+    const callModel = vi.fn().mockResolvedValue({
+      structured: { ...briefing, themes: [{ ...theme, paperIds: ['p1', 'p2'] }] },
+    });
+    const result = await repairBriefing({
+      briefing,
+      inputPapers,
+      readerText: 'I follow up 2501.00001.',
+      callModel,
+      llmConfig: { provider: 'anthropic', model: 'claude-opus-4-7', apiKey: 'k' },
+    });
+    expect(result.briefing.themes[0].argument).toBe('Follows 2501.00001.');
+    const { prompt } = callModel.mock.calls[0][0];
+    expect(prompt).toContain('may keep another arxivId that the original briefing cites');
+    expect(prompt).not.toContain('including in prose');
+  });
 });

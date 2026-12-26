@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildHotEntry, buildColdEntry } from '../../../lib/session/buildHotEntry.js';
+import { runLogOf, withRunLog } from '../../../lib/session/runLog.js';
+import { initialState } from '../../../stores/analyzerStore.js';
 
 describe('buildHotEntry', () => {
   it('drops allPapers + scoredPapers from results', () => {
@@ -112,5 +114,46 @@ describe('buildColdEntry', () => {
     expect(cold.results.failedPapers).toEqual([
       { id: '2', failureReason: 'Scored as 0 relevance' },
     ]);
+  });
+});
+
+describe('the run log', () => {
+  const stateWith = ({ errors = [], statusLog = [], ...rest }) => {
+    const state = initialState();
+    return { ...state, ...rest, processing: { ...state.processing, errors, statusLog } };
+  };
+
+  it('keeps the newest entries, and its size does not grow with the run', () => {
+    const statusLog = Array.from({ length: 5000 }, (_, i) => `[10:00:00 AM] Scored batch ${i}`);
+    const papers = statusLog.map((title, i) => ({ id: `p${i}`, arxivId: `p${i}`, title }));
+    const refusals = papers.map((p) => ({ stage: 'pdf', scope: p.title, provider: 'xai' }));
+    const log = runLogOf(
+      stateWith({ errors: statusLog, statusLog, refusals, skippedDueToRecaptcha: papers })
+    );
+    expect(log.statusLog.length).toBeGreaterThan(200);
+    expect(log.statusLog).toEqual(statusLog.slice(-log.statusLog.length));
+    expect(log.refusals.at(-1).scope).toBe(statusLog.at(-1));
+    expect(JSON.stringify(log).length).toBeLessThan(75_000);
+  });
+
+  it('cuts a very long message, and never drops it', () => {
+    const { errors, synthesisError } = runLogOf(
+      stateWith({
+        errors: ['short', 'x'.repeat(100_000)],
+        briefingUI: { synthesisError: 'y'.repeat(100_000) },
+      })
+    );
+    expect(errors).toEqual(['short', `${'x'.repeat(4000)}…`]);
+    expect(synthesisError).toHaveLength(4001);
+  });
+
+  it('a damaged log restores as an empty one', () => {
+    const patch = withRunLog(initialState(), { errors: 'text', refusals: null });
+    expect(patch).toMatchObject({
+      processing: { errors: [], statusLog: [], stage: 'idle' },
+      refusals: [],
+      skippedDueToRecaptcha: [],
+      briefingUI: { synthesisError: null },
+    });
   });
 });

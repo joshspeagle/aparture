@@ -6,6 +6,7 @@ import MigrationNotice from './MigrationNotice.jsx';
 import HistoryDropdown from './HistoryDropdown.jsx';
 import ProfileSwitcher from './ProfileSwitcher.jsx';
 import EditorialNotes from './EditorialNotes.jsx';
+import { focusByArrowKey } from '../ui/arrowKeyFocus.js';
 import { historyOf } from '../../lib/profile/history.js';
 
 export default function YourProfile({
@@ -167,6 +168,7 @@ export default function YourProfile({
           <div
             role="tablist"
             aria-label="Profile sections"
+            onKeyDown={(e) => focusByArrowKey(e)?.click()}
             style={{
               display: 'flex',
               gap: 'var(--aparture-space-4)',
@@ -184,6 +186,7 @@ export default function YourProfile({
                 role="tab"
                 id={`profile-tab-${key}`}
                 aria-selected={tab === key}
+                tabIndex={tab === key ? 0 : -1}
                 aria-controls={`profile-panel-${key}`}
                 onClick={() => setTab(key)}
                 className="touch-target"

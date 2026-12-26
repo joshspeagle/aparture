@@ -11,7 +11,9 @@
 
 :root {
   /* Palette (light). --aparture-accent is for fills that carry white text and
-   * for borders; --aparture-accent-text is for text on a surface. */
+   * for borders; --aparture-accent-text is for text on a surface.
+   * --aparture-field-border outlines text boxes and selects, and keeps 3:1 on
+   * every ground. tests/unit/tokens.test.js checks the contrast. */
   --aparture-bg: #fafaf7;
   --aparture-surface: #f4f1ea;
   --aparture-ink: #1a1a1a;
@@ -20,6 +22,7 @@
   --aparture-surface-2: #ede6d5;
   --aparture-border: #d8d4ca;
   --aparture-border-light: #e6e1d6;
+  --aparture-field-border: #86827a;
   --aparture-info-soft: #eff6ff;
   --aparture-info-border: #93c5fd;
   --aparture-info-text: #1e3a8a;
@@ -89,6 +92,7 @@
     --aparture-surface-2: #2a2520;
     --aparture-border: #2e2a26;
     --aparture-border-light: #262320;
+    --aparture-field-border: #736e67;
     --aparture-info-soft: #1a2436;
     --aparture-info-border: #34507a;
     --aparture-info-text: #bcd6f5;
@@ -130,6 +134,7 @@
   --aparture-surface-2: #ede6d5;
   --aparture-border: #d8d4ca;
   --aparture-border-light: #e6e1d6;
+  --aparture-field-border: #86827a;
   --aparture-info-soft: #eff6ff;
   --aparture-info-border: #93c5fd;
   --aparture-info-text: #1e3a8a;
@@ -160,6 +165,7 @@
   --aparture-surface-2: #2a2520;
   --aparture-border: #2e2a26;
   --aparture-border-light: #262320;
+  --aparture-field-border: #736e67;
   --aparture-info-soft: #1a2436;
   --aparture-info-border: #34507a;
   --aparture-info-text: #bcd6f5;

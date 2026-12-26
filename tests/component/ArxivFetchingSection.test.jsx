@@ -1,6 +1,7 @@
 import { it, expect, beforeEach } from 'vitest';
 import { useEffect, useState } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import ArxivFetchingSection from '../../components/settings/sections/ArxivFetchingSection.jsx';
 
 let saved;
@@ -36,4 +37,20 @@ it('shows the days it saved', () => {
   enter('');
   expect(saved).toEqual([]);
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('a group of choices is one tab stop, and the arrow keys choose', async () => {
+  const user = userEvent.setup();
+  const auto = screen.getByRole('radio', { name: 'Auto (recommended)' });
+  const atom = screen.getByRole('radio', { name: 'Atom only' });
+  await user.tab();
+  expect(auto).toHaveFocus();
+  await user.keyboard('{ArrowLeft}');
+  expect(atom).toHaveFocus();
+  expect(atom).toBeChecked();
+  expect(auto).not.toBeChecked();
+  await user.tab();
+  expect(screen.getByRole('radio', { name: 'Submitted only' })).toHaveFocus();
+  await user.tab({ shift: true });
+  expect(atom).toHaveFocus();
 });

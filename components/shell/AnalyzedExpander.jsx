@@ -3,6 +3,8 @@
 // finalRanking. Rendered by MainArea when stage === 'pre-briefing-review' and
 // allAnalyzedPapers.length > finalRanking.length.
 
+import { useLayoutEffect, useRef } from 'react';
+
 /**
  * @param {{
  *   allAnalyzedPapers: Array<object>,
@@ -23,10 +25,22 @@ export default function AnalyzedExpander({
   const extraCount = cutPapers.length;
   const topCount = finalRanking?.length ?? 0;
 
+  // A promoted paper leaves this list, and its button with it. The next row's
+  // button takes the focus, or the last one's.
+  const rootRef = useRef(null);
+  const promotedIdxRef = useRef(null);
+  useLayoutEffect(() => {
+    if (promotedIdxRef.current === null) return;
+    const buttons = [...(rootRef.current?.querySelectorAll('[data-promote]') ?? [])];
+    (buttons[promotedIdxRef.current] ?? buttons.at(-1))?.focus();
+    promotedIdxRef.current = null;
+  }, [extraCount]);
+
   if (extraCount === 0) return null;
 
   return (
     <details
+      ref={rootRef}
       style={{
         marginTop: 'var(--aparture-space-4, 16px)',
         padding: 'var(--aparture-space-3, 12px)',
@@ -53,7 +67,11 @@ export default function AnalyzedExpander({
             <div style={{ marginTop: '4px' }}>
               <button
                 type="button"
-                onClick={() => onPromotePaper(paper)}
+                data-promote
+                onClick={() => {
+                  promotedIdxRef.current = idx;
+                  onPromotePaper(paper);
+                }}
                 style={{
                   fontFamily: 'var(--aparture-font-sans)',
                   fontSize: 'var(--aparture-text-xs)',

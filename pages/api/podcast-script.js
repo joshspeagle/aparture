@@ -23,7 +23,7 @@ import {
   renderListenerProfile,
 } from '../../lib/podcast/notes.js';
 import { renderCheckCorpus } from '../../lib/synthesis/checkCorpus.js';
-import { MODEL_REGISTRY } from '../../utils/models.js';
+import { getModel } from '../../utils/models.js';
 
 export const config = { api: { bodyParser: { sizeLimit: '20mb' } } };
 
@@ -88,7 +88,7 @@ export default async function handler(req, res) {
   if (STEPS[step] && !input[STEPS[step]]) {
     return res.status(400).json({ error: `the ${step} step needs a ${STEPS[step]}` });
   }
-  const modelCfg = MODEL_REGISTRY[model];
+  const modelCfg = getModel(model);
   if (!modelCfg) return res.status(400).json({ error: `unknown model: ${model}` });
 
   const provider = modelCfg.provider.toLowerCase();

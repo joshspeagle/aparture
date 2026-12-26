@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useSeenPapers } from '../../../hooks/useSeenPapers.js';
+import { coveredThrough } from '../../../lib/arxiv/coverage.js';
 
 beforeEach(() => {
   // These tests use fixed May-2026 dates and the hook prunes entries older
@@ -569,8 +570,7 @@ describe('useSeenPapers — migration-window concurrency (regression: audit-2d)'
     act(() => {
       result.current.recordRun(
         [{ id: 'recorded-during-window.999' }],
-        Date.parse('2026-05-18T00:00:00Z'),
-        '2026-05-18'
+        Date.parse('2026-05-18T00:00:00Z')
       );
     });
     expect(result.current.index['recorded-during-window.999']).toBe('2026-05-18');
@@ -585,8 +585,7 @@ describe('useSeenPapers — migration-window concurrency (regression: audit-2d)'
     // by a wholesale setIndex(pruned) on migration completion).
     expect(result.current.index['recorded-during-window.999']).toBe('2026-05-18');
 
-    // The covered date is the earlier briefing's, so the next run still
-    // catches up on the days between.
+    // The covered date is the earlier briefing's.
     expect(result.current.index._coveredThrough).toBe('2026-05-08');
 
     // localStorage reflects the merged result, not just the migrated set.
@@ -594,6 +593,40 @@ describe('useSeenPapers — migration-window concurrency (regression: audit-2d)'
     expect(persisted['recorded-during-window.999']).toBe('2026-05-18');
     expect(persisted['migrated.001']).toBe('2026-05-10');
     expect(persisted._dedupeVersion).toBe(3);
+  });
+
+  // Briefings from before covered dates were saved. A run that starts during the
+  // scan fetches the newest announcement alone and records no covered date.
+  it.each([
+    ['its briefing is saved while the scan goes on', false],
+    ['the page is reloaded and the scan finds its briefing', true],
+  ])('continues from the earlier briefings when %s', async (_label, isScanned) => {
+    const briefings = {
+      old: { date: '2026-05-08', briefing: { papers: [{ arxivId: 'old.001' }] } },
+      older: { date: '2026-05-07', briefing: { papers: [{ arxivId: 'older.001' }] } },
+      ...(isScanned && {
+        during: {
+          date: '2026-05-18',
+          generationMetadata: { coverage: { from: '2026-05-18', through: null } },
+          briefing: { papers: [{ arxivId: 'new.001' }] },
+        },
+      }),
+    };
+    const list = Promise.withResolvers();
+    global.fetch.mockImplementation(async (url) => {
+      const id = String(url).split('/briefings/')[1];
+      if (!id) await list.promise;
+      const body = id ? briefings[id] : { ids: Object.keys(briefings) };
+      return { ok: true, status: 200, json: async () => body };
+    });
+
+    const { result } = renderHook(() => useSeenPapers({ password: 'pw' }));
+    act(() => result.current.recordRun([{ id: 'new.001' }], Date.parse('2026-05-18T00:00:00Z')));
+    list.resolve();
+    await waitFor(() => expect(result.current.ready).toBe(true));
+
+    expect(coveredThrough(result.current.index)).toBe('2026-05-06');
+    expect(result.current.index['new.001']).toBe('2026-05-18');
   });
 
   it('migration completion keeps the EARLIEST date when an ID appears in both window and briefings', async () => {

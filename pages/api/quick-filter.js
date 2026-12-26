@@ -3,8 +3,9 @@ import { extractParsed } from '../../lib/llm/structured/extractParsed.js';
 import { loadRubricPrompt, buildRetryPrompt } from '../../lib/llm/loadRubricPrompt.js';
 import { openModelRequest } from '../../lib/llm/modelRequest.js';
 import { formatPaperBatch } from '../../lib/llm/paperBatch.js';
+import { PROVIDERS } from '../../lib/llm/providers.js';
 import { resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
-import { DEFAULT_MODEL_ID, MODEL_REGISTRY } from '../../utils/models.js';
+import { DEFAULT_MODEL_ID, getModel, providerKeyForModel } from '../../utils/models.js';
 
 // Object-rooted schema (OpenAI strict json_schema rejects top-level arrays).
 // Portable subset only: type/properties/required/items/enum + additionalProperties
@@ -65,8 +66,8 @@ export default async function handler(req, res) {
   } = req.body ?? {};
 
   const modelToUse = model || DEFAULT_MODEL_ID;
-  const modelConfig = MODEL_REGISTRY[modelToUse];
-  const provider = (modelConfig?.provider ?? 'Google').toLowerCase();
+  const modelConfig = getModel(modelToUse);
+  const provider = providerKeyForModel(modelToUse);
   const modelApiId = modelConfig?.apiId ?? modelToUse;
 
   const auth = resolveRouteAuth({
@@ -82,7 +83,7 @@ export default async function handler(req, res) {
   const { apiKey, callMode, isFixture } = auth;
   const cacheable = provider === 'anthropic';
   // A YES/NO/MAYBE verdict needs little reasoning, and thinking bills as output.
-  const lightThinking = provider === 'google' ? { lightThinking: true } : {};
+  const lightThinking = PROVIDERS[provider]?.lightThinking ? { lightThinking: true } : {};
   const expectedCount = (papers ?? []).length;
 
   // Empty batch is a no-op: a real call would render an empty papers section,

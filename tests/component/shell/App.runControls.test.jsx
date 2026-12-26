@@ -61,6 +61,16 @@ async function startWriting() {
   await waitFor(() => expect(writing).not.toBeNull());
 }
 
+it('the papers are called a shortlist once all of them are read', async () => {
+  const [ranked] = store().results.finalRanking;
+  store().setResults({ finalRanking: [ranked, { ...ranked, id: 'b', finalScore: undefined }] });
+  render(<App />);
+  fireEvent.click(button('Pipeline'));
+  expect(screen.getByText('Papers to Analyze (2)')).toBeInTheDocument();
+  act(() => store().setResults({ finalRanking: [ranked] }));
+  expect(screen.getByText('Final Shortlist (1)')).toBeInTheDocument();
+});
+
 describe('while a briefing is written on request', () => {
   it('no run can start, and Stop ends the writing', async () => {
     await startWriting();
@@ -97,6 +107,27 @@ describe('while a briefing is written on request', () => {
     fireEvent.click(button('Open Pipeline'));
     fireEvent.click(button('Settings'));
     expect(line()).toBeNull();
+  });
+
+  it('the errors of a new run show although an earlier one was seen', async () => {
+    await startWriting();
+    await act(async () => writing.resolve({ ok: false, status: 400, json: async () => ({}) }));
+    fireEvent.click(button('Settings'));
+    act(() => store().setProcessing({ errors: [] }));
+    act(() => store().addError('from the next run'));
+    expect(screen.getByText('The Pipeline page shows an error.')).toBeInTheDocument();
+  });
+
+  it('errors that came while Pipeline was open are named when the briefing opens itself', async () => {
+    await startWriting();
+    act(() => store().addError('Failed to analyze paper "Paper two"'));
+    expect(screen.queryByText(/^The Pipeline page shows/)).toBeNull();
+    writing.resolve(respond({ briefing: { executiveSummary: 'e', themes: [], papers: [] } }));
+    await waitFor(() => expect(saved).toBe(1));
+    expect(await screen.findByText('The Pipeline page shows an error.')).toBeInTheDocument();
+    fireEvent.click(button('Open Pipeline'));
+    fireEvent.click(button('Settings'));
+    expect(screen.queryByText(/^The Pipeline page shows/)).toBeNull();
   });
 
   it.each([
@@ -136,6 +167,79 @@ describe('while a briefing is written on request', () => {
     await act(async () => answer(respond({ results: { allPapers: [{ id: 'a' }] } })));
     expect(store().results.allPapers).toEqual([{ id: 'a' }]);
   });
+});
+
+describe('calls that a provider declined', () => {
+  const decline = () => act(() => store().addRefusal({ stage: 'pdf', scope: 'Paper one' }));
+  // The Podcast card has a status line of its own under a briefing.
+  const notices = () =>
+    screen
+      .queryAllByRole('status')
+      .filter((n) => !n.closest('.podcast-card'))
+      .map((n) => n.firstChild.textContent);
+  const openSettings = () => {
+    render(<App />);
+    fireEvent.click(button('Settings'));
+  };
+
+  it('show on the other pages until the reader has opened Pipeline', () => {
+    openSettings();
+    decline();
+    expect(notices()).toEqual(['The Pipeline page shows a call declined by a safety classifier.']);
+    decline();
+    expect(notices()).toEqual(['The Pipeline page shows 2 calls declined by a safety classifier.']);
+    fireEvent.click(button('Open Pipeline'));
+    expect(screen.getByText('2 calls declined by a safety classifier')).toBeInTheDocument();
+    fireEvent.click(button('Settings'));
+    expect(notices()).toEqual([]);
+  });
+
+  it('are named when a finished briefing takes the reader away from Pipeline', async () => {
+    await startWriting();
+    decline();
+    expect(notices()).toEqual([]);
+    writing.resolve(respond({ briefing: { executiveSummary: 'e', themes: [], papers: [] } }));
+    await waitFor(() => expect(saved).toBe(1));
+    expect(notices()).toEqual(['The Pipeline page shows a call declined by a safety classifier.']);
+  });
+
+  it('share one notice with the error of a run that stopped at one', () => {
+    openSettings();
+    decline();
+    act(() => store().addError('Run halted: anthropic declined PDF analysis'));
+    expect(notices()).toEqual(['The Pipeline page shows an error.']);
+    fireEvent.click(button('Open Pipeline'));
+    fireEvent.click(button('Settings'));
+    expect(notices()).toEqual([]);
+  });
+
+  it.each(['fromDryRun', 'fromTestPapers'])('name the test run (%s)', (flag) => {
+    store().setResults({ [flag]: true });
+    openSettings();
+    decline();
+    expect(notices()).toEqual([
+      'The Pipeline page shows a call of a test run declined by a safety classifier.',
+    ]);
+  });
+});
+
+it('the notice about a new briefing goes when a later run starts', async () => {
+  render(<App />);
+  await waitFor(() => expect(store().reactContext.seenPapersReady).toBe(true));
+  fireEvent.click(button('Settings'));
+  await act(() =>
+    store().reactContext.saveBriefing('2026-12-25', { executiveSummary: 'e', papers: [] }, {})
+  );
+  const notice = () => screen.queryByText('Your new briefing is ready.');
+  expect(notice()).toBeInTheDocument();
+  await act(async () => fireEvent.click(button('+ New Briefing')));
+  expect(store().processingTiming.startTime).toBeInstanceOf(Date);
+  expect(notice()).toBeNull();
+  act(() => {
+    store().setProcessing({ isRunning: false });
+  });
+  fireEvent.click(button('Settings'));
+  expect(notice()).toBeNull();
 });
 
 describe('the pages', () => {

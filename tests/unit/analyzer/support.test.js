@@ -1,12 +1,9 @@
 // providerKeyForModel must land on the SAME barrier key the routes signal on
-// a 429: the routes resolve provider as `MODEL_REGISTRY[id]?.provider ??
-// 'Google'` (lowercased downstream), so the client-side acquire key mirrors
-// exactly that — registry provider, else 'google'. A prefix-inference
-// ('claude…' → anthropic) would acquire a barrier no route ever signals.
+// a 429, and the briefing and the podcast name their provider with it. An
+// unknown id counts as Google's, as it does in the routes.
 
 import { describe, it, expect } from 'vitest';
-import { providerKeyForModel } from '../../../lib/analyzer/stages/support.js';
-import { providerForModel, MODEL_REGISTRY } from '../../../utils/models.js';
+import { providerForModel, providerKeyForModel, MODEL_REGISTRY } from '../../../utils/models.js';
 
 describe('providerForModel (utils/models.js)', () => {
   it('returns the registry provider for registered ids', () => {
@@ -22,11 +19,13 @@ describe('providerForModel (utils/models.js)', () => {
   });
 });
 
-describe('providerKeyForModel (stages/support.js)', () => {
+describe('providerKeyForModel (utils/models.js)', () => {
   it('lowercases the registry provider for registered ids', () => {
     expect(providerKeyForModel('claude-haiku-5.5')).toBe('anthropic');
     expect(providerKeyForModel('gemini-helium')).toBe('google');
     expect(providerKeyForModel('gpt-6-luna')).toBe('openai');
+    expect(providerKeyForModel('own-server/qwen3.8:27b')).toBe('own-server');
+    expect(providerKeyForModel('openrouter/z-ai/glm-5.4')).toBe('openrouter');
   });
 
   it("falls back to 'google' for unregistered ids — matching the routes' ?? 'Google'", () => {

@@ -84,6 +84,7 @@ describe('parseOaiRecord', () => {
     expect(paper.abstract).toBe('Abstract text.');
     expect(paper.authors).toEqual(['Alice Author', 'Bob Builder']);
     expect(paper.published).toBe('2026-04-28');
+    expect(paper.submitted).toBe('2026-04-28T12:00:00.000Z');
     expect(paper.updated).toBe('2026-04-29');
     expect(paper.categories).toEqual(['cs.AI', 'cs.LG']);
     expect(paper.pdfUrl).toBe('https://arxiv.org/pdf/2604.10001');

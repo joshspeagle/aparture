@@ -6,7 +6,7 @@ const BORDER = { info: '#3b82f6', danger: '#ef4444' };
 export default function ShellNotice({ tone = 'info', actionLabel, onAction, disabled, children }) {
   return (
     <div
-      role={tone === 'danger' ? 'alert' : 'status'}
+      role="status"
       style={{
         display: 'flex',
         flexWrap: 'wrap',

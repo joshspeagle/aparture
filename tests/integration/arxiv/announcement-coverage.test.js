@@ -5,8 +5,14 @@
 import { describe, it, expect } from 'vitest';
 import { harvest } from '../../../lib/arxiv/ingest.js';
 import { buildHarvestWindow } from '../../../lib/arxiv/window.js';
-import { COVERED_THROUGH_KEY, coveredDate, coveredThrough } from '../../../lib/arxiv/coverage.js';
+import {
+  COVERED_THROUGH_KEY,
+  coverageOf,
+  coveredDate,
+  coveredThrough,
+} from '../../../lib/arxiv/coverage.js';
 import { applyDedupe } from '../../../lib/analyzer/applyDedupe.js';
+import { coverageWithout } from '../../../lib/analyzer/stages/support.js';
 
 const HOUR = 3600e3;
 const DAY = 24 * HOUR;
@@ -33,7 +39,7 @@ function simulateArxiv({ start, end, perHour = 2, noAnnouncement = [], category 
       title: '',
       abstract: '',
       published: isoDay(t),
-      submittedAt: new Date(t).toISOString(),
+      submitted: new Date(t).toISOString(),
       announcedAt,
       announced: isoDay(announcedAt),
       revised: false,
@@ -42,6 +48,16 @@ function simulateArxiv({ start, end, perHour = 2, noAnnouncement = [], category 
     });
   }
   return papers;
+}
+
+// Mulberry32, so that every run of the test sees the same histories.
+function seeded(state) {
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+  };
 }
 
 const ATOM_CAP = 300;
@@ -67,8 +83,8 @@ function createReader({ papers, config = {}, seen = {} }) {
       harvestOaiImpl: async ({ from, until }) => {
         requests.push({ from, until });
         return available
-          .filter((p) => p.announced >= from && (!until || p.announced <= until))
-          .map((p) => ({ ...p }));
+          .map((p) => ({ ...p, announced: p.editedAt <= now ? isoDay(p.editedAt) : p.announced }))
+          .filter((p) => p.announced >= from && (!until || p.announced <= until));
       },
       fetchAtomImpl: async ({ from, until, onTruncated }) => {
         requests.push({ from, until });
@@ -76,13 +92,12 @@ function createReader({ papers, config = {}, seen = {} }) {
         const stamp = (date, time) => (date.length === 10 ? `${date}T${time}` : date);
         const [first, last] = [stamp(from, '00:00'), stamp(until, '23:59')];
         const matches = available.filter(
-          (p) => p.submittedAt >= first && p.submittedAt <= `${last}:00.000Z`
+          (p) => p.submitted >= first && p.submitted <= `${last}:00.000Z`
         );
         if (matches.length > ATOM_CAP) onTruncated?.();
-        return matches.slice(0, ATOM_CAP).map(({ announced: _, ...p }) => ({
-          ...p,
-          published: p.submittedAt,
-        }));
+        return matches
+          .slice(0, ATOM_CAP)
+          .map(({ announced: _, submitted, ...p }) => ({ ...p, published: submitted }));
       },
     });
     const { kept } = applyDedupe(result.papers, seen, true);
@@ -171,6 +186,7 @@ describe('announcement coverage at default settings', () => {
     expect(coverage).toEqual({
       from: '2026-11-30',
       newest: '2026-11-30',
+      latest: '2026-11-30',
       through: '2026-11-30',
     });
   });
@@ -239,6 +255,61 @@ describe('announcement coverage at default settings', () => {
     expect(neverShown(papers, seen, inScope)).toEqual([]);
   });
 
+  // OAI gives an edited record the day of its edit, on days without an
+  // announcement too. Each history has a holiday with one edit a day, and a
+  // reader who skips days and switches between the two sources.
+  it('loses nothing when the source changes around a long holiday', async () => {
+    const lost = [];
+    for (let seed = 1; seed <= 60; seed++) {
+      const random = seeded(seed);
+      const days = (from, count) =>
+        Array.from({ length: count }, (_, i) => Date.parse(from) + i * DAY);
+      const holiday = days(`2026-12-0${1 + Math.floor(random() * 4)}`, 5);
+      const history = simulateArxiv({
+        start: '2026-11-16T00:00:00Z',
+        end: '2026-12-12T00:00:00Z',
+        perHour: 0.25,
+        noAnnouncement: holiday.map(isoDay),
+      });
+      for (const day of holiday) {
+        const known = history.filter((p) => p.announcedAt < day && !p.editedAt);
+        known.at(-1 - Math.floor(random() * 9)).editedAt = day + HOUR;
+      }
+      const seen = {};
+      const readers = ['oai-only', 'atom-only'].map((arxivIngestion) =>
+        createReader({ papers: history, seen, config: { arxivIngestion, lookbackExtensions: [] } })
+      );
+      await readers[0].run('2026-11-27T12:00:00Z');
+      for (const day of days('2026-11-28', 14)) {
+        if (random() < 0.5) await readers[Math.floor(random() * 2)].run(day + 12 * HOUR);
+      }
+      await readers[1].run('2026-12-12T12:00:00Z');
+      const missed = neverShown(history, seen, { after: '2026-11-27', before: '2026-12-11' });
+      if (missed.length > 0) lost.push(seed);
+    }
+    expect(lost).toEqual([]);
+  });
+
+  it('returns a paper of a delayed batch that failed scoring, from either source', async () => {
+    const history = simulateArxiv({
+      start: '2026-11-16T00:00:00Z',
+      end: '2026-12-08T00:00:00Z',
+      noAnnouncement: ['2026-12-01', '2026-12-02'],
+    });
+    const seen = { [COVERED_THROUGH_KEY]: '2026-12-01' };
+    const oai = createReader({ papers: history, seen });
+    const atom = createReader({ papers: history, seen, config: { arxivIngestion: 'atom-only' } });
+    const { kept, coverage } = await oai.run('2026-12-04T12:00:00Z');
+    // Atom's estimate for this paper is Dec 2.
+    const failed = kept.find((p) => p.submitted === '2026-12-01T12:00:00.000Z');
+    expect(failed.announced).toBe('2026-12-04');
+    delete seen[failed.id];
+    seen[COVERED_THROUGH_KEY] = coverageWithout([failed], coverageOf(kept, coverage)).through;
+
+    const next = await atom.run('2026-12-06T12:00:00Z');
+    expect(next.kept.map((p) => p.id)).toContain(failed.id);
+  });
+
   it('misses nothing with "Include updates" and fill-ups off', async () => {
     const reader = createReader({
       papers,
@@ -255,6 +326,7 @@ describe('announcement coverage: records that are not plain new papers', () => {
     ...papers[0],
     id,
     published,
+    submitted: `${published}T00:00:00.000Z`,
     announced,
     announcedAt: Date.parse(`${announced}T01:00:00Z`),
     ...extra,
@@ -270,6 +342,32 @@ describe('announcement coverage: records that are not plain new papers', () => {
     const reader = createReader({ papers: [...papers, ...extra] });
     await runWeekdays(reader, '2026-11-16T12:00:00Z', '2026-11-20T12:00:00Z');
     expect(extra.filter((p) => reader.seen[p.id]).map((p) => p.id)).toEqual(['held']);
+  });
+
+  it('goes back to the announcement of a held paper that failed scoring', () => {
+    const held = record('held', '2026-11-03', '2026-11-19');
+    const coverage = { from: '2026-11-18', start: '2026-11-01', through: '2026-11-20' };
+    expect(coverageWithout([held], coverage).through).toBe('2026-11-19');
+  });
+
+  it('goes back no further than the first announcement of the run', async () => {
+    // Held for six days. The batches in between were never screened.
+    const held = record('held', '2026-11-12', '2026-11-19');
+    const reader = createReader({
+      papers: [...papers, held],
+      config: { lookbackExtensions: [] },
+    });
+    const { kept, coverage } = await reader.run('2026-11-19T12:00:00Z');
+    const failed = kept.filter((p) => p.id === 'held');
+    delete reader.seen.held;
+    reader.seen[COVERED_THROUGH_KEY] = coverageWithout(failed, coverageOf(kept, coverage)).through;
+    const next = await reader.run('2026-11-20T12:00:00Z');
+    expect(new Set(next.kept.map((p) => p.announced))).toEqual(
+      new Set(['2026-11-19', '2026-11-20'])
+    );
+    expect(next.kept.filter((p) => p.announced === '2026-11-19').map((p) => p.id)).toEqual([
+      'held',
+    ]);
   });
 
   it('counts a hold of up to 30 days', async () => {
@@ -296,8 +394,10 @@ describe('announcement coverage: records that are not plain new papers', () => {
       papers: [...papers, edit],
       config: { lookbackExtensions: [] },
     });
-    const { kept } = await reader.run('2026-11-14T12:00:00Z');
+    const { kept, coverage } = await reader.run('2026-11-14T12:00:00Z');
     expect(new Set(kept.map((p) => p.announced))).toEqual(new Set(['2026-11-13', '2026-11-14']));
+    // The next run continues from the announcement, since no batch came with the edit.
+    expect(coverage).toMatchObject({ latest: '2026-11-13', through: '2026-11-13' });
   });
 
   it('does not take a weekend for an announcement when the last submissions were edited', async () => {
@@ -312,6 +412,34 @@ describe('announcement coverage: records that are not plain new papers', () => {
     const friday = edited.filter((p) => p.announced === '2026-11-13').map((p) => p.id);
     expect(friday.length).toBeGreaterThan(5);
     expect(kept.map((p) => p.id)).toEqual(expect.arrayContaining(friday));
+  });
+
+  // Both papers were submitted on Tuesday, before and after the cutoff.
+  it.each(['oai-only', 'atom-only'])(
+    'tells two small batches with one submission date apart (%s)',
+    async (arxivIngestion) => {
+      const two = [
+        record('wednesday', '2026-11-10', '2026-11-11', { submitted: '2026-11-10T15:00:00.000Z' }),
+        record('thursday', '2026-11-10', '2026-11-12', { submitted: '2026-11-10T20:00:00.000Z' }),
+      ];
+      const reader = createReader({ papers: two, config: { arxivIngestion } });
+      const { coverage } = await reader.run('2026-11-12T12:00:00Z', { since: '2026-11-10' });
+      expect(coverage.latest).toBe('2026-11-12');
+    }
+  );
+
+  it('counts the batch after a delayed one whose last paper was edited', async () => {
+    // Nothing on the 11th and 12th. The delayed batch comes on the 13th.
+    const at = (id, submitted, announced) =>
+      record(id, submitted.slice(0, 10), announced, { submitted });
+    const list = [
+      at('before', '2026-11-09T15:00:00.000Z', '2026-11-10'),
+      at('delayed', '2026-11-10T15:00:00.000Z', '2026-11-13'),
+      at('delayed-last', '2026-11-12T15:00:00.000Z', '2026-11-16'),
+    ];
+    const reader = createReader({ papers: list });
+    const { coverage } = await reader.run('2026-11-16T12:00:00Z', { since: '2026-11-09' });
+    expect(coverage.latest).toBe('2026-11-13');
   });
 
   it('does not take a holiday with metadata edits alone for an announcement', async () => {

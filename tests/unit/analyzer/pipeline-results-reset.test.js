@@ -73,6 +73,8 @@ describe('pipeline — results reset at run start (P1-2)', () => {
         failedPapers: [{ id: 'stale-failed' }],
         allAnalyzedPapers: [{ id: 'stale-analyzed' }],
       });
+      useAnalyzerStore.getState().setSynthesisError('stale error');
+      useAnalyzerStore.getState().setBriefingCheckResult({ verdict: 'YES' });
 
       const pipeline = createAnalysisPipeline({
         abortControllerRef: { current: new AbortController() },
@@ -114,6 +116,10 @@ describe('pipeline — results reset at run start (P1-2)', () => {
       expect(results.allAnalyzedPapers).toBeUndefined();
       // Core keys reflect the new run, not the stale one.
       expect(results.allPapers.map((p) => p.id)).not.toContain('stale-all');
+      expect(useAnalyzerStore.getState().briefingUI).toMatchObject({
+        synthesisError: null,
+        briefingCheckResult: null,
+      });
       expect(results.scoredPapers).toEqual([]);
       expect(results.finalRanking).toEqual([]);
     }
@@ -135,6 +141,8 @@ describe('pipeline — results reset at run start (P1-2)', () => {
         finalRanking: [{ id: 'prev-final' }],
         availablePapers: [{ id: 'prev-available' }],
       });
+      useAnalyzerStore.getState().setSynthesisError('previous error');
+      useAnalyzerStore.getState().setBriefingCheckResult({ verdict: 'YES' });
 
       const pipeline = createAnalysisPipeline({
         abortControllerRef: { current: new AbortController() },
@@ -156,6 +164,10 @@ describe('pipeline — results reset at run start (P1-2)', () => {
       expect(results.allPapers).toEqual([{ id: 'prev-all' }]);
       expect(results.scoredPapers).toEqual([{ id: 'prev-scored' }]);
       expect(results.availablePapers).toEqual([{ id: 'prev-available' }]);
+      expect(useAnalyzerStore.getState().briefingUI).toMatchObject({
+        synthesisError: 'previous error',
+        briefingCheckResult: { verdict: 'YES' },
+      });
     }
   );
 

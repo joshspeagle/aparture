@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isAbortError } from '../../lib/abort.js';
 import { localDateStr } from '../../lib/dates.js';
-import { DEFAULT_MODEL_ID, MODEL_REGISTRY } from '../../utils/models';
+import { DEFAULT_MODEL_ID, providerKeyForModel } from '../../utils/models';
 import { runBriefingGeneration } from '../../lib/analyzer/briefingClient.js';
 import { buildGenerationMetadata } from '../../lib/analyzer/generationMetadata.js';
 import { exportAnalysisReport } from '../../lib/analyzer/exportReport.js';
@@ -22,6 +22,7 @@ import {
 } from '../../hooks/useAnalyzerPersistence.js';
 import { useAnalyzerStore } from '../../stores/analyzerStore.js';
 import { useGateTitle } from '../../hooks/useGateTitle.js';
+import { usePipelineNotice } from '../../hooks/usePipelineNotice.js';
 import { useProfile } from '../../hooks/useProfile.js';
 import { useBriefing } from '../../hooks/useBriefing.js';
 import { buildReactionIndex, samePartition, useFeedback } from '../../hooks/useFeedback.js';
@@ -29,6 +30,7 @@ import { useSeenPapers } from '../../hooks/useSeenPapers.js';
 import { useAutoProposals } from '../../hooks/useAutoProposals.js';
 import { runProposalRound } from '../../lib/profile/runProposalRound.js';
 import { longGap } from '../../lib/arxiv/coverage.js';
+import { encodePasswordHeader } from '../../lib/auth/passwordHeader.js';
 import { papersFromBriefing } from '../../lib/seenPapers/papersFromBriefing.js';
 import Sidebar from './Sidebar.jsx';
 import MobileTopBar from './MobileTopBar.jsx';
@@ -191,6 +193,16 @@ export default function App() {
       : null;
   const [loadedBriefing, setLoadedBriefing] = useState({ id: null, entry: null, error: null });
   const [loadAttempt, setLoadAttempt] = useState(0);
+  // The menus in Settings also list the models named in .env.local.
+  useEffect(() => {
+    if (!checkedPassword) return;
+    fetch('/api/named-models', {
+      headers: { 'x-aparture-password': encodePasswordHeader(checkedPassword) },
+    })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+      .then(({ models = [] }) => useAnalyzerStore.getState().setNamedModels(models))
+      .catch((err) => console.warn('[App] could not list the named models:', err.message));
+  }, [checkedPassword]);
   useEffect(() => {
     if (!viewedBriefingId) return;
     let cancelled = false;
@@ -247,18 +259,15 @@ export default function App() {
   // the previous title when processing resumes or ends.
   useGateTitle(processing.stage);
   // What a reader on another page has to know about the run.
-  const isGateWaiting = processing.stage.endsWith('-review');
-  const errorCount = processing.errors.length;
-  const [seenErrorCount, setSeenErrorCount] = useState(0);
-  if (errorCount < seenErrorCount || (activeView === 'pipeline' && errorCount > seenErrorCount)) {
-    setSeenErrorCount(errorCount);
-  }
-  let pipelineNeeds = null;
-  if (activeView !== 'pipeline') {
-    if (isGateWaiting) pipelineNeeds = 'The run is waiting for your review.';
-    else if (errorCount <= seenErrorCount) pipelineNeeds = null;
-    else if (errorCount === 1) pipelineNeeds = 'The Pipeline page shows an error.';
-    else if (errorCount > 1) pipelineNeeds = `The Pipeline page shows ${errorCount} errors.`;
+  const pipelineNotice = usePipelineNotice(activeView === 'pipeline');
+
+  // Every run gets a new start time, which takes back the notice about an
+  // earlier briefing.
+  const runStart = processingTiming.startTime;
+  const [noticedRunStart, setNoticedRunStart] = useState(runStart);
+  if (runStart !== noticedRunStart) {
+    setNoticedRunStart(runStart);
+    if (runStart) setReadyBriefingId(null);
   }
 
   // MS (score-review gate) state.
@@ -327,6 +336,9 @@ export default function App() {
     );
     setActiveView((view) => (AUTO_SWITCH_VIEWS.has(view) && !hasText ? `briefing:${newId}` : view));
     setReadyBriefingId(newId);
+    // The run's errors leave the view with this switch, and nobody may have been
+    // at the screen while they were in it.
+    if (AUTO_SWITCH_VIEWS.has(activeView)) pipelineNotice.announceAgain();
     // After a real briefing, maybe prepare profile proposals for the reader
     // (lib/profile/runProposalRound.js): one briefing-model call when the
     // pending feedback adds up; nothing changes until the reader accepts.
@@ -1131,7 +1143,7 @@ export default function App() {
                   width: '100%',
                   padding: '12px 16px',
                   background: 'var(--aparture-bg)',
-                  border: '1px solid var(--aparture-hairline)',
+                  border: '1px solid var(--aparture-field-border)',
                   borderRadius: '4px',
                   fontFamily: 'var(--aparture-font-sans)',
                   fontSize: 'var(--aparture-text-sm)',
@@ -1227,6 +1239,7 @@ export default function App() {
         onDeleteBriefing={handleDeleteBriefing}
         onToggleArchive={toggleArchive}
         mobileOpen={mobileSidebarOpen}
+        onMobileClose={closeMobileSidebar}
       />
 
       {/* Scrim behind the open drawer — tap to close (mobile only). */}
@@ -1250,13 +1263,13 @@ export default function App() {
               This browser holds the only copy, so keep its site data.
             </ShellNotice>
           )}
-          {pipelineNeeds && (
+          {pipelineNotice.text && (
             <ShellNotice
-              tone={isGateWaiting ? 'info' : 'danger'}
+              tone={pipelineNotice.isGate ? 'info' : 'danger'}
               actionLabel="Open Pipeline"
               onAction={() => setActiveView('pipeline')}
             >
-              {pipelineNeeds}
+              {pipelineNotice.text}
             </ShellNotice>
           )}
           {readyBriefingId !== null && briefingHistory.some((b) => b.id === readyBriefingId) && (
@@ -1373,9 +1386,7 @@ export default function App() {
         briefingHistory={briefingHistory}
         loadBriefing={loadBriefing}
         briefingModel={config.briefingModel ?? config.pdfModel ?? DEFAULT_MODEL_ID}
-        provider={(
-          MODEL_REGISTRY[config.briefingModel ?? config.pdfModel]?.provider ?? 'Google'
-        ).toLowerCase()}
+        provider={providerKeyForModel(config.briefingModel ?? config.pdfModel)}
         password={password}
         rejectedSuggestions={profile?.rejectedSuggestions ?? []}
         preset={autoProposals.pending}

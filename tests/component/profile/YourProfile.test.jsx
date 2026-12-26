@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import YourProfile from '../../../components/profile/YourProfile.jsx';
 
@@ -153,5 +154,19 @@ describe('YourProfile', () => {
     render(<Harness {...defaultProps} disabled />);
     expect(screen.getByRole('textbox')).toHaveAttribute('readonly');
     expect(screen.getByRole('button', { name: /suggest improvements/i })).toBeDisabled();
+  });
+
+  it('the sections are one tab stop, and Left and Right switch between them', async () => {
+    const user = userEvent.setup();
+    render(<Harness {...defaultProps} />);
+    const [profileTab, notesTab] = screen.getAllByRole('tab');
+    profileTab.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(profileTab).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(notesTab).toHaveFocus();
+    expect(notesTab).toHaveAttribute('aria-selected', 'true');
+    expect([profileTab.tabIndex, notesTab.tabIndex]).toEqual([-1, 0]);
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('id', 'profile-panel-notes');
   });
 });

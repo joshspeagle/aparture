@@ -16,7 +16,7 @@ The podcast workflow is an optional add-on, and many researchers rely solely on 
 Both routes share two settings at the top of the card:
 
 - **Length:** Select **Short** (approximately 5–8 minutes), **Default** (approximately 10–15 minutes), or **Long** (approximately 20–30 minutes). In Gemini Notebook, **Short** covers 1–2 themes with 2–3 papers in depth, **Default** covers 2–3 themes with 4–6 papers, and **Long** covers 3–4 themes with 6–9 papers, or fewer on a small day. Papers you starred are added even past these counts, as brief mentions. Aparture's own episodes cover 2–3, 3–5, or 5–8 papers, and choose them for the question they help answer.
-- **Model:** Choose the text model that writes the episode script or the notebook's `discussion-guide.md` (populated from `AVAILABLE_MODELS` and defaulting to `gemini-helium`). Because outlining an episode is a cross-paper synthesis task, select a capable synthesis model ([Model selection](/concepts/model-selection)).
+- **Model:** Choose the text model that writes the episode script or the notebook's `discussion-guide.md` (the same list as in Settings, defaulting to `gemini-helium`). Because outlining an episode is a cross-paper synthesis task, select a capable synthesis model ([Model selection](/concepts/model-selection)).
 
 Editorial notes with the **Podcast** scope reach both routes ([Editorial notes](/using/writing-a-profile#editorial-notes)).
 

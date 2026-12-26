@@ -8,7 +8,7 @@ import {
   renderSuggestPrompt,
   validateNonOverlappingChanges,
 } from '../../lib/profile/suggestPrompt.js';
-import { MODEL_REGISTRY } from '../../utils/models.js';
+import { getModel } from '../../utils/models.js';
 import {
   MAX_NOTES_PER_SCOPE,
   NOTE_SCOPES,
@@ -256,7 +256,7 @@ export default async function handler(req, res) {
   // Resolve briefingModel (user-facing ID) → apiId. If briefingModel is already
   // an apiId or unknown, fall through to using the provided value directly so
   // tests can pass apiIds directly.
-  const registryEntry = MODEL_REGISTRY[briefingModel];
+  const registryEntry = getModel(briefingModel);
   const modelApiId = registryEntry?.apiId ?? briefingModel;
 
   const { callModel, send, fail } = openModelRequest(res);

@@ -25,13 +25,15 @@ Clicking **Check API Setup** probes every provider configured in your active mod
 - **Google:** Sends the adapter's formatted message payload to the Gemini API's free `countTokens` endpoint, verifying your API key, model ID, and message syntax.
 - **OpenAI:** Queries the OpenAI model metadata endpoint to verify your API key and model ID (because OpenAI does not expose a free count-tokens endpoint, full request syntax is verified during the Minimal API Test).
 - **xAI:** Queries the Grok API's model endpoint to verify your API key and model ID. The Minimal API Test verifies the request syntax.
+- **OpenRouter:** Looks up your key and the model's list of hosts. The Syntax column shows whether at least one host can hold replies to a JSON schema.
+- **Your own server:** Asks the server for its list of models and looks for yours in it.
 
-Each slot's result row reports **Key**, **Model**, and **Syntax** status alongside the provider's error message if a check fails; a dash in a column indicates that the free probe does not cover that check (such as the Syntax column for OpenAI and xAI).
+Each slot's result row reports **Key**, **Model**, and **Syntax** status alongside the provider's error message if a check fails; a dash in a column indicates that the free probe does not cover that check (such as the Syntax column for OpenAI, xAI, and your own server).
 
 ### What it does not validate
 
-- **OpenAI and xAI structured request shape:** Exercised by the Minimal API Test below.
-- **Prepaid billing balance and rate-limit quotas:** An API key can authenticate against the metadata probe and still fail a billed request (OpenAI answers `429 insufficient_quota`, xAI answers `403`), which the Minimal API Test catches.
+- **Structured request shape on OpenAI, xAI, and your own server:** Exercised by the Minimal API Test below.
+- **Prepaid billing balance and rate-limit quotas:** An API key can authenticate against the metadata probe and still fail a billed request (OpenAI answers `429 insufficient_quota`, xAI answers `403`, OpenRouter answers `402`), which the Minimal API Test catches.
 - **Provider latency, PDF downloads, and response parsing:** Verified during the Minimal API Test.
 
 If any row fails in the API Setup Check, update the key in `.env.local` (and restart `npm run dev`) or change the model slot in Settings, then click **Check API Setup** again.

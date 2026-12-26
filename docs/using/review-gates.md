@@ -63,7 +63,7 @@ _Gate 1 on a dry run displays the bucket counts in the banner above the YES, MAY
 
 ### What you see
 
-Each paper row displays its title, author list, arXiv link, expandable abstract, one-sentence italic summary, and _"Verdict reasoning:"_ justification alongside three clickable verdict pills (<span class="verdict is-yes">YES</span>, <span class="verdict is-maybe">MAYBE</span>, and <span class="verdict is-no">NO</span>). The active verdict pill is filled while the other two are outlined. Clicking an outlined pill moves the paper into that bucket and marks the pill with a `⇄` override indicator. From the keyboard, Tab reaches the active pill of a row, the arrow keys move between its three pills, and Space sets the verdict.
+Each paper row displays its title, author list, arXiv link, expandable abstract, one-sentence italic summary, and _"Verdict reasoning:"_ justification alongside three clickable verdict pills (<span class="verdict is-yes">YES</span>, <span class="verdict is-maybe">MAYBE</span>, and <span class="verdict is-no">NO</span>). The active verdict pill is filled while the other two are outlined. Clicking an outlined pill moves the paper into that bucket and marks the pill with a `⇄` override indicator. From the keyboard, Tab reaches the active pill of a row, the arrow keys move between its three pills, and Space sets the verdict. The focus follows the paper to its new bucket.
 
 Clicking <span class="ui-action">Continue to scoring →</span> advances the pipeline to Stage 3 using the updated bucket assignments.
 
