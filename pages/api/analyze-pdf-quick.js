@@ -1,8 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { callModel } from '../../lib/llm/callModel.js';
-import { sendProviderErrorResponse } from '../../lib/llm/ProviderError.js';
-import { sendRefusalErrorResponse } from '../../lib/llm/RefusalError.js';
+import { openModelRequest } from '../../lib/llm/modelRequest.js';
 import { checkRoutePassword, resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
 import { MODEL_REGISTRY } from '../../utils/models.js';
 
@@ -46,6 +44,7 @@ export default async function handler(req, res) {
   }
   const { apiKey, callMode } = auth;
 
+  const { callModel, send, fail } = openModelRequest(res);
   try {
     const templatePath = path.resolve(process.cwd(), 'prompts', 'analyze-pdf-quick.md');
     const template = await fs.readFile(templatePath, 'utf8');
@@ -89,18 +88,8 @@ export default async function handler(req, res) {
       callMode
     );
 
-    res.status(200).json({
-      arxivId: paper.arxivId,
-      quickSummary: response.text.trim(),
-      tokensIn: response.tokensIn,
-      tokensOut: response.tokensOut,
-      // Anthropic reports cache reads separately from input tokens; surfaced
-      // so client-side cost tracking can price them (0 when absent).
-      cacheReadTok: response.cacheReadTok ?? 0,
-    });
+    send(200, { arxivId: paper.arxivId, quickSummary: response.text.trim() });
   } catch (err) {
-    if (sendRefusalErrorResponse(res, err)) return;
-    if (sendProviderErrorResponse(res, err)) return;
-    res.status(500).json({ error: 'quick summary failed', details: String(err?.message ?? err) });
+    fail(err, 'quick summary failed');
   }
 }

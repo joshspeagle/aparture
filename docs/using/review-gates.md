@@ -158,7 +158,7 @@ Click <span class="ui-action">Continue to briefing →</span> to run Stage 5 syn
 
 ## Stopping a run
 
-Clicking <span class="ui-action">Stop</span> halts the active run at its next checkpoint and immediately unlocks the interface controls so you can start a fresh run. Any API requests already in flight with a provider complete in the background (and are billed by the provider), but their late responses are discarded so they cannot overwrite the new run's state, and a stopped run never saves a briefing.
+Clicking <span class="ui-action">Stop</span> halts the active run at its next checkpoint and immediately unlocks the interface controls so you can start a fresh run. PDF downloads and model calls that are still waiting on the server do not start. A call that is already running at a provider is disconnected, but the provider may still bill it. Its tokens are missing from the cost line because no reply arrives. A stopped run never saves a briefing. **Stop** also ends the writing of a briefing that you started with **Generate Briefing**.
 
 ## Progression: from on by default to off
 

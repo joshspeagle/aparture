@@ -17,7 +17,7 @@ Each pipeline stage narrows the candidate pool before the next stage executes, a
 | Stage 4 · PDFs     | Full-text PDF read of top-ranked papers                                                                                              | A few cents each     |
 | Stage 5 · briefing | Editorial synthesis + hallucination audit                                                                                            | About $0.25 per run  |
 
-Aparture computes cost estimates automatically so you do not have to calculate token totals by hand. Gates 2 and 3 display the projected cost of the stage they hold back, and once a run completes, the Download Report card shows a per-stage cost breakdown computed from actual token usage and the model registry pricing (`utils/models.js`), using active promotional rates before their expiration date and list prices thereafter. When a custom model has no price entry in the registry, the cost estimate for that stage is omitted.
+Aparture computes cost estimates automatically so you do not have to calculate token totals by hand. Gates 2 and 3 display the projected cost of the stage they hold back, and once a run completes, the Download Report card shows a per-stage cost breakdown computed from the token usage that the provider reports for every call, including failed and refused ones, and the model registry pricing (`utils/models.js`), using active promotional rates before their expiration date and list prices thereafter. When a custom model has no price entry in the registry, the cost estimate for that stage is omitted. A call that ends without a reply, such as one that times out, reports no usage and is missing from the breakdown.
 
 ## Per-stage model slots
 
@@ -199,7 +199,7 @@ When duplicate removal is enabled, note how profile edits and subcategory fill-u
 Starting from the shipped defaults (all-Google models, all three review gates on, `briefingRetryOnYes` on, `briefingRetryOnMaybe` off, and **Papers to Analyze** set to 30), three common adjustments cover most workflows:
 
 - **Cost-sensitive**: Assign `claude-haiku-5.5` or `gpt-6-luna` to `filterModel` and `scoringModel`, lower **Papers to Analyze** to 10–15, uncheck **Enable Post-Processing**, and keep `briefingRetryOnMaybe` off.
-- **Highest quality**: Assign a stronger model (`gemini-4-neon`, `claude-opus-5.6`, `claude-fable-5.2`, or `gpt-6.3-astra`) to `pdfModel` and `briefingModel` while keeping a calibrated mid-tier model on `scoringModel` (see [Model selection](/concepts/model-selection)), keep **Enable Post-Processing** on, raise **Papers to Analyze** to 50 or more, and enable both hallucination retry checkboxes.
+- **Highest quality**: Assign a stronger model (`gemini-4-neon`, `claude-opus-5.6`, `claude-fable-5.2`, or `gpt-6.3-astra`) to `pdfModel` and `briefingModel` while keeping a calibrated mid-tier model on `scoringModel` (see [Model selection](/concepts/model-selection)), keep **Enable Post-Processing** on, raise **Papers to Analyze** and **Final Shortlist** together to 50 or more (the briefing covers only the shortlist), and enable both hallucination retry checkboxes.
 - **Unattended**: Uncheck all three pause gates (or click **Skip remaining gates this run** at Gate 1), optionally uncheck both hallucination retry boxes to bound run duration, and set **Papers to Analyze** to a fixed count (such as 20 or 25) so daily token spend remains predictable regardless of submission spikes.
 
 ## Where to see what a past briefing used

@@ -61,9 +61,9 @@ describe('quick-filter API route (fixture mode)', () => {
     // Token usage rides along on the 200 body (summed across the route's
     // provider calls) so the client can accumulate per-stage cost. The
     // fixture reports 100 in / 50 out; no correction call fires.
-    expect(jsonBody.tokensIn).toBe(100);
-    expect(jsonBody.tokensOut).toBe(50);
-    expect(jsonBody.cacheReadTok).toBe(0);
+    expect(jsonBody.usage).toEqual([
+      { tokensIn: 100, tokensOut: 50, cacheReadTok: 0, cacheCreateTok: 0 },
+    ]);
   });
 
   it('rejects invalid password', async () => {

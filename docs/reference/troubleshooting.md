@@ -437,7 +437,7 @@ If the pipeline appears inactive for more than five minutes with no terminal out
    - `/api/analyze-pdf` pending for over 2 minutes: Playwright may be stalled on a reCAPTCHA challenge; remove `temp/playwright-profile/` and restart the server if needed.
    - No pending network requests: Check the terminal for an unhandled exception and reload the page.
 
-To cancel an active run at any point, click **Stop**. The pipeline aborts at the next checkpoint and unlocks the UI controls immediately (any LLM request already in flight at the provider completes and is billed, while its response is discarded).
+To cancel an active run at any point, click **Stop**. The pipeline aborts at the next checkpoint and unlocks the UI controls immediately (waiting downloads and model calls do not start, and a call that is already running at the provider may still be billed).
 
 ---
 

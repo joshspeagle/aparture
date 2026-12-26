@@ -84,8 +84,7 @@ const MODELS = [
     description: 'Faster than Opus 5.6 at half the price, with no data retention requirement',
   },
   // Haiku 5.5 bills $0.10/$0.50 for prompts up to 100K tokens and
-  // $0.50/$2.50 above that. Most of Aparture's prompts stay below the
-  // threshold; for a long PDF or a large briefing the estimate is too low.
+  // $0.50/$2.50 above that (LONG_PROMPT_PRICES in lib/analyzer/costEstimate.js).
   {
     id: 'claude-haiku-5.5',
     apiId: 'claude-haiku-5-5',
