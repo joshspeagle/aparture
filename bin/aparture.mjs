@@ -6,7 +6,7 @@
 //   node bin/aparture.mjs fetch --categories stat.ML,astro-ph.GA --days 1 --out run/candidates.json
 //   node bin/aparture.mjs help
 //
-// Every command writes JSON to --out (or stdout) and logs progress to stderr,
+// Every command except choose writes JSON to --out (or stdout), and logs go to stderr,
 // so stdout stays machine-readable.
 
 import { execFileSync } from 'node:child_process';
@@ -86,8 +86,6 @@ export function paperLinks(id) {
 // --- fetch -----------------------------------------------------------------
 
 async function cmdFetch(flags) {
-  const { ensureDomParser, headlessPassword, createArxivFetch } =
-    await import('../lib/headless/runtime.js');
   const { buildHarvestWindow } = await import('../lib/arxiv/window.js');
   const {
     announcementDaysSince,
@@ -96,14 +94,8 @@ async function cmdFetch(flags) {
     formatCoverage,
     withoutCaughtUpRepeats,
   } = await import('../lib/arxiv/coverage.js');
-  const { harvest } = await import('../lib/arxiv/ingest.js');
-  const { harvestOai } = await import('../lib/arxiv/harvestOai.js');
-  const { fetchAtom } = await import('../lib/arxiv/fetchAtom.js');
+  const { harvestHere } = await import('../lib/headless/harvestHere.js');
   const { applyDedupe } = await import('../lib/analyzer/applyDedupe.js');
-
-  await ensureDomParser();
-  const password = headlessPassword();
-  const routeFetch = await createArxivFetch();
 
   const config = readJson(flags.config, {});
   // The runner's config.json says `categories`; the app's config says
@@ -133,13 +125,7 @@ async function cmdFetch(flags) {
         : `the newest ${window.targetDaysBack} announcement(s)`)
   );
 
-  const result = await harvest(window, {
-    password,
-    abortSignal: { aborted: false },
-    statusCallback: (msg) => log(msg),
-    harvestOaiImpl: (args) => harvestOai({ ...args, fetchImpl: routeFetch }),
-    fetchAtomImpl: (args) => fetchAtom({ ...args, fetchImpl: routeFetch }),
-  });
+  const result = await harvestHere(window, log);
 
   const keepDuplicates = flags['keep-duplicates'] === true;
   const found = keepDuplicates
@@ -831,6 +817,18 @@ Commands:
             --pdf <file>        the paper's PDF
             --label <label>     as the paper prints it, e.g. "Figure 3"
             --out <file.png>    where to write the image
+  choose    Fetch the papers announced since the last run in the memory
+            folder, grade every abstract by the agent skill's rules, rank the
+            best, and choose the ones to read in full. It calls paid models
+            with the keys in .env.local. After a stop, the same command goes
+            on from there, on another day with --run. It prints the list to standard error and writes
+            the result to <run dir>/choice.json.
+            --run <run dir>     default runs/<today> in the reports folder
+            --memory <dir>      default APARTURE_MEMORY_DIR or aparture-memory
+            --latest            the newest announcement alone
+            --limit N           stop before a call that could pass N US dollars
+                                for the whole run (default 5)
+            --now <time>        leave out what was announced after this time
   help      Show this message.
 `;
 
@@ -843,7 +841,70 @@ const COMMANDS = {
   ingest: cmdIngest,
   figure: cmdFigure,
   notes: cmdNotes,
+  choose: cmdChoose,
 };
+
+// --- choose ----------------------------------------------------------------
+
+async function cmdChoose(flags) {
+  const { chooseToday } = await import('../lib/daily/run.js');
+  const { getMemoryDir } = await import('../lib/memory/folder.js');
+  const { localDateStr } = await import('../lib/dates.js');
+  const { getColdStoreDir } = await import('../lib/persistence/coldStore.js');
+  // The keys and settings that the web app reads.
+  if (fs.existsSync('.env.local')) process.loadEnvFile('.env.local');
+
+  for (const name of ['run', 'memory']) {
+    if (flags[name] === true) throw new Error(`choose: --${name} needs a folder`);
+  }
+  // A flag without its value is `true`, which Number and Date would accept.
+  const limit = flags.limit === true ? NaN : Number(flags.limit ?? 5);
+  if (!(limit > 0)) throw new Error('choose: --limit is an amount in US dollars, such as 5');
+  const now = new Date(flags.now === true ? NaN : (flags.now ?? Date.now()));
+  if (Number.isNaN(now.getTime())) {
+    throw new Error('choose: --now is a time, such as 2026-12-22T12:00:00Z');
+  }
+  const runDir = flags.run ?? path.join(getColdStoreDir('runs'), localDateStr(now));
+  let result;
+  try {
+    result = await chooseToday({
+      memoryDir: flags.memory ?? getMemoryDir(),
+      runDir,
+      limit,
+      latestOnly: Boolean(flags.latest),
+      now,
+      log,
+    });
+  } catch (err) {
+    // The default folder changes with the day.
+    if (fs.existsSync(path.join(runDir, 'papers')))
+      log(`To go on with this run, add --run ${runDir}`);
+    throw err;
+  }
+  if (!result) {
+    log('No new papers since the last run.');
+    return;
+  }
+  const { day, choice, grades } = result;
+  const titles = new Map(day.papers.map((p) => [p.id, p.title]));
+  const lines = choice.order.flatMap((id, i) => {
+    const { fit, strength, reason } = grades.get(id);
+    const mark = choice.read.includes(id) ? '*' : ' ';
+    const scores = `${fit.toFixed(1)}  ${strength.toFixed(1)}`;
+    return [
+      `${mark} ${String(i + 1).padStart(2)}  ${id}  ${scores}  ${titles.get(id)}`,
+      `      ${reason}`,
+    ];
+  });
+  const text = [
+    `${day.papers.length} papers. The best ${choice.order.length} follow, each with its Fit and ` +
+      `Strength. A star marks the ${choice.read.length} to read in full.`,
+    ...lines,
+    ...choice.gaps,
+    `Cost: $${choice.spent.toFixed(2)}. Files: ${runDir}`,
+  ];
+  console.error(text.join('\n'));
+}
 
 // --- notes -----------------------------------------------------------------
 

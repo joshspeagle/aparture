@@ -1,19 +1,21 @@
 # The headless runner
 
-`bin/aparture.mjs` runs the mechanical steps of a briefing from the command line, without the web application. It harvests arXiv, saves full texts, checks a briefing against its sources, and renders a page. It makes no model calls, so you or an agent have to write the grades, reports, and briefing between its steps.
+`bin/aparture.mjs` runs the mechanical steps of a briefing from the command line, without the web application. It harvests arXiv, saves full texts, checks a briefing against its sources, and renders a page. These commands make no model calls, so you or an agent have to write the grades, reports, and briefing between their steps.
+
+`choose` calls the models of your provider, and grades and chooses the day's papers by the rules of the [agent skill](/add-ons/agent-skill) ([Choosing papers](#choosing-papers)).
 
 The earlier [agent skill](/add-ons/agent-skill) worked through these commands. The current skill has its own scripts and does not use them.
 
 ## Setup
 
-Complete the Node.js and `npm ci` steps in [Install](/getting-started/install). The runner needs the full installation, because it uses `jsdom`, `pdf.js`, and `@napi-rs/canvas`. It needs neither `ACCESS_PASSWORD` nor a provider API key.
+Complete the Node.js and `npm ci` steps in [Install](/getting-started/install). The runner needs the full installation, because it uses `jsdom`, `pdf.js`, and `@napi-rs/canvas`. It does not need `ACCESS_PASSWORD`. Only `choose` needs a provider API key.
 
 - **`ARXIV_CONTACT_EMAIL` (optional):** Set it in the shell, and the runner sends the address to arXiv with each request ([Environment variables](/reference/environment#arxiv-contact-email)).
 - **`pdftotext` (optional):** Install Poppler, and `enrich` also extracts text from papers that arXiv offers as a PDF alone.
 
 ## Commands
 
-Every command writes JSON to `--out` or to standard output, and its progress to standard error. `render` writes HTML. `node bin/aparture.mjs help` prints this list in the terminal.
+Every command writes JSON to `--out` or to standard output, and its progress to standard error. `render` writes HTML, and `choose` writes its files to the run's folder. `node bin/aparture.mjs help` prints this list in the terminal.
 
 | Command    | Flags                                                                                                                                     | What it does                                                                                                                                                             |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -24,6 +26,7 @@ Every command writes JSON to `--out` or to standard output, and its progress to 
 | `record`   | `--run`, `--state`, `--prune-run`                                                                                                         | Adds the harvested papers to `seen.json` for 90 days and archives the briefing. `--prune-run` deletes the harvest, the chunks, and the PDFs.                             |
 | `ingest`   | `--docs`, `--state`                                                                                                                       | Adds feedback documents from a published page to `feedback.jsonl`. Running it again adds nothing twice.                                                                  |
 | `notes`    | `--state`, `--scope`, `--init`                                                                                                            | Prints the editorial notes in `learned.md`, or creates its three sections.                                                                                               |
+| `choose`   | `--run`, `--memory`, `--latest`, `--limit`, `--now`                                                                                       | Fetches the new papers, grades every abstract, and chooses the ones to read in full. It calls paid models.                                                               |
 | `figure`   | `--pdf`, `--label`, `--out`                                                                                                               | Crops a labelled figure from a PDF and prints its page and caption.                                                                                                      |
 
 ## A run
@@ -102,6 +105,26 @@ Every key is required. `lib/briefing/v2/schema.js` holds the exact rules.
 - `tier` is `read`, `skim`, or `radar`. `figure` can be `null`.
 - `because` says which earlier reaction brought a paper in. `becauseRefs` then lists arXiv IDs from `feedback.jsonl`, `comment YYYY-MM-DD`, or `answer <question id> YYYY-MM-DD`.
 - `edit.type` is `insert`, `replace`, or `delete`, and `target` is `profile` or `learned`.
+
+## Choosing papers
+
+```bash
+node bin/aparture.mjs choose
+```
+
+`choose` reads your categories, profile, rules, and reactions from the [memory folder](/add-ons/agent-skill#the-memory-folder) that you share with the agent skill. It works in three steps:
+
+1. **Fetch:** It gets every paper announced since the last run in the folder, up to 30 days back, and leaves out the papers that a run of the last 90 days screened. A first run covers the newest announcement alone, and `--latest` limits any run to it. With `--now` and an earlier time, such as `2026-12-22T12:00:00Z`, it leaves out what arXiv announced after that day. Papers that were revised since then are missing.
+2. **Grade:** A model reads every abstract once, in groups of about 40, and gives separate grades for Fit and Strength. Under each abstract it sees the two closest earlier papers with your reactions to them.
+3. **Choose:** A second call puts up to 60 of the best papers in order, and chooses up to `fullReads` of them to read in full. Papers with a Fit below 5 are never chosen.
+
+The models get the text of the skill's own `rules/grading.md`, so a change to that file changes both.
+
+- **Models:** By default, `choose` uses the scoring and briefing models of the first provider with a key in `.env.local`, in the order Google, Anthropic, OpenAI, xAI, and OpenRouter. To choose others, add `"models": { "grading": "...", "ranking": "..." }` to `config.json` in the memory folder, with the model IDs from [Model selection](/concepts/model-selection).
+- **Cost:** `--limit` sets the most that a run can spend, $5 by default. A call that could pass the limit is not sent. The check allows 10,000 tokens for each reply, so a longer one can still take the run over it. A model without a known price is not counted.
+- **Files:** The run's folder is `reports/runs/<today>`, or the one that you give with `--run`. [`APARTURE_REPORTS_DIR`](/reference/environment#aparture-reports-dir) moves the `reports` folder. It holds the papers, the grades, the choice in `choice.json`, and the tokens of every call in `usage.json`. When a run stops, the same command goes on from the grades that it saved. On another day, add `--run` with the folder that the message names.
+
+`choose` does not write a briefing or save the run in the memory folder yet, so the next run fetches the same papers again.
 
 ## What `validate` checks
 

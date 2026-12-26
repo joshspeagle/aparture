@@ -97,6 +97,12 @@ Defines the Stage 4 full-PDF analysis rubric (structured technical summary, key 
 Edits to any file in `prompts/`, or to a text in the podcast's shared folder, take effect on the very next API call that reads that file, without rebuilding or restarting the development server.
 :::
 
+### `prompts/daily-grade.md` and `daily-choose.md`
+
+- **Purpose:** Grade every abstract, then rank the best papers and choose the ones to read in full, for `node bin/aparture.mjs choose` ([The headless runner](/add-ons/headless-runner#choosing-papers)). The web application does not use them.
+- **Rules:** The rules themselves are in `.claude/skills/aparture/rules/grading.md`, which the agent skill reads too. The code puts its sections "Grades", "Ranking", and "Choosing" in place of `{{rules}}`.
+- **Tuning:** Change what a grade means in `grading.md`, and keep commands and file names in its section "With the scripts". The two templates hold only what the models see and what they return.
+
 ### Variable conventions
 
 Template variables are substituted by string replacement using these conventions:

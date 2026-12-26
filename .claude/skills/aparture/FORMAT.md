@@ -1,6 +1,6 @@
 # Aparture memory folder, format 1
 
-One folder of plain files that the skill reads and writes. The web app can copy the reader's profile, rules and reactions into it, and does not read it for its own runs yet. The reader can open, edit and move it. Every file is UTF-8.
+One folder of plain files that the skill reads and writes. The web app can copy the reader's profile, rules and reactions into it, and its `choose` command reads it. The reader can open, edit and move it. Every file is UTF-8.
 
 | Path                        | Holds                                                                                                      | Changed by                           |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------ |
@@ -14,6 +14,8 @@ One folder of plain files that the skill reads and writes. The web app can copy 
 | `feedback.jsonl`            | Every reaction, one line each, only added to                                                               | The page, the chat or the app        |
 | `profile-history/<date>.md` | An earlier profile, named for the day it was replaced. A second one that day ends in `-2`                  | Whoever changes `profile.md`         |
 | `README.md`                 | Remarks for people. Programs ignore it                                                                     | Anyone                               |
+
+`config.json` can also hold `models`, such as `{"grading": "...", "ranking": "..."}`, which the web app's `choose` command reads.
 
 Every field shown below is required unless its description says otherwise, and may be `null` only where that is stated. Programs can add fields of their own.
 

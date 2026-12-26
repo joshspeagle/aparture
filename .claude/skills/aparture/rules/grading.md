@@ -1,8 +1,25 @@
 # Grading
 
-## One pass over every abstract
+The web app gives its models "Grades", "Ranking" and "Choosing" word for word. Commands and file names belong in "With the scripts".
 
-Read `profile.md` and `learned.md` in the memory folder first. Under most abstracts stand one or two earlier papers that share their vocabulary, with what the reader did with them. Give each paper two grades from 0.0 to 10.0 with one decimal place. Do not average them, and do not let one influence the other.
+## With the scripts
+
+1. Read `profile.md` and `learned.md` in the memory folder.
+2. Grade every abstract by "Grades". Write one file per group, `RUN/grades/01.json` and so on, with the paper number, Fit, Strength and the reason of each paper:
+
+   ```json
+   [
+     ["2612.00001", 8.5, 6.0, "Bayesian isochrone fitting for clusters; core stellar work"],
+     ["2612.00002", 1.5, 5.5, "Simulation of halo gas; no inference or stellar content"]
+   ]
+   ```
+
+3. Run `python3 scripts/aparture.py shortlist --run RUN`. It checks that every paper has one grade, and prints up to 60 papers with a Fit of 3 or higher, in random order.
+4. Put those in order by "Ranking", and choose by "Choosing". `fullReads` in `config.json` is the most papers to read in full.
+
+## Grades
+
+Under most abstracts stand one or two earlier papers that share their vocabulary, with what the reader did with them. Give each paper two grades from 0.0 to 10.0 with one decimal place. Do not average them, and do not let one influence the other.
 
 **Fit**: how well the paper matches the profile.
 
@@ -47,26 +64,19 @@ An earlier paper can move a grade when it answers the same question or uses the 
 - When an earlier paper moved the grade, name it in the reason with the date of the reaction: "Extends the distance estimator starred on 2026-12-20 (2612.00004)".
 - Older runs graded on another scale. Learn the reader's taste from reactions, and ignore old numbers.
 
-Write one file per group, `RUN/grades/01.json` and so on. Each entry holds the paper number, Fit, Strength, and a reason of at most 15 words that names the part of the profile the paper does or does not match.
+### The reason
 
-```json
-[
-  ["2612.00001", 8.5, 6.0, "Bayesian isochrone fitting for clusters; core stellar-parameter work"],
-  ["2612.00002", 1.5, 5.5, "Simulation of halo gas; no inference or stellar content"]
-]
-```
+Give each paper a reason of at most 15 words that names the part of the profile the paper does or does not match. The reader sees it when they ask why a paper was left out, so write it for them.
 
-The reason is shown to the reader when they ask why a paper was left out, so write it for them.
+## Ranking
 
-## One ranking of the best papers
-
-Run `python3 scripts/aparture.py shortlist --run RUN`. It checks that every paper has one grade, and prints up to 60 papers with a Fit of 3 or higher, in random order. Put them in order from the one this reader would most want to read.
+Put the best papers in order, from the one this reader would most want to read.
 
 - Fit comes first. Use Strength to order papers of similar Fit.
 - The groups were graded separately, so correct the order wherever a direct comparison disagrees with the grades.
 
 ## Choosing
 
-Read in full from the top of the ranking, up to `fullReads` in `config.json`. When the top papers are all on one topic, pass over the weakest of them for the best paper on another topic. Each of those papers gets a place in a theme. Aim for 10 to 15, and stop earlier when Fit falls below 5, because a quiet day should give a short briefing. The next papers in the order are for "Also worth knowing" and the near misses.
+Read in full from the top of the ranking, up to the most papers allowed. When the top papers are all on one topic, pass over the weakest of them for the best paper on another topic. Each of those papers gets a place in a theme. Aim for 10 to 15, and stop earlier when Fit falls below 5, because a quiet day should give a short briefing. The next papers in the order are for "Also worth knowing" and the near misses.
 
 At least two of the papers read in full should match no paper that the reader has starred, skipped or corrected, when two such papers have a Strength of 7 or higher and a Fit of 5 or higher. Ratings pull the choice toward what the reader already follows, and these papers show what lies beside it.
