@@ -15,7 +15,7 @@ Each pipeline stage narrows the candidate pool before the next stage executes, a
 | Stage 3 · scoring  | 0.0–10.0 relevance score with justification                                                                                          | A fraction of a cent |
 | Stage 3.5 · post   | Comparative consistency pass on top N                                                                                                | A fraction of a cent |
 | Stage 4 · PDFs     | Full-text PDF read of top-ranked papers                                                                                              | A few cents each     |
-| Stage 5 · briefing | Editorial synthesis + hallucination audit                                                                                            | A few cents per run  |
+| Stage 5 · briefing | Editorial synthesis + hallucination audit                                                                                            | About $0.25 per run  |
 
 Aparture computes cost estimates automatically so you do not have to calculate token totals by hand. Gates 2 and 3 display the projected cost of the stage they hold back, and once a run completes, the Download Report card shows a per-stage cost breakdown computed from the token usage that the provider reports for every call, including failed and refused ones, and the model registry pricing (`utils/models.js`), using active promotional rates before their expiration date and list prices thereafter. When a custom model has no price entry in the registry, the cost estimate for that stage is omitted. A call that ends without a reply, such as one that times out, reports no usage and is missing from the breakdown.
 
@@ -23,17 +23,17 @@ Aparture computes cost estimates automatically so you do not have to calculate t
 
 Every LLM stage reads from an independent model slot, with all-Google defaults configured in `DEFAULT_CONFIG`:
 
-| Slot                  | Setting label                        | Default                 | What it drives                                                                                                                             |
-| --------------------- | ------------------------------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `filterModel`         | Quick Filter Model                   | `gemini-3.5-flash-lite` | Stage 2 <span class="verdict is-yes">YES</span>/<span class="verdict is-maybe">MAYBE</span>/<span class="verdict is-no">NO</span> verdicts |
-| `scoringModel`        | Abstract Scoring Model               | `gemini-3.6-flash`      | Stage 3 abstract relevance scoring                                                                                                         |
-| `postProcessingModel` | Review Model (under post-processing) | `gemini-3.6-flash`      | Stage 3.5 comparative consistency pass                                                                                                     |
-| `pdfModel`            | Deep PDF Analysis Model              | `gemini-3.8-flash`      | Stage 4 full-text PDF analysis                                                                                                             |
-| `briefingModel`       | Briefing Model (synthesis + suggest) | `gemini-3.8-flash`      | Stage 5 synthesis, hallucination audit, editor questions, and profile refinement                                                           |
-| `quickSummaryModel`   | Quick-Summary Model (briefing prep)  | `gemini-3.5-flash-lite` | ~300-word per-paper summary generated in parallel just before synthesis                                                                    |
-| `notebookLMModel`     | (chosen on the Podcast card)         | `gemini-3.8-flash`      | Optional podcast discussion guide bundle                                                                                                   |
+| Slot                  | Setting label                        | Default         | What it drives                                                                                                                             |
+| --------------------- | ------------------------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `filterModel`         | Quick Filter Model                   | `gemini-helium` | Stage 2 <span class="verdict is-yes">YES</span>/<span class="verdict is-maybe">MAYBE</span>/<span class="verdict is-no">NO</span> verdicts |
+| `scoringModel`        | Abstract Scoring Model               | `gemini-helium` | Stage 3 abstract relevance scoring                                                                                                         |
+| `postProcessingModel` | Review Model (under post-processing) | `gemini-helium` | Stage 3.5 comparative consistency pass                                                                                                     |
+| `pdfModel`            | Deep PDF Analysis Model              | `gemini-helium` | Stage 4 full-text PDF analysis                                                                                                             |
+| `briefingModel`       | Briefing Model (synthesis + suggest) | `gemini-helium` | Stage 5 synthesis, hallucination audit, editor questions, and profile refinement                                                           |
+| `quickSummaryModel`   | Quick-Summary Model (briefing prep)  | `gemini-helium` | ~300-word per-paper summary generated in parallel just before synthesis                                                                    |
+| `notebookLMModel`     | (chosen on the Podcast card)         | `gemini-helium` | Optional podcast discussion guide bundle                                                                                                   |
 
-In the Settings UI, `postProcessingModel` (**Review Model**) appears only when **Enable Post-Processing** is checked. Because `postProcessingModel` remains on `gemini-3.6-flash` when you change `scoringModel`, users running without a Google API key should either assign `postProcessingModel` to their active provider or uncheck **Enable Post-Processing**. The `notebookLMModel` slot is selected directly on the Podcast card inside the briefing view. All model dropdowns are locked while a pipeline run is in progress.
+In the Settings UI, `postProcessingModel` (**Review Model**) appears only when **Enable Post-Processing** is checked. Because `postProcessingModel` does not follow `scoringModel`, users running without a Google API key should either assign `postProcessingModel` to their active provider or uncheck **Enable Post-Processing**. The `notebookLMModel` slot is selected directly on the Podcast card inside the briefing view. All model dropdowns are locked while a pipeline run is in progress.
 
 When assigning models to slots, match model capability to stage token volume and combine providers freely across stages.
 
@@ -45,13 +45,13 @@ Stage 5 synthesis reads all final-round full reports alongside your profile in a
 
 ### Keep filtering and scoring lightweight {#dont-spend-on-what-filters}
 
-The Stage 2 quick filter evaluates every fetched abstract (often 100 or more per day) to separate plausible candidates from clear non-matches. Lightweight, low-latency models such as `gemini-3.5-flash-lite`, `claude-haiku-5.5`, or `gpt-6-luna` handle binary and ternary abstract triage well at minimal cost.
+The Stage 2 quick filter evaluates every fetched abstract (often 100 or more per day) to separate plausible candidates from clear non-matches. Small models such as `claude-haiku-5.5` or `gpt-6-luna` handle this triage well at minimal cost. On Gemini models, Aparture asks for the lowest thinking level at this stage and for the quick summaries, which limits the reasoning tokens billed as output.
 
-Stage 3 abstract scoring ranks the surviving abstracts on a 0.0–10.0 scale. Mid-tier models such as `gemini-3.6-flash`, `claude-sonnet-5.5`, or `gpt-6.1-sol` provide reliable calibration across batches without incurring flagship token rates (see [Model selection](/concepts/model-selection) for per-stage recommendations).
+Stage 3 abstract scoring ranks the surviving abstracts on a 0.0–10.0 scale. Models such as `gemini-helium`, `claude-sonnet-5.6`, or `gpt-6.2-sol` provide reliable calibration across batches without incurring flagship token rates (see [Model selection](/concepts/model-selection) for per-stage recommendations).
 
 ### Mixing providers is fine
 
-Each stage slot operates independently and requires only a valid API key for the provider assigned to that slot. For example, you can run Gemini Flash-Lite on `filterModel`, Claude Sonnet on `scoringModel`, Claude Opus or GPT-6.1 Sol on `pdfModel`, and Gemini Flash on `briefingModel` within the same pipeline run. See [Model selection](/concepts/model-selection) for complete provider lineups and cost estimates.
+Each stage slot operates independently and requires only a valid API key for the provider assigned to that slot. For example, you can run Claude Haiku on `filterModel`, Claude Sonnet on `scoringModel`, Claude Opus or GPT-6.2 Sol on `pdfModel`, and Gemini Helium on `briefingModel` within the same pipeline run. See [Model selection](/concepts/model-selection) for complete provider lineups and cost estimates.
 
 ## Parallelism
 
@@ -84,9 +84,9 @@ On Anthropic models, the worker pool runs a single-flight cache warmup where the
 
 ### Tuning guidance
 
-A concurrency of 3 works reliably across standard provider tiers. On higher rate-limit tiers (Anthropic Tier 3+, Google paid Tier 2+, or OpenAI Launch tier and above), raising concurrency to 5–8 reduces run duration; on free-tier Google keys or entry-level tiers that return HTTP 429 errors, lower concurrency to 1–2.
+A concurrency of 3 works reliably across standard provider tiers. On higher rate-limit tiers (Anthropic Tier 3+, Google paid Tier 2+, or OpenAI Launch tier and above), raising concurrency to 5–8 reduces run duration; on entry-level tiers that return HTTP 429 errors, lower concurrency to 1–2. A free-tier Google key also has a daily request limit, which lower concurrency does not help (see [Google setup](/getting-started/api-keys-google#free-tier)).
 
-Aparture coordinates rate-limit recovery across workers automatically. Whenever any worker receives an HTTP 429 (rate-limited), 503 (unavailable), or Anthropic 529 (overloaded) response, all concurrent workers targeting that provider pause. The pause starts at 5 seconds and doubles up to 30 seconds, or follows a longer `Retry-After` up to 60 seconds. Each call is retried up to `maxRetries` times (default 4, for 5 total attempts). Non-retryable client errors fail immediately on the first attempt with the provider's diagnostic message, including authentication and billing failures (401, 402, 403), invalid model IDs or malformed payloads (400, 404), oversized requests (413), and 422 responses other than safety refusals or reCAPTCHA notices. An [exhausted quota](/reference/troubleshooting#exhausted-quotas) stops the stage, because waiting does not restore it within the run. At the end of each stage, the activity log reports how many batches hit rate limits, and when a Gemini Flash-Lite stage is configured with enough batches and concurrency to exceed roughly 60 requests per minute, Aparture logs a pre-flight warning before starting the stage.
+Aparture coordinates rate-limit recovery across workers automatically. Whenever any worker receives an HTTP 429 (rate-limited), 503 (unavailable), or Anthropic 529 (overloaded) response, all concurrent workers targeting that provider pause. The pause starts at 5 seconds and doubles up to 30 seconds, or follows a longer `Retry-After` up to 60 seconds. Each call is retried up to `maxRetries` times (default 4, for 5 total attempts). Non-retryable client errors fail immediately on the first attempt with the provider's diagnostic message, including authentication and billing failures (401, 402, 403), invalid model IDs or malformed payloads (400, 404), oversized requests (413), and 422 responses other than safety refusals or reCAPTCHA notices. An [exhausted quota](/reference/troubleshooting#exhausted-quotas) stops the stage, because waiting does not restore it within the run. At the end of each stage, the activity log reports how many batches hit rate limits.
 
 ### When a provider declines on content grounds
 
@@ -147,7 +147,7 @@ Stage 4 advancement selects the top `N` papers by score rather than enforcing a 
 
 **Enable Post-Processing** (enabled by default) runs the Stage 3.5 comparative consistency pass across the top `postProcessingCount` scored abstracts (default 50). Papers are grouped into small shuffled batches (`postProcessingBatchSize`, default 5) and re-evaluated side by side so the model can align score calibration across independent Stage 3 batches.
 
-Stage 3.5 runs on `postProcessingModel` (**Review Model**, default `gemini-3.6-flash`). If you do not have a Google API key configured, either switch **Review Model** to your active provider or uncheck **Enable Post-Processing** so Stage 3.5 batches do not fail and fall back to raw Stage 3 scores. You can also disable post-processing when you want faster turnaround during rapid profile iteration.
+Stage 3.5 runs on `postProcessingModel` (**Review Model**, default `gemini-helium`). If you do not have a Google API key configured, either switch **Review Model** to your active provider or uncheck **Enable Post-Processing** so Stage 3.5 batches do not fail and fall back to raw Stage 3 scores. You can also disable post-processing when you want faster turnaround during rapid profile iteration.
 
 ### Quick filter
 
@@ -198,8 +198,8 @@ When duplicate removal is enabled, note how profile edits and subcategory fill-u
 
 Starting from the shipped defaults (all-Google models, all three review gates on, `briefingRetryOnYes` on, `briefingRetryOnMaybe` off, and **Papers to Analyze** set to 30), three common adjustments cover most workflows:
 
-- **Cost-sensitive**: Assign Flash-Lite, Haiku 5.5, or Luna models to `filterModel` and `scoringModel`, lower **Papers to Analyze** to 10–15, uncheck **Enable Post-Processing**, and keep `briefingRetryOnMaybe` off.
-- **Highest quality**: Assign a flagship model (`gemini-4-argon`, `claude-opus-5.5`, `claude-fable-5.1`, or `gpt-6-astra` / `gpt-6.1-sol`) to `pdfModel` and `briefingModel` while keeping a calibrated mid-tier model on `scoringModel` (see [Model selection](/concepts/model-selection)), keep **Enable Post-Processing** on, raise **Papers to Analyze** and **Final Shortlist** together to 50 or more (the briefing covers only the shortlist), and enable both hallucination retry checkboxes.
+- **Cost-sensitive**: Assign `claude-haiku-5.5` or `gpt-6-luna` to `filterModel` and `scoringModel`, lower **Papers to Analyze** to 10–15, uncheck **Enable Post-Processing**, and keep `briefingRetryOnMaybe` off.
+- **Highest quality**: Assign a stronger model (`gemini-4-neon`, `claude-opus-5.6`, `claude-fable-5.2`, or `gpt-6.3-astra`) to `pdfModel` and `briefingModel` while keeping a calibrated mid-tier model on `scoringModel` (see [Model selection](/concepts/model-selection)), keep **Enable Post-Processing** on, raise **Papers to Analyze** and **Final Shortlist** together to 50 or more (the briefing covers only the shortlist), and enable both hallucination retry checkboxes.
 - **Unattended**: Uncheck all three pause gates (or click **Skip remaining gates this run** at Gate 1), optionally uncheck both hallucination retry boxes to bound run duration, and set **Papers to Analyze** to a fixed count (such as 20 or 25) so daily token spend remains predictable regardless of submission spikes.
 
 ## Where to see what a past briefing used

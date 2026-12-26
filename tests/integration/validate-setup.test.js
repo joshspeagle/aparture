@@ -58,7 +58,7 @@ describe('validate-setup API route', () => {
       [null],
       ['not-an-object'],
       [{ slot: 'Filter' }], // missing model
-      [{ model: 'claude-haiku-4.5' }], // missing slot
+      [{ model: 'claude-haiku-5.5' }], // missing slot
     ]) {
       const { req, res, getResponse } = createMockReqRes({
         password: 'test-pw',
@@ -72,7 +72,7 @@ describe('validate-setup API route', () => {
 
   it('rejects missing credentials', async () => {
     const { req, res, getResponse } = createMockReqRes({
-      slots: [{ slot: 'Filter', model: 'gemini-2.5-flash' }],
+      slots: [{ slot: 'Filter', model: 'gemini-helium' }],
     });
     await handler(req, res);
     expect(getResponse().statusCode).toBe(401);
@@ -82,7 +82,7 @@ describe('validate-setup API route', () => {
   it('rejects an invalid password', async () => {
     const { req, res, getResponse } = createMockReqRes({
       password: 'wrong',
-      slots: [{ slot: 'Filter', model: 'gemini-2.5-flash' }],
+      slots: [{ slot: 'Filter', model: 'gemini-helium' }],
     });
     await handler(req, res);
     expect(getResponse().statusCode).toBe(401);
@@ -93,9 +93,9 @@ describe('validate-setup API route', () => {
     const { req, res, getResponse } = createMockReqRes({
       password: 'test-pw',
       slots: [
-        { slot: 'Filter', model: 'gemini-2.5-flash' },
-        { slot: 'Scoring', model: 'gemini-2.5-flash' },
-        { slot: 'Briefing', model: 'claude-sonnet-5.5' },
+        { slot: 'Filter', model: 'gemini-helium' },
+        { slot: 'Scoring', model: 'gemini-helium' },
+        { slot: 'Briefing', model: 'claude-sonnet-5.6' },
       ],
     });
     await handler(req, res);
@@ -109,21 +109,21 @@ describe('validate-setup API route', () => {
     expect(validateProviderSetup).toHaveBeenCalledWith(
       expect.objectContaining({
         provider: 'anthropic',
-        model: 'claude-sonnet-5-5',
+        model: 'claude-sonnet-5-6',
         apiKey: 'sk-ant-env',
       })
     );
     expect(validateProviderSetup).toHaveBeenCalledWith(
       expect.objectContaining({
         provider: 'google',
-        model: 'gemini-2.5-flash',
+        model: 'gemini-helium',
         apiKey: 'AIza-env',
       })
     );
 
     const filter = jsonBody.results.find((r) => r.slot === 'Filter');
     expect(filter).toMatchObject({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-helium',
       provider: 'google',
       ok: true,
       checks: { key: true, model: true, requestShape: true },
@@ -158,7 +158,7 @@ describe('validate-setup API route', () => {
     delete process.env.GOOGLE_AI_API_KEY;
     const { req, res, getResponse } = createMockReqRes({
       password: 'test-pw',
-      slots: [{ slot: 'Filter', model: 'gemini-2.5-flash' }],
+      slots: [{ slot: 'Filter', model: 'gemini-helium' }],
     });
     await handler(req, res);
     const { statusCode, jsonBody } = getResponse();
@@ -174,7 +174,7 @@ describe('validate-setup API route', () => {
   it('uses a client-supplied apiKey without requiring a password', async () => {
     const { req, res, getResponse } = createMockReqRes({
       apiKey: 'sk-byok',
-      slots: [{ slot: 'Briefing', model: 'claude-haiku-4.5' }],
+      slots: [{ slot: 'Briefing', model: 'claude-haiku-5.5' }],
     });
     await handler(req, res);
     expect(getResponse().statusCode).toBe(200);

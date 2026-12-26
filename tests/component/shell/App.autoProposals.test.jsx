@@ -113,7 +113,7 @@ describe('App — automatic proposals', () => {
   it('the setting turns it off', async () => {
     window.localStorage.setItem(
       'arxivAnalyzerState',
-      JSON.stringify({ config: { version: 11, autoProposals: false } })
+      JSON.stringify({ config: { version: 12, autoProposals: false } })
     );
     await saveBriefing(false);
     await new Promise((r) => setTimeout(r, 50));

@@ -10,8 +10,8 @@ import { providerForModel, MODEL_REGISTRY } from '../../../utils/models.js';
 
 describe('providerForModel (utils/models.js)', () => {
   it('returns the registry provider for registered ids', () => {
-    expect(providerForModel('claude-haiku-4.5')).toBe('Anthropic');
-    expect(providerForModel('gemini-3.8-flash')).toBe('Google');
+    expect(providerForModel('claude-haiku-5.5')).toBe('Anthropic');
+    expect(providerForModel('gemini-helium')).toBe('Google');
     expect(providerForModel('gpt-6-luna')).toBe('OpenAI');
   });
 
@@ -24,8 +24,8 @@ describe('providerForModel (utils/models.js)', () => {
 
 describe('providerKeyForModel (stages/support.js)', () => {
   it('lowercases the registry provider for registered ids', () => {
-    expect(providerKeyForModel('claude-haiku-4.5')).toBe('anthropic');
-    expect(providerKeyForModel('gemini-3.8-flash')).toBe('google');
+    expect(providerKeyForModel('claude-haiku-5.5')).toBe('anthropic');
+    expect(providerKeyForModel('gemini-helium')).toBe('google');
     expect(providerKeyForModel('gpt-6-luna')).toBe('openai');
   });
 

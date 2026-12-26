@@ -14,21 +14,22 @@
 //   --briefing-model-<provider>=<id>  override only the briefing model for <provider>
 //
 // Model overrides accept user-facing IDs from utils/models.js MODEL_REGISTRY
-// (e.g. 'claude-opus-5.5', 'gemini-3.8-flash', 'gpt-6.1-sol'). The smoke script
+// (e.g. 'claude-opus-5.6', 'gemini-helium', 'gpt-6.2-sol'). The smoke script
 // passes them through to the API routes; each route's handler resolves the
 // apiId via MODEL_REGISTRY before calling the provider.
 //
 // Examples:
 //   # test only Anthropic with Sonnet (has adaptive thinking) instead of
 //   # the default Haiku
-//   node scripts/smoke-llm-routes.mjs --providers=anthropic --model-anthropic=claude-sonnet-5.5
+//   node scripts/smoke-llm-routes.mjs --providers=anthropic --model-anthropic=claude-sonnet-5.6
 //
 //   # test a specific route on one provider with a specific model
-//   node scripts/smoke-llm-routes.mjs --only=synthesize --providers=google --model-google=gemini-4-argon
+//   node scripts/smoke-llm-routes.mjs --only=synthesize --providers=google --model-google=gemini-4-carbon
 //
 // Loads .env.local, calls each handler in-process with callModelMode: 'live',
-// and reports PASS/FAIL per (route, provider). Uses minimum-viable payloads
-// (1-2 papers, short text) to keep token cost trivial.
+// and reports PASS/FAIL, the tokens and the list-price cost per (route,
+// provider). Uses minimum-viable payloads (1-2 papers, short text) to keep
+// token cost trivial.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -107,9 +108,9 @@ const PROVIDERS = [
   {
     name: 'google',
     envKey: 'GOOGLE_AI_API_KEY',
-    batchModel: resolveModel('google', 'batch', 'gemini-3.5-flash-lite'),
+    batchModel: resolveModel('google', 'batch', 'gemini-helium'),
     briefingProvider: 'google',
-    briefingModel: resolveModel('google', 'briefing', 'gemini-3.5-flash-lite'),
+    briefingModel: resolveModel('google', 'briefing', 'gemini-helium'),
   },
   {
     name: 'openai',
@@ -138,6 +139,16 @@ function mockReqRes(body) {
 }
 
 const results = [];
+let totalCost = 0;
+
+// Tokens and cost of the calls that a route reports in `usage`.
+function describeUsage(usage = [], model) {
+  const sum = (field) => usage.reduce((total, call) => total + (call[field] ?? 0), 0);
+  const calls = usage.map((call) => ({ model, ...call }));
+  const cost = computeActualCost({ briefing: calls }).total ?? 0;
+  totalCost += cost;
+  return `calls=${usage.length} in=${sum('tokensIn')} out=${sum('tokensOut')} cost=${cost.toFixed(4)}`;
+}
 
 async function runCase(routeName, providerName, handler, body, expectedCheck) {
   if (onlyRoutes && !onlyRoutes.has(routeName)) return;
@@ -148,15 +159,19 @@ async function runCase(routeName, providerName, handler, body, expectedCheck) {
     const { req, res, state } = mockReqRes(body);
     await handler(req, res);
     const elapsed = Date.now() - start;
+    const spent = describeUsage(state.jsonBody?.usage, body.model ?? body.briefingModel);
     if (state.statusCode !== 200) {
       console.log(
-        `${label} FAIL status=${state.statusCode} err=${JSON.stringify(state.jsonBody).slice(0, 200)}`
+        `${label} FAIL ${spent} status=${state.statusCode} err=${JSON.stringify(state.jsonBody).slice(0, 200)}`
       );
       results.push({ routeName, providerName, ok: false, status: state.statusCode });
       return;
     }
     const extra = expectedCheck ? expectedCheck(state.jsonBody) : '';
-    console.log(`${label} PASS ${elapsed}ms ${extra}`);
+    // Synthesis can pass after a failed first draft.
+    const { repaired, salvaged } = state.jsonBody;
+    const rescue = (repaired ? ' repaired' : '') + (salvaged ? ' salvaged' : '');
+    console.log(`${label} PASS ${elapsed}ms ${extra}${rescue} ${spent}`);
     results.push({ routeName, providerName, ok: true, ms: elapsed });
   } catch (e) {
     console.log(`${label} THROW ${e.message?.slice(0, 200)}`);
@@ -173,6 +188,7 @@ const analyzePdfQuick = (await importRoute('pages/api/analyze-pdf-quick.js')).de
 const checkBriefing = (await importRoute('pages/api/check-briefing.js')).default;
 const synthesize = (await importRoute('pages/api/synthesize.js')).default;
 const suggestProfile = (await importRoute('pages/api/suggest-profile.js')).default;
+const { computeActualCost } = await importRoute('lib/analyzer/costEstimate.js');
 
 // ---- Shared fixtures ----
 const TWO_PAPERS = [
@@ -392,4 +408,5 @@ for (const [route, byProv] of Object.entries(byRoute)) {
 }
 const fails = results.filter((r) => !r.ok);
 console.log(`\n${results.length - fails.length}/${results.length} passed, ${fails.length} failed`);
+console.log(`Cost at list price: ${totalCost.toFixed(4)} USD`);
 process.exit(fails.length > 0 ? 1 : 0);

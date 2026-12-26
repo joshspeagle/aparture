@@ -107,7 +107,7 @@ Once the Dry Run succeeds, the **Run API Test** button unlocks and runs the full
 
 ### What to expect
 
-The Minimal API Test costs roughly $0.20–$1.00 on paid tiers depending on your selected models (because Stage 4 reads up to five full PDFs), and costs $0 on Google's free tier when all model slots use default Flash models.
+The Minimal API Test costs roughly $0.45–$1.10 on paid tiers depending on your selected models (because Stage 4 reads up to five full PDFs). It costs $0 on Google's free tier with the default models, though its roughly 18 requests can reach the free tier's limits before the briefing is written (see [Google setup](/getting-started/api-keys-google#free-tier)).
 
 During the test run, you will observe:
 
@@ -118,7 +118,7 @@ During the test run, you will observe:
 In the terminal running `npm run dev`, each LLM call logs a dispatch line:
 
 ```
-Sending request to Google: { model: 'gemini-3.5-flash-lite', promptLength: 4821, structured: true }
+Sending request to Google: { model: 'gemini-helium', promptLength: 4821, structured: true }
 ```
 
 The log entry includes `cacheable: true` or `hasPdf: true` whenever those options apply, and Anthropic and OpenAI calls log `[anthropic cache] read=N create=N` or `[openai cache] read=N` lines where `read > 0` on subsequent calls confirms that prompt caching is active.
@@ -140,17 +140,17 @@ This step also demonstrates how filter overrides work during daily runs to rescu
 
 Failures during the Minimal API Test reflect live provider authentication, billing, or network errors:
 
-| Symptom                                                               | Likely cause                                                              | Fix                                                                                                                                   |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `Filter batch 1 failed: … Invalid password`                           | Password mismatch in `.env.local`                                         | Verify `ACCESS_PASSWORD` and restart `npm run dev`                                                                                    |
-| `… no API key for <provider>`, or the provider's authentication error | Missing or invalid API key                                                | Check the key in `.env.local` and restart `npm run dev`; see the [API keys page](/getting-started/api-keys)                           |
-| `429 insufficient_quota` (OpenAI)                                     | Zero prepaid credit balance                                               | Add $5+ under **Settings → Billing**; see [OpenAI keys](/getting-started/api-keys-openai)                                             |
-| `429 rate_limit_exceeded`                                             | Provider throttled your request rate                                      | Wait 60 seconds while the pipeline retries with backoff, or lower concurrency; see [troubleshooting](/reference/troubleshooting)      |
-| `402` / `billing_error` (Anthropic)                                   | Billing issue or expired credit                                           | Check billing status in the Anthropic console                                                                                         |
-| Google refuses one model while the others work                        | Model requires billing (`gemini-4-argon`) or prior usage (`gemini-2.5-*`) | Enable billing for Argon, or switch the slot to a current Flash model in Settings                                                     |
-| `Failed to download PDF: HTTP 403` / `reCAPTCHA detected`             | arXiv blocked a direct PDF download                                       | Install Playwright for the automatic fallback, or allow abstract-only ranking for that paper; see [install](/getting-started/install) |
-| `Initial parse failed: JSON.parse error`                              | Provider returned malformed JSON                                          | The pipeline retries automatically; if persistent, switch the stage to a stronger model                                               |
-| Hangs on "Filtering papers..." with no terminal output                | Network blocked or firewall intercepting requests                         | Inspect the terminal for connection errors                                                                                            |
+| Symptom                                                               | Likely cause                                                | Fix                                                                                                                                   |
+| --------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `Filter batch 1 failed: … Invalid password`                           | Password mismatch in `.env.local`                           | Verify `ACCESS_PASSWORD` and restart `npm run dev`                                                                                    |
+| `… no API key for <provider>`, or the provider's authentication error | Missing or invalid API key                                  | Check the key in `.env.local` and restart `npm run dev`; see the [API keys page](/getting-started/api-keys)                           |
+| `429 insufficient_quota` (OpenAI)                                     | Zero prepaid credit balance                                 | Add $5+ under **Settings → Billing**; see [OpenAI keys](/getting-started/api-keys-openai)                                             |
+| `429 rate_limit_exceeded`                                             | Provider throttled your request rate                        | Wait 60 seconds while the pipeline retries with backoff, or lower concurrency; see [troubleshooting](/reference/troubleshooting)      |
+| `402` / `billing_error` (Anthropic)                                   | Billing issue or expired credit                             | Check billing status in the Anthropic console                                                                                         |
+| Google refuses one model while the others work                        | Model requires billing (`gemini-4-neon`, `gemini-4-carbon`) | Enable billing for Neon or Carbon, or switch the slot to `gemini-helium`                                                              |
+| `Failed to download PDF: HTTP 403` / `reCAPTCHA detected`             | arXiv blocked a direct PDF download                         | Install Playwright for the automatic fallback, or allow abstract-only ranking for that paper; see [install](/getting-started/install) |
+| `Initial parse failed: JSON.parse error`                              | Provider returned malformed JSON                            | The pipeline retries automatically; if persistent, switch the stage to a stronger model                                               |
+| Hangs on "Filtering papers..." with no terminal output                | Network blocked or firewall intercepting requests           | Inspect the terminal for connection errors                                                                                            |
 
 Detailed diagnostic steps for each error appear on the [troubleshooting page](/reference/troubleshooting).
 
