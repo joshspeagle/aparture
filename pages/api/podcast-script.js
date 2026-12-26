@@ -24,7 +24,7 @@ import {
 } from '../../lib/podcast/notes.js';
 import { resolveSpeechService } from '../../lib/podcast/speechService.js';
 import { renderCheckCorpus } from '../../lib/synthesis/checkCorpus.js';
-import { getModel } from '../../utils/models.js';
+import { getModel, providerKeyForModel } from '../../utils/models.js';
 
 export const config = { api: { bodyParser: { sizeLimit: '20mb' } } };
 
@@ -99,7 +99,7 @@ export default async function handler(req, res) {
   const modelCfg = getModel(model);
   if (!modelCfg) return res.status(400).json({ error: `unknown model: ${model}` });
 
-  const provider = modelCfg.provider.toLowerCase();
+  const provider = providerKeyForModel(model);
   const auth = resolveRouteAuth({ password, provider });
   if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
   // Say that the voices are not set up before the script is paid for.
