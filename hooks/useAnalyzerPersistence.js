@@ -404,7 +404,6 @@ export function useAnalyzerPersistence({
   testState,
   podcastDuration,
   notebookLMModel,
-  notebookLMContent,
   password,
   isAuthenticated,
   // setters (for load)
@@ -414,7 +413,6 @@ export function useAnalyzerPersistence({
   setTestState,
   setPodcastDuration,
   setNotebookLMModel,
-  setNotebookLMContent,
   setPassword,
   setIsAuthenticated,
   // Optional callback fired after a successful cold-tier session POST.
@@ -540,7 +538,6 @@ export function useAnalyzerPersistence({
         const remapped = RETIRED_MODEL_REMAP[parsed.notebookLM.model] ?? parsed.notebookLM.model;
         setNotebookLMModel(MODEL_REGISTRY[remapped] ? remapped : DEFAULT_MODEL_ID);
       }
-      if (parsed.notebookLM.content) setNotebookLMContent(parsed.notebookLM.content);
     }
     if (parsed.password) {
       setPassword(parsed.password);
@@ -669,7 +666,6 @@ export function useAnalyzerPersistence({
         testState,
         podcastDuration,
         notebookLMModel,
-        notebookLMContent,
         password,
         isAuthenticated,
       });
@@ -761,7 +757,6 @@ export function useAnalyzerPersistence({
     testState,
     podcastDuration,
     notebookLMModel,
-    notebookLMContent,
     password,
     isAuthenticated,
   ]);

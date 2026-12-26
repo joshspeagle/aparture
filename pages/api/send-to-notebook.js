@@ -27,9 +27,10 @@ export default async function handler(req, res) {
   const {
     briefing,
     papers,
+    profile,
     podcastDuration,
     podcastNotes,
-    model,
+    notebookLMModel: model,
     date = localDateStr(),
     password,
   } = req.body ?? {};
@@ -52,6 +53,7 @@ export default async function handler(req, res) {
     const files = await buildBundleFiles({
       briefing,
       papers,
+      profile,
       podcastDuration,
       podcastNotes,
       date,

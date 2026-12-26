@@ -49,7 +49,7 @@ Generates proposed edits to the research profile text and editorial notes (`add`
 
 Generates the podcast discussion outline for Gemini Notebook (formerly NotebookLM) via `/api/generate-notebooklm` and `/api/send-to-notebook`, scaling theme coverage, paper pruning, and technical depth to the selected length preset (`Short`, `Default`, or `Long`).
 
-**Variables:** `themes`, `papers`, `length`, `date`
+**Variables:** `notes`, `profile`, `executive_summary`, `themes`, `papers`, `length`, `date`
 
 ### `prompts/podcast-common.md`
 
@@ -102,7 +102,7 @@ Template variables are substituted by string replacement using these conventions
 - `papers` in the filter, scoring, and rescoring rubrics is a list of `<paper index="N">` elements. `lib/llm/paperBatch.js` escapes these tags inside titles and abstracts so that a paper's text cannot pose as another entry.
 - `feedback` in `suggest-profile.md` is a structured block assembled by `lib/profile/suggestPrompt.js` that groups selected pending feedback events by type, includes an `ANSWERS TO THE EDITOR'S QUESTIONS` section when answers exist, lists Gate 3 notes under `INSTRUCTIONS FOR ONE DAY'S BRIEFING`, and ends with `PREVIOUSLY REJECTED SUGGESTIONS` (listing up to 10 recently declined proposals). Each event starts with a handle such as `[f3]`. Because `resolveSuggestionOutcome` marks as incorporated only the events that an accepted change lists in `evidence`, preserve the evidence instructions in `suggest-profile.md`.
 - In `editor-questions.md`, `papers` lists the briefing's paper cards (arXiv ID, title, score, and pitch), `nearMisses` lists the highest-scoring papers that fell below the cutoff, and `feedback` lists the 40 most recent stars, dismissals, comments, and answers, plus every answer from the last 90 days, so the model does not repeat answered questions.
-- In `notebooklm-discussion-guide.md`, `themes` and `papers` carry briefing-level summaries (theme arguments, paper indices, and scores) because the full Stage 4 reports are uploaded to Gemini Notebook as separate source files.
+- In `notebooklm-discussion-guide.md`, `executive_summary`, `themes`, and `papers` carry what the briefing says (its summary, theme arguments, and each paper's index, score, pitch, and relevance to you, how much of it was read, and whether you starred or dismissed it) because the full Stage 4 reports are uploaded to Gemini Notebook as separate source files.
 - In `podcast-common.md`, `papers` uses the same plain-text rendering as `check-briefing.md`, so the script's writer and its auditor read identical material. `profile` is your research profile and `notes` holds your podcast editorial notes. The budgets in the task prompts come from `lib/notebooklm/podcastLength.js`, and `max_chapter_words` from `lib/podcast/script.js`.
 
 ### The cache-boundary marker
@@ -121,7 +121,7 @@ A smaller set of short repair templates and programmatic prompt builders lives d
 
 | Location                                                                    | What it controls                                                                                     | When it runs                                                                      |
 | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `lib/notebooklm/buildFocusPrompt.js`                                        | Focus-prompt generator for Gemini Notebook; per-preset theme and paper budgets in `podcastLength.js` | During podcast bundle generation; output is written to `focus-prompt.txt`         |
+| `lib/notebooklm/buildFocusPrompt.js`                                        | Focus-prompt generator for Gemini Notebook; each preset's length and pace live in `podcastLength.js` | During podcast bundle generation; output is written to `focus-prompt.txt`         |
 | `lib/podcast/notes.js`                                                      | The podcast editorial notes section                                                                  | When you have podcast editorial notes                                             |
 | `pages/api/podcast-script.js`                                               | The list of problems that code found, added to the edit prompt                                       | When a draft or an edit fails its form or length checks                           |
 | `lib/podcast/script.js`                                                     | The note that tells the claims check who the two hosts are                                           | Before an episode is voiced                                                       |
@@ -134,7 +134,7 @@ A smaller set of short repair templates and programmatic prompt builders lives d
 | `lib/synthesis/audit.js`                                                    | The retry hint for a flagged briefing                                                                | When the hallucination audit returns a verdict that triggers a synthesis retry    |
 | `lib/profile/suggestPrompt.js`                                              | The `USER GUIDANCE FOR THIS CALL` block and the rejected-suggestions section                         | When you enter custom guidance in the Suggest dialog or have declined suggestions |
 
-`buildFocusPrompt.js` computes paper and theme budgets dynamically from the selected podcast preset, while the repair templates and retry hints are tightly coupled to their corresponding route validators.
+`buildFocusPrompt.js` sets the length and pace from the selected podcast preset, while the repair templates and retry hints are tightly coupled to their corresponding route validators.
 
 ## What to tune for which quality setting
 

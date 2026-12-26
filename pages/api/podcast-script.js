@@ -17,7 +17,11 @@ import { resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
 import { DEFAULT_PODCAST_LENGTH, podcastLengthInfo } from '../../lib/notebooklm/podcastLength.js';
 import { renderBriefingMarkdown } from '../../lib/notebooklm/renderBriefingMarkdown.js';
 import { MAX_CHAPTER_WORDS, SCRIPT_JSON_SCHEMA, wordBudget } from '../../lib/podcast/script.js';
-import { cleanPodcastNotes, renderListenerNotes } from '../../lib/podcast/notes.js';
+import {
+  cleanPodcastNotes,
+  renderListenerNotes,
+  renderListenerProfile,
+} from '../../lib/podcast/notes.js';
 import { renderCheckCorpus } from '../../lib/synthesis/checkCorpus.js';
 import { MODEL_REGISTRY } from '../../utils/models.js';
 
@@ -46,7 +50,7 @@ function promptSlots({
     min_words: words.min,
     max_words: words.max,
     max_chapter_words: MAX_CHAPTER_WORDS,
-    profile: profile?.trim() || '(The listener has not written a research profile.)',
+    profile: renderListenerProfile(profile),
     notes: renderListenerNotes(cleanPodcastNotes(podcastNotes)),
     briefing: renderBriefingMarkdown(briefing, { date }),
     papers: renderCheckCorpus(papers),

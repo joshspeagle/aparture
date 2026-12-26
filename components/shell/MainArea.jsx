@@ -21,7 +21,7 @@ import FeedbackPanel from '../feedback/FeedbackPanel.jsx';
 import FilterResultsList from '../filter/FilterResultsList.jsx';
 import ScoreReviewSurface from '../score-review/ScoreReviewSurface.jsx';
 import ScopedCommentInput from '../feedback/ScopedCommentInput.jsx';
-import NotebookLMCard, { SavedEpisodeCard } from '../notebooklm/NotebookLMCard.jsx';
+import NotebookLMCard from '../notebooklm/NotebookLMCard.jsx';
 import StarterTemplatePicker from '../profile/StarterTemplatePicker.jsx';
 import YourProfile from '../profile/YourProfile.jsx';
 import SettingsPanel from '../settings/SettingsPanel.jsx';
@@ -126,10 +126,6 @@ function MainArea({
   setPodcastDuration,
   notebookLMModel,
   setNotebookLMModel,
-  notebookLMGenerating,
-  notebookLMStatus,
-  notebookLMContent,
-  onGenerateNotebookLM,
   // Navigation (for paired briefing ↔ pipeline views)
   onNavigate,
   // Logout
@@ -471,29 +467,16 @@ function MainArea({
           />
         </div>
 
-        {/* NotebookLM card below feedback. The card operates on
-            currentBriefing, so only show it when the viewed entry IS the
-            current briefing — on archived briefings it would silently
-            generate a bundle for the newest briefing instead. An archived
-            briefing shows its saved episode, if it has one. */}
-        {entry.id === currentBriefing?.id ? (
-          <div style={{ marginTop: 'var(--aparture-space-6)' }}>
-            <NotebookLMCard
-              currentBriefing={currentBriefing}
-              podcastDuration={podcastDuration}
-              setPodcastDuration={setPodcastDuration}
-              notebookLMModel={notebookLMModel}
-              setNotebookLMModel={setNotebookLMModel}
-              notebookLMGenerating={notebookLMGenerating}
-              notebookLMStatus={notebookLMStatus}
-              notebookLMContent={notebookLMContent}
-              onGenerateNotebookLM={onGenerateNotebookLM}
-              processing={processing}
-            />
-          </div>
-        ) : (
-          <SavedEpisodeCard entry={entry} />
-        )}
+        <div style={{ marginTop: 'var(--aparture-space-6)' }}>
+          <NotebookLMCard
+            entry={entry}
+            podcastDuration={podcastDuration}
+            setPodcastDuration={setPodcastDuration}
+            notebookLMModel={notebookLMModel}
+            setNotebookLMModel={setNotebookLMModel}
+            processing={processing}
+          />
+        </div>
       </div>
     );
   }

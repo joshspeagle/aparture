@@ -7,24 +7,12 @@ import EpisodePlayer from '../podcast/EpisodePlayer.jsx';
 import HeldScript from '../podcast/HeldScript.jsx';
 import NotebookSent from '../podcast/NotebookSent.jsx';
 import { papersOfBriefing, usePodcast, useVoiceSettings } from '../../hooks/usePodcast.js';
-import { useAnalyzerStore } from '../../stores/analyzerStore.js';
 import { AVAILABLE_MODELS } from '../../utils/models.js';
 import {
   PODCAST_LENGTHS,
   PODCAST_LENGTH_IDS,
   podcastLengthInfo,
 } from '../../lib/notebooklm/podcastLength.js';
-
-function PodcastFrame({ children }) {
-  return (
-    <Card className="podcast-card" style={{ marginTop: 'var(--aparture-space-6)' }}>
-      <h2>
-        <FileAudio className="w-5 h-5" /> Podcast
-      </h2>
-      {children}
-    </Card>
-  );
-}
 
 // What the work on this briefing's podcast came to, or is doing now. The
 // status line stays mounted, so a screen reader announces each change.
@@ -43,50 +31,29 @@ function PodcastProgress({ podcast }) {
   );
 }
 
-// An older briefing's saved episode, or its script if the voices never
-// finished. A new script can't be written for it: that needs the papers of
-// the run, and the session holds only the latest run's.
-export function SavedEpisodeCard({ entry }) {
-  const podcast = usePodcast(entry);
-  const [settings] = useVoiceSettings();
-  if (!podcast.episode && !podcast.held) return null;
-  return (
-    <PodcastFrame>
-      {podcast.episode && <EpisodePlayer episode={podcast.episode} />}
-      <PodcastProgress podcast={podcast} />
-      <HeldScript podcast={podcast} settings={settings} />
-    </PodcastFrame>
-  );
-}
-
 export default function NotebookLMCard({
   podcastDuration,
   setPodcastDuration,
   notebookLMModel,
   setNotebookLMModel,
-  notebookLMGenerating,
-  notebookLMStatus,
-  notebookLMContent,
-  onGenerateNotebookLM,
   processing,
-  currentBriefing,
+  entry,
 }) {
-  const podcast = usePodcast(currentBriefing);
+  const podcast = usePodcast(entry);
   const [settings, updateSettings] = useVoiceSettings();
-  const results = useAnalyzerStore((s) => s.results);
-  if (!currentBriefing) return null;
 
-  const disabled = notebookLMGenerating || processing.isRunning || podcast.busy;
+  const disabled = processing.isRunning || podcast.busy;
   const length = podcastLengthInfo(podcastDuration);
-  const paperCount = papersOfBriefing(currentBriefing, results.finalRanking).length;
-  const hasPapers =
-    paperCount > 0 && paperCount === currentBriefing.briefing.papers.length && !results.fromDryRun;
+  const paperCount = papersOfBriefing(entry).length;
   // Real models would be billed for mock papers.
-  const fromDryRun = Boolean(currentBriefing.generationMetadata?.testMode);
-  const canMake = hasPapers && !fromDryRun;
+  const fromDryRun = Boolean(entry.generationMetadata?.testMode);
+  const canMake = !fromDryRun && paperCount > 0 && paperCount === entry.briefing.papers?.length;
 
   return (
-    <PodcastFrame>
+    <Card className="podcast-card" style={{ marginTop: 'var(--aparture-space-6)' }}>
+      <h2>
+        <FileAudio className="w-5 h-5" /> Podcast
+      </h2>
       {podcast.episode && <EpisodePlayer episode={podcast.episode} />}
 
       <div className="podcast-options">
@@ -137,7 +104,7 @@ export default function NotebookLMCard({
         <p className="podcast-note">
           {fromDryRun
             ? 'This briefing came from a dry run, so there are no real papers to talk about.'
-            : "An episode needs this briefing's papers, and they are no longer all loaded."}
+            : 'This briefing was saved without all of its papers, so no podcast can be made from it.'}
         </p>
       )}
 
@@ -156,31 +123,11 @@ export default function NotebookLMCard({
         <Button disabled={disabled || !canMake} onClick={podcast.sendToNotebook}>
           <Send className="w-4 h-4" /> Send to Gemini Notebook
         </Button>
-        <Button disabled={disabled} onClick={onGenerateNotebookLM}>
-          {notebookLMGenerating ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" /> Building bundle…
-            </>
-          ) : (
-            <>
-              <Download className="w-4 h-4" /> Generate podcast bundle
-            </>
-          )}
+        <Button disabled={disabled || !canMake} onClick={podcast.downloadBundle}>
+          <Download className="w-4 h-4" /> Generate podcast bundle
         </Button>
       </div>
       {podcast.sent && <NotebookSent sent={podcast.sent} />}
-
-      {notebookLMStatus && !notebookLMGenerating && (
-        <p
-          style={{
-            marginTop: 'var(--aparture-space-2)',
-            fontSize: 'var(--aparture-text-sm)',
-            color: notebookLMContent ? 'var(--aparture-ink)' : 'var(--aparture-accent-text)',
-          }}
-        >
-          {notebookLMStatus}
-        </p>
-      )}
-    </PodcastFrame>
+    </Card>
   );
 }

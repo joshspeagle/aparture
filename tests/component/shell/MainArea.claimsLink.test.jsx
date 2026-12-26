@@ -37,7 +37,14 @@ afterEach(() => {
 
 describe('MainArea — the claims-check warning', () => {
   it('opens the flagged claims and moves to them', () => {
-    render(<MainArea activeView="briefing:b1" selectedEntry={entry} selectedStatus="loaded" />);
+    render(
+      <MainArea
+        activeView="briefing:b1"
+        selectedEntry={entry}
+        selectedStatus="loaded"
+        processing={{ isRunning: false }}
+      />
+    );
     expect(screen.queryByText(/reaches 94 per cent/)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'claims check flagged 1 claim' }));

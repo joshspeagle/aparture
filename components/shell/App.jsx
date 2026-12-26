@@ -267,13 +267,7 @@ export default function App() {
   const msAddStar = useAnalyzerStore((s) => s.msAddStar);
   const msAddDismiss = useAnalyzerStore((s) => s.msAddDismiss);
 
-  const {
-    podcastDuration,
-    notebookLMModel,
-    notebookLMStatus,
-    notebookLMContent,
-    notebookLMGenerating,
-  } = useAnalyzerStore((s) => s.notebookLM);
+  const { podcastDuration, notebookLMModel } = useAnalyzerStore((s) => s.notebookLM);
   const { synthesizing, synthesisError, briefingCheckResult, briefingStage } = useAnalyzerStore(
     (s) => s.briefingUI
   );
@@ -288,7 +282,6 @@ export default function App() {
     setTestState,
     setPodcastDuration,
     setNotebookLMModel,
-    setNotebookLMContent,
     setSynthesizing,
     setSynthesisError,
     setBriefingCheckResult,
@@ -397,7 +390,6 @@ export default function App() {
     testState,
     podcastDuration,
     notebookLMModel,
-    notebookLMContent,
     password,
     isAuthenticated,
     setResults,
@@ -406,7 +398,6 @@ export default function App() {
     setTestState,
     setPodcastDuration,
     setNotebookLMModel,
-    setNotebookLMContent,
     setPassword,
     setIsAuthenticated,
     // Surface a visible, non-blocking warning when the cold-tier session POST
@@ -436,8 +427,7 @@ export default function App() {
     }
   }, [currentBriefing, briefingHistory]);
 
-  const { startProcessing, runDryRunTest, runMinimalTest, generateNotebookLM, skipRemainingGates } =
-    pipeline;
+  const { startProcessing, runDryRunTest, runMinimalTest, skipRemainingGates } = pipeline;
 
   // --- Auth handlers ---
   // In-flight guard: handleAuth is async, so without this a double submit
@@ -1397,10 +1387,6 @@ export default function App() {
           setPodcastDuration={setPodcastDuration}
           notebookLMModel={notebookLMModel}
           setNotebookLMModel={setNotebookLMModel}
-          notebookLMGenerating={notebookLMGenerating}
-          notebookLMStatus={notebookLMStatus}
-          notebookLMContent={notebookLMContent}
-          onGenerateNotebookLM={generateNotebookLM}
           // Logout
           onLogout={handleLogout}
         />

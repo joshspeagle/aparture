@@ -650,11 +650,15 @@ describe('a batch route whose corrective call fails', () => {
 });
 
 describe('request size', () => {
-  it.each(['synthesize', 'check-briefing', 'suggest-profile'])(
-    '/api/%s accepts the request of a 100-paper briefing',
-    async (route) => {
-      const { config } = await import(`../../pages/api/${route}.js`);
-      expect(parseInt(config.api.bodyParser.sizeLimit, 10)).toBeGreaterThanOrEqual(4);
-    }
-  );
+  it.each([
+    'synthesize',
+    'check-briefing',
+    'suggest-profile',
+    'podcast-script',
+    'generate-notebooklm',
+    'send-to-notebook',
+  ])('/api/%s accepts the request of a 100-paper briefing', async (route) => {
+    const { config } = await import(`../../pages/api/${route}.js`);
+    expect(parseInt(config.api.bodyParser.sizeLimit, 10)).toBeGreaterThanOrEqual(4);
+  });
 });
