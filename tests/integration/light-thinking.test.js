@@ -1,8 +1,12 @@
 // The filter and quick-summary routes ask Gemini for its lowest thinking level;
 // Gemini 4 otherwise thinks at length by default and bills it as output. These
-// run in live mode against a stubbed fetch, so they check the request itself.
+// run in live mode with providerPost mocked, so they check the request itself.
 
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+
+vi.mock('../../lib/llm/providerPost.js', () => ({ providerPost: vi.fn() }));
+
+import { providerPost } from '../../lib/llm/providerPost.js';
 import quickFilter from '../../pages/api/quick-filter.js';
 import quickSummary from '../../pages/api/analyze-pdf-quick.js';
 import scoreAbstracts from '../../pages/api/score-abstracts.js';
@@ -10,15 +14,14 @@ import scoreAbstracts from '../../pages/api/score-abstracts.js';
 const paper = { arxivId: '2504.99999', title: 'T', authors: ['A'], abstract: 'B' };
 
 async function requestBodyFor(handler, body) {
-  const fetchMock = vi.fn(async () => ({
+  providerPost.mockReset().mockResolvedValue({
     ok: true,
     json: async () => ({ candidates: [{ content: { parts: [{ text: '{}' }] } }] }),
-  }));
-  vi.stubGlobal('fetch', fetchMock);
+  });
   const res = { status: () => res, json: () => res };
   await handler({ method: 'POST', body: { apiKey: 'test-key', ...body } }, res);
-  expect(fetchMock).toHaveBeenCalled();
-  return fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body));
+  expect(providerPost).toHaveBeenCalled();
+  return providerPost.mock.calls.map(([, init]) => JSON.parse(init.body));
 }
 
 describe('Gemini thinking level per stage', () => {
@@ -27,10 +30,7 @@ describe('Gemini thinking level per stage', () => {
       vi.spyOn(console, method).mockImplementation(() => {});
     }
   });
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
-  });
+  afterEach(() => vi.restoreAllMocks());
 
   const minimal = { thinkingLevel: 'minimal' };
 

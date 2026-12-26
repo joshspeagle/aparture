@@ -151,12 +151,12 @@ describe('buildAnthropicRequest', () => {
     expect(req.body.thinking).toEqual({ type: 'adaptive' });
   });
 
-  it('defaults max_tokens to 16000 for thinking overhead', () => {
+  it('defaults max_tokens to 64000, enough for thinking and a briefing over 100 papers', () => {
     const req = buildAnthropicRequest({
       model: 'claude-opus-5-5',
       prompt: 'Hi.',
     });
-    expect(req.body.max_tokens).toBe(16000);
+    expect(req.body.max_tokens).toBe(64000);
   });
 
   it('respects a custom maxTokens override', () => {
@@ -276,11 +276,19 @@ describe('parseAnthropicResponse', () => {
       stop_reason: 'schema_enforcement_failed',
       usage: { input_tokens: 20, output_tokens: 8 },
     };
-    expect(parseAnthropicResponse(response, { expectStructured: true })).toEqual({
-      text: '',
-      tokensIn: 20,
-      tokensOut: 8,
-    });
+    expect(() => parseAnthropicResponse(response, { expectStructured: true })).toThrow(
+      expect.objectContaining({ status: 502, code: 'UNUSABLE_REPLY' })
+    );
+  });
+
+  it('names a context window that ran out', () => {
+    const response = {
+      stop_reason: 'model_context_window_exceeded',
+      content: [{ type: 'text', text: '{"a":' }],
+    };
+    expect(() => parseAnthropicResponse(response, { expectStructured: true })).toThrow(
+      /cut off at the end of the context window/
+    );
   });
 
   it('reports a malformed structured reply with the parse error', () => {

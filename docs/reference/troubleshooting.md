@@ -65,6 +65,9 @@ If your symptom is not listed below, [open an issue on GitHub](https://github.co
 | `reCAPTCHA detected` / Playwright fallback firing                    | arXiv served a reCAPTCHA HTML page on a PDF URL                        | [reCAPTCHA on PDF downloads](#recaptcha-on-pdf-downloads)                       |
 | End-of-run notice: "N papers skipped deep analysis due to reCAPTCHA" | Playwright is not installed, so the fallback could not run             | [reCAPTCHA without Playwright](#recaptcha-without-playwright)                   |
 | `google: rate limited (429) - retry in 23s` (any provider)           | Provider rate limit reached                                            | [Provider rate limits](#provider-rate-limits)                                   |
+| `Filtering stopped after …` (also scoring, PDF analysis)             | Daily quota, spending limit, refused key, or no replies                | [Exhausted quotas](#exhausted-quotas)                                           |
+| `the reply was cut off …`                                            | The reply reached the model's output limit                             | [Replies that fail once](#replies-that-fail-once)                               |
+| `no reply within 20 minutes`                                         | The provider did not answer a call in time                             | [Replies that fail once](#replies-that-fail-once)                               |
 | `anthropic: overloaded (529)`                                        | Temporary Anthropic capacity shortage handled via rate-limit backoff   | [Provider rate limits](#provider-rate-limits)                                   |
 | A stage fails on its first attempt with the provider's message       | Invalid key, unknown model ID, or malformed/oversized request          | [Errors that fail on the first attempt](#errors-that-fail-on-the-first-attempt) |
 | `Run halted: … refusalPolicy is 'fail'`                              | A provider safety classifier declined a call under the `fail` policy   | [Safety refusal](#a-provider-declined-the-content-safety-refusal)               |
@@ -266,7 +269,7 @@ If the warning persists across runs because of a legacy `arxivAnalyzerState` ent
 
 ```
 arXiv rate limit: exhausted 3 retries
-OAI rate limit exhausted after 3 retries
+arXiv OAI-PMH rate limit: exhausted 3 retries
 ```
 
 The first message comes from the Atom query proxy and the second from the OAI-PMH harvesting proxy. arXiv enforces a rate limit of roughly one request every 3 seconds across all connections from an IP address. Aparture serializes metadata requests with a 3–5 second jittered delay and backs off for 5, 15, and 45 seconds on HTTP 429 responses, so a single run rarely triggers rate limiting unless one of the following occurs:
@@ -275,7 +278,7 @@ The first message comes from the Atom query proxy and the second from the OAI-PM
 - A run across many categories encountered sustained upstream throttling that exhausted the 5 / 15 / 45-second retry ladder.
 - Other traffic from the same IP address is querying `arxiv.org` simultaneously.
 
-Wait five minutes and start a single run with a smaller category set. Upstream HTTP 5xx errors from arXiv are mapped onto the same retry ladder and log format (`arXiv rate limit`) with the upstream status code printed alongside; sustained 5xx responses indicate arXiv server maintenance ([arxiv.org](https://arxiv.org)).
+Wait five minutes and start a single run with a smaller category set. Upstream HTTP 5xx errors go through the same retry ladder and are reported as `arXiv error 503`. A timeout or a lost connection is retried once and reported as `arXiv did not answer`; sustained 5xx responses indicate arXiv server maintenance ([arxiv.org](https://arxiv.org)).
 
 ::: tip Reduce your chance of being throttled
 Set `ARXIV_CONTACT_EMAIL` in `.env.local` ([Environment](/reference/environment#arxiv-contact-email)) so Aparture sends an identifying `From` header on every request, which arXiv's rate-limit heuristics weight more favorably (particularly for `.edu` and `.ac.*` addresses).
@@ -326,7 +329,7 @@ npx playwright install chromium
 
 ### Provider rate limits
 
-Aparture honors `Retry-After` headers from all providers and pauses all concurrent workers for a provider via a shared barrier whenever any worker receives HTTP 429, 503, or Anthropic's 529 (because provider rate limits apply at the project or organization level). The retry ladder honors `Retry-After` up to 60 seconds, or uses exponential backoff with $\pm 20\%$ jitter capped at 30 seconds across up to `maxRetries` attempts (default 4, for 5 total attempts). At the end of each stage, the activity log reports how many batches experienced rate limiting so you can tune concurrency or tier settings.
+Aparture honors `Retry-After` headers from all providers and pauses all concurrent workers for a provider via a shared barrier whenever any worker receives HTTP 429, 503, or Anthropic's 529 (because provider rate limits apply at the project or organization level). A rate limit pauses the provider for 5 seconds and then twice as long each time, up to 30 seconds. When `Retry-After` asks for a longer pause, Aparture honors it up to 60 seconds. Other passing failures use exponential backoff with $\pm 20\%$ jitter, also capped at 30 seconds. Each call is retried up to `maxRetries` times (default 4, for 5 total attempts), and every retry waits until the provider's shared pause is over. At the end of each stage, the activity log reports how many batches experienced rate limiting so you can tune concurrency or tier settings.
 
 In the activity log, HTTP 429 responses appear as `<provider>: rate limited (429)` and Anthropic HTTP 529 responses appear as `anthropic: overloaded (529)` (indicating temporary provider capacity load that resolves automatically), while the terminal prints the raw response body:
 
@@ -336,21 +339,41 @@ In the activity log, HTTP 429 responses appear as `<provider>: rate limited (429
   - _Acceleration limit:_ Anthropic throttles sudden traffic spikes; start with a smaller run before launching a large multi-category harvest.
 - **OpenAI 429** (`openai: rate limited (429)`):
   - _"Rate limit reached for requests":_ Handled automatically by the client retry loop and `Retry-After` backoff; lower concurrency in Settings if your account is on the initial usage tier.
-  - _"You exceeded your current quota":_ Indicates a zero prepaid credit balance or reached monthly spend cap; check billing status at [platform.openai.com](https://platform.openai.com).
-- **Google 429** (`google: rate limited (429)` with `RESOURCE_EXHAUSTED`): The raw error body names the specific quota reached. Because Google enforces rate limits per Cloud project and per model (visible at [aistudio.google.com](https://aistudio.google.com/)), a free-tier project runs out of requests during a normal run (see [Google setup](/getting-started/api-keys-google#free-tier)). A daily limit does not clear by retrying; link a billing account, or wait for the limit to reset at midnight Pacific time. For a per-minute limit on a paid project, lower concurrency.
+  - _"You exceeded your current quota":_ Indicates a zero prepaid credit balance or reached monthly spend cap, which [stops the stage](#exhausted-quotas); check billing status at [platform.openai.com](https://platform.openai.com).
+- **Google 429** (`google: rate limited (429)` with `RESOURCE_EXHAUSTED`): The raw error body names the specific quota reached. Because Google enforces rate limits per Cloud project and per model (visible at [aistudio.google.com](https://aistudio.google.com/)), a free-tier project runs out of requests during a normal run (see [Google setup](/getting-started/api-keys-google#free-tier)). A daily limit [stops the stage](#exhausted-quotas); link a billing account, or wait for the limit to reset at midnight Pacific time. For a per-minute limit on a paid project, lower concurrency.
 - **HTTP 429 during Stage 4 (PDF analysis):** Stage 4 defaults to 3 concurrent workers (`pdfAnalysisConcurrency`). If 429 errors occur on PDF calls, lower **Settings → Parallel PDF Calls** to `2` or `1` (or raise it up to `20` on high-tier paid accounts).
 - **HTTP 429 during quick-summary fan-out:** Briefing preparation runs quick summaries at concurrency 5 (`quickSummaryConcurrency`). If 429 errors occur during quick summaries, lower **Parallel Quick-Summary Calls** under **Settings → Advanced Options → Briefing Options**.
+
+### Exhausted quotas
+
+```
+Filtering stopped after 36 of 250 papers. The other 214 were not screened and return on your next run. Cause: google: You exceeded your current quota …
+```
+
+A daily request quota, an empty prepaid balance, or a monthly spending limit does not recover during a run, so Aparture stops the stage on the first such reply and sends no further batches. It recognizes Google quotas whose identifier contains `PerDay`, OpenAI's `insufficient_quota`, Anthropic's `enforced_spend_limit_reached`, and any `Retry-After` longer than five minutes. A refused key or model (HTTP 401, 402, 403, or 404 from the provider) stops the stage in the same way. When a 429 gives no reason, the stage stops after three batches in a row have used up their retries. Three batches in a row without a reply [within 20 minutes](#replies-that-fail-once) also stop it.
+
+The run continues with the results it has:
+
+- **Filter and scoring:** Papers that were not reached stay out of the briefing and out of the seen-papers index, so the next run brings them back.
+- **Score post-processing:** Papers that were not reached keep their first scores.
+- **PDF analysis:** Papers that were not reached keep their abstract scores and enter the briefing without a full report.
+
+To continue the same day, switch the stage to a model with remaining quota in Settings and start a new run. Google's daily quotas reset at midnight Pacific time.
+
+### Replies that fail once
+
+A call that gets no reply within 20 minutes, or whose reply is cut off at the model's output limit, is not repeated, because the same request would most likely be billed again for the same result. A scoring batch that was cut off is still split into single papers, which need shorter replies. The papers of a scoring batch without a reply return on your next run. When the briefing itself is cut off, choose a **Briefing Model** with a longer output limit and press **Generate Briefing**, or lower **Final Shortlist** for your next run. A complete reply that is empty or does not parse is requested once more.
 
 ### Errors that fail on the first attempt
 
 Deterministic request errors fail immediately on the first attempt without retrying because repeating the identical request would fail again and waste tokens:
 
-- **HTTP 401 or 403:** Missing, malformed, or revoked API key, or lacked model access ([API key format issues](#api-key-format-issues)).
+- **HTTP 401, 402, or 403:** Missing, malformed, or revoked API key, lacked model access, or a billing problem ([API key format issues](#api-key-format-issues)).
 - **HTTP 400 or 404:** Unrecognized model ID or malformed request payload; verify your model slots in Settings and run the [API Setup Check](/getting-started/verify-setup#step-0-api-setup-check-free).
 - **HTTP 413:** Request payload exceeds the provider's size limit; lower the stage's batch size or select a model with a larger context window.
 - **HTTP 422** (other than a content-safety refusal or reCAPTCHA fallback notice).
 
-When a batch fails with a non-retryable error, the stage logs the provider's error message, records the failed batch, and continues processing the remaining batches.
+When a batch fails with a non-retryable error, the stage logs the provider's error message and continues with the remaining batches. A refused key or model [stops the stage](#exhausted-quotas), because every other batch would fail in the same way.
 
 ### A provider declined the content (safety refusal)
 
@@ -394,7 +417,7 @@ Aparture displays projected stage costs at the score-review and pre-briefing gat
 
 Higher-than-expected token usage typically comes from one of three sources:
 
-- **Validation correction loops:** When a model's response fails schema validation, the backend route runs one correction pass and the client retries failed requests up to `maxRetries` times (default 4). If you see repeated `validation failed` messages in the terminal, switch that stage to a more capable model that follows structured schemas reliably.
+- **Validation correction loops:** When a model's response fails schema validation, the backend route runs one correction pass, and a batch that is still incomplete keeps its valid rows while the missing papers are scored one at a time. If you see repeated `validation failed` messages in the terminal, switch that stage to a more capable model that follows structured schemas reliably.
 - **Frontier model on a large PDF set:** Running a high-cost model across dozens of full PDFs accumulates input tokens quickly; see [Model selection](/concepts/model-selection) for cost-effective Stage 4 options.
 - **High `maxDeepAnalysis` cap:** Lower `maxDeepAnalysis` (default `30`) in Settings to cap the number of full-PDF reads per run.
 
@@ -404,7 +427,7 @@ If the pipeline appears inactive for more than five minutes with no terminal out
 
 1. **Check whether the pipeline is waiting at a review gate:** By default, **Pause after filter**, **Pause before deep analysis**, and **Pause before briefing** are all enabled. When paused at a gate, the UI displays a banner with a **Continue** button at the top of the review section, the browser tab title updates to indicate it is waiting, and terminal logging pauses until you click **Continue** ([Review gates](/using/review-gates)).
 2. **If no gate banner is active, inspect the browser DevTools Network tab** for pending `/api/*` requests:
-   - `/api/synthesize` pending for over 5 minutes: Large-context synthesis calls can take several minutes (1M-context Anthropic requests allow a 10-minute TCP timeout). If it hangs beyond that, refresh and retry with a smaller `maxDeepAnalysis` or a faster `briefingModel`.
+   - `/api/synthesize` pending for over 5 minutes: Synthesis with a reasoning model can take several minutes. Aparture ends a call after 20 minutes and reports it. For shorter calls, use a smaller `maxDeepAnalysis` or a faster `briefingModel`.
    - `/api/analyze-pdf` pending for over 2 minutes: Playwright may be stalled on a reCAPTCHA challenge; remove `temp/playwright-profile/` and restart the server if needed.
    - No pending network requests: Check the terminal for an unhandled exception and reload the page.
 
@@ -428,7 +451,7 @@ The error above appears only when the model's response fails basic JSON schema p
 2. Match the error detail to its fix:
    - `references unknown arxivId` or `mentions arXiv id "…"`: The model cited an arXiv ID outside the input set; switch `briefingModel` to a stronger model.
    - `has no card` or `is not in any theme`: The model omitted papers from the briefing structure; retry or lower `maxDeepAnalysis`.
-   - `repair callModel returned no structured output` or `model did not return structured output`: The provider failed to return valid JSON matching the schema; switch `briefingModel` to another model or provider.
+   - `repair callModel returned no structured output`, `model did not return structured output`, or `the reply did not match the schema`: The provider failed to return valid JSON matching the schema; switch `briefingModel` to another model or provider.
 
 **Token budget pre-flight block (`synthesis prompt exceeds token budget`, HTTP 400):** `/api/synthesize` estimates prompt length at roughly 4 characters per token and blocks requests exceeding 500,000 estimated tokens by default; shorten your profile or lower `maxDeepAnalysis`.
 

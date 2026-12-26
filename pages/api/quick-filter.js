@@ -1,4 +1,5 @@
 import { callModel } from '../../lib/llm/callModel.js';
+import { correctBatchRows, readBatchRows } from '../../lib/llm/batchRows.js';
 import { extractParsed } from '../../lib/llm/structured/extractParsed.js';
 import { loadRubricPrompt, buildRetryPrompt } from '../../lib/llm/loadRubricPrompt.js';
 import { sendProviderErrorResponse } from '../../lib/llm/ProviderError.js';
@@ -10,9 +11,8 @@ import { DEFAULT_MODEL_ID, MODEL_REGISTRY } from '../../utils/models.js';
 // Object-rooted schema (OpenAI strict json_schema rejects top-level arrays).
 // Portable subset only: type/properties/required/items/enum + additionalProperties
 // (Google adapter strips additionalProperties; Anthropic + OpenAI require it).
-// Value-level constraints (count, index range, non-empty strings) live in
-// validateFilterResponse below — Anthropic/OpenAI strict reject numeric/length
-// constraints in schemas with 400, so they can't be expressed here.
+// Anthropic and OpenAI answer 400 to numeric and length constraints in a strict
+// schema, so readBatchRows and rowErrors check those.
 function filterResponseJsonSchema() {
   return {
     type: 'object',
@@ -37,50 +37,17 @@ function filterResponseJsonSchema() {
   };
 }
 
-// Validates a parsed verdicts array. Accepts either the wrapped object form
-// {verdicts: [...]} or a bare array (for backwards-compatible fallback when the
-// provider returned unwrapped output).
-function validateFilterResponse(parsed, expectedCount) {
-  const verdicts = Array.isArray(parsed) ? parsed : parsed?.verdicts;
-  if (!Array.isArray(verdicts)) {
-    return {
-      isValid: false,
-      errors: ['Response is not an array (and not {verdicts: [...]})'],
-      verdicts: [],
-    };
-  }
-
+function rowErrors(row) {
   const errors = [];
-  if (verdicts.length !== expectedCount) {
-    errors.push(`Expected ${expectedCount} verdicts, got ${verdicts.length}`);
+  if (!['YES', 'NO', 'MAYBE'].includes(row.verdict)) {
+    errors.push(`verdict must be YES, NO, or MAYBE (got: ${row.verdict})`);
   }
-
-  const validVerdicts = ['YES', 'NO', 'MAYBE'];
-  const seenIndices = new Set();
-  verdicts.forEach((item, i) => {
-    if (typeof item?.paperIndex !== 'number') {
-      errors.push(`Item ${i}: paperIndex is not a number`);
-    } else {
-      if (item.paperIndex < 1 || item.paperIndex > expectedCount) {
-        errors.push(`Item ${i}: paperIndex ${item.paperIndex} out of range [1..${expectedCount}]`);
-      }
-      if (seenIndices.has(item.paperIndex)) {
-        errors.push(`Item ${i}: duplicate paperIndex ${item.paperIndex}`);
-      }
-      seenIndices.add(item.paperIndex);
+  for (const field of ['summary', 'justification']) {
+    if (typeof row[field] !== 'string' || row[field].trim().length === 0) {
+      errors.push(`${field} must be a non-empty string`);
     }
-    if (!validVerdicts.includes(item?.verdict)) {
-      errors.push(`Item ${i}: verdict must be YES, NO, or MAYBE (got: ${item?.verdict})`);
-    }
-    if (typeof item?.summary !== 'string' || item.summary.trim().length === 0) {
-      errors.push(`Item ${i}: summary must be a non-empty string`);
-    }
-    if (typeof item?.justification !== 'string' || item.justification.trim().length === 0) {
-      errors.push(`Item ${i}: justification must be a non-empty string`);
-    }
-  });
-
-  return { isValid: errors.length === 0, errors, verdicts };
+  }
+  return errors;
 }
 
 function formatPapersForBatch(papers) {
@@ -144,7 +111,9 @@ export default async function handler(req, res) {
 
   try {
     let responseText;
-    let parsed;
+    let reply;
+    const readRows = (result) =>
+      readBatchRows(extractParsed(result), 'verdicts', expectedCount, rowErrors);
 
     // Token usage summed across every provider call this request makes
     // (initial + backend auto-correction), returned on the 200 body so the
@@ -169,7 +138,7 @@ export default async function handler(req, res) {
         callMode
       );
       responseText = result.text;
-      parsed = extractParsed(result);
+      reply = readRows(result);
       addUsage(result);
     } else {
       // Normal path: cached prefix + variable tail.
@@ -201,7 +170,6 @@ export default async function handler(req, res) {
         callMode
       );
       responseText = result.text;
-      parsed = extractParsed(result);
       addUsage(result);
 
       // Backend auto-correction: if the first response fails validation, re-run
@@ -209,14 +177,13 @@ export default async function handler(req, res) {
       // the model still has the full context. The old design passed only the
       // broken prose to the correction call, which forced it to fabricate
       // verdicts blindly.
-      const validation = validateFilterResponse(parsed, expectedCount);
-      if (!validation.isValid) {
-        console.log('Initial filter response validation failed:', validation.errors);
+      reply = await correctBatchRows(readRows(result), async (errors) => {
+        console.log('Initial filter response validation failed:', errors);
         const errorHint = [
           '',
           '# RETRY NOTICE',
           'Your previous output had these issues:',
-          ...validation.errors.map((e) => `- ${e}`),
+          ...errors.map((e) => `- ${e}`),
           `Regenerate the complete response now. Return exactly ${expectedCount} verdicts,`,
           'one per paper in the input list above, with paperIndex values 1..' + expectedCount + '.',
         ].join('\n');
@@ -240,25 +207,24 @@ export default async function handler(req, res) {
           callMode
         );
         responseText = correctedResult.text;
-        parsed = extractParsed(correctedResult);
         addUsage(correctedResult);
-      }
+        return readRows(correctedResult);
+      });
     }
 
-    // Final validation — fail hard so the client's makeRobustAPICall triggers
-    // its retry loop instead of silently accepting bad data.
-    const finalValidation = validateFilterResponse(parsed, expectedCount);
-    if (!finalValidation.isValid) {
+    // The corrective call above is the route's one retry. Papers without a valid
+    // row are left out of the reply, and the stage decides about them.
+    if (reply.rows.length === 0) {
       return res.status(502).json({
         error: 'filter validation failed after correction',
-        errors: finalValidation.errors,
+        code: 'VALIDATION_FAILED',
+        errors: reply.errors,
         rawResponse: responseText,
       });
     }
 
-    // Return unwrapped array for backwards compat with the client contract.
     res.status(200).json({
-      verdicts: finalValidation.verdicts,
+      verdicts: reply.rows,
       rawResponse: responseText,
       tokensIn: usage.tokensIn,
       tokensOut: usage.tokensOut,

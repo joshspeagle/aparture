@@ -173,6 +173,13 @@ function formatValidationDetails(details) {
   return parts.join(' ');
 }
 
+// The briefings sent with the feedback can pass Next.js' default 1 MB body limit.
+export const config = {
+  api: {
+    bodyParser: { sizeLimit: '20mb' },
+  },
+};
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'method not allowed' });

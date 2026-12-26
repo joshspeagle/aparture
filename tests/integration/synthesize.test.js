@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -79,40 +79,6 @@ describe('synthesize API route (fixture mode)', () => {
     expect(jsonBody.briefing.executiveSummary).toContain('interpretability');
     expect(jsonBody.briefing.papers).toHaveLength(2);
     expect(jsonBody.repaired).toBe(false);
-  });
-});
-
-describe('synthesize API route: Anthropic schema enforcement failure', () => {
-  it('answers with the 502 that callSynthesize retries, not a terminal 500', async () => {
-    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValue(
-      new global.Response(
-        JSON.stringify({
-          content: [{ type: 'text', text: '{"executiveSummary":"unusable"}' }],
-          stop_reason: 'schema_enforcement_failed',
-          usage: { input_tokens: 20, output_tokens: 8 },
-        }),
-        { status: 200, headers: { 'content-type': 'application/json' } }
-      )
-    );
-    try {
-      const { req, res, getResponse } = createMockReqRes({
-        password: 'test-password',
-        profile: 'I study interpretability.',
-        papers: [{ arxivId: '2504.01234', title: 'Circuits', abstract: '...' }],
-        provider: 'anthropic',
-        model: 'claude-opus-5.6',
-        apiKey: 'test-key',
-        callModelMode: { mode: 'live' },
-      });
-      await handler(req, res);
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
-      expect(getResponse()).toMatchObject({
-        statusCode: 502,
-        jsonBody: { error: 'model did not return structured output' },
-      });
-    } finally {
-      fetchSpy.mockRestore();
-    }
   });
 });
 

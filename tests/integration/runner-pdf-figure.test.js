@@ -19,25 +19,30 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(run, { recursive: true, force: true }));
 
-function setUp(license) {
+function setUp(license, id = ID) {
+  const stem = id.replace('/', '_');
   const papers = path.join(run, 'papers');
   fs.mkdirSync(papers, { recursive: true });
-  const pdfPath = path.join(papers, `${ID}.pdf`);
+  const pdfPath = path.join(papers, `${stem}.pdf`);
   fs.copyFileSync(PDF, pdfPath);
-  const links = { abs: `https://arxiv.org/abs/${ID}`, pdf: `https://arxiv.org/pdf/${ID}` };
+  const links = Object.fromEntries(
+    ['abs', 'pdf', 'html'].map((kind) => [kind, `https://arxiv.org/${kind}/${id}`])
+  );
   fs.writeFileSync(
     path.join(run, 'candidates.json'),
-    JSON.stringify({ papers: [{ id: ID, title: 'Paper One', links, categories: [] }] })
+    JSON.stringify({
+      papers: [{ id, title: 'Paper One', links, categories: [], authors: [], abstract: QUOTE }],
+    })
   );
   fs.writeFileSync(path.join(run, 'selection.json'), '{}');
   fs.writeFileSync(
-    path.join(papers, `${ID}.md`),
+    path.join(papers, `${stem}.md`),
     `# Paper One\n\n${QUOTE} with the injected one.\n`
   );
   fs.writeFileSync(
-    path.join(papers, `${ID}.json`),
+    path.join(papers, `${stem}.json`),
     JSON.stringify({
-      id: ID,
+      id,
       htmlAvailable: false,
       license,
       figures: [
@@ -49,7 +54,7 @@ function setUp(license) {
     })
   );
   const paper = {
-    id: ID,
+    id,
     title: 'Paper One',
     authors: 'A. Author',
     tier: 'read',
@@ -71,8 +76,8 @@ function setUp(license) {
       date: '2026-10-17',
       headline: 'H',
       lede: 'L.',
-      readFirst: { id: ID, why: 'W.' },
-      themes: [{ title: 'T', argument: 'A.', paperIds: [ID] }],
+      readFirst: { id, why: 'W.' },
+      themes: [{ title: 'T', argument: 'A.', paperIds: [id] }],
       papers: [paper],
       nearMisses: [],
       notes: { learned: '', questions: [], proposals: [] },
@@ -106,5 +111,34 @@ describe('runner render, PDF-only paper', () => {
     const html = render();
     expect(html).not.toContain('data:image/png');
     expect(html).toContain(`https://arxiv.org/pdf/${ID}#page=1`);
+  });
+
+  it('names the files of an old-style id without its slash', () => {
+    const id = 'hep-th/9901001';
+    setUp('CC BY 4.0', id);
+    const papers = path.join(run, 'papers');
+    fs.rmSync(papers, { recursive: true });
+    // arXiv has no HTML version of the paper, and serves the PDF.
+    const arxiv = path.join(run, 'arxiv.mjs');
+    fs.writeFileSync(
+      arxiv,
+      `import fs from 'node:fs';
+       globalThis.fetch = async (url) => url.includes('/pdf/')
+         ? new Response(fs.readFileSync(${JSON.stringify(PDF)}))
+         : new Response('', { status: 404 });`
+    );
+    const enrich = ['enrich', '--in', path.join(run, 'candidates.json'), '--ids', id];
+    execFileSync(
+      process.execPath,
+      ['--import', arxiv, 'bin/aparture.mjs', ...enrich, '--out-dir', papers, '--spacing-ms', '0'],
+      { cwd: ROOT, stdio: 'ignore' }
+    );
+    expect(fs.readdirSync(papers).sort()).toEqual([
+      'hep-th_9901001.json',
+      'hep-th_9901001.md',
+      'hep-th_9901001.pdf',
+    ]);
+    // render finds the same files. Without a license, it links to the PDF page.
+    expect(render()).toContain(`https://arxiv.org/pdf/${id}#page=1`);
   });
 });

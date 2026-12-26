@@ -71,6 +71,9 @@ function list(value) {
     .filter(Boolean);
 }
 
+// File name for a paper. Old-style ids hold a slash (hep-th/9901001).
+const fileStem = (id) => id.replaceAll('/', '_');
+
 export function paperLinks(id) {
   return {
     abs: `https://arxiv.org/abs/${id}`,
@@ -165,6 +168,7 @@ async function cmdFetch(flags) {
     },
     perCategory,
     fillups: result.fillups,
+    truncated: result.truncated,
     papers: dedupe.kept.map((p) => ({ ...p, links: paperLinks(p.id) })),
   };
   log(
@@ -179,6 +183,10 @@ async function cmdFetch(flags) {
     const n = Math.max(1, Number(flags.chunks));
     const dir = flags['chunk-dir'] ?? path.join(path.dirname(flags.out ?? '.'), 'chunks');
     fs.mkdirSync(dir, { recursive: true });
+    // An earlier fetch may have written more chunks, and triage reads them all.
+    for (const f of fs.readdirSync(dir)) {
+      if (/^chunk-\d+\.md$/.test(f)) fs.rmSync(path.join(dir, f));
+    }
     const size = Math.ceil(out.papers.length / n);
     for (let c = 0; c < n; c++) {
       const slice = out.papers.slice(c * size, (c + 1) * size);
@@ -322,7 +330,7 @@ async function cmdEnrich(flags) {
         });
         const buf = Buffer.from(await res.arrayBuffer());
         if (res.ok && buf.subarray(0, 5).toString() === '%PDF-') {
-          pdfPath = path.join(outDir, `${id}.pdf`);
+          pdfPath = path.join(outDir, `${fileStem(id)}.pdf`);
           fs.writeFileSync(pdfPath, buf);
           pdfText = pdfToText(pdfPath);
           // The captions stand in for the HTML figure list; render crops
@@ -337,7 +345,7 @@ async function cmdEnrich(flags) {
 
     const figureFiles = [];
     if (parsed.ok && figureCount > 0) {
-      const figDir = path.join(outDir, 'figures', id);
+      const figDir = path.join(outDir, 'figures', fileStem(id));
       for (const fig of parsed.figures.filter((f) => f.images.length).slice(0, figureCount)) {
         const src = fig.images[0];
         await politely();
@@ -370,7 +378,7 @@ async function cmdEnrich(flags) {
       tables: parsed.ok ? parsed.tables : [],
       figureFiles,
       pdfPath,
-      textPath: path.join(outDir, `${id}.md`),
+      textPath: path.join(outDir, `${fileStem(id)}.md`),
       links: meta.links,
     };
     record.textSource = parsed.ok ? 'html' : pdfText ? 'pdf' : 'abstract';
@@ -379,7 +387,10 @@ async function cmdEnrich(flags) {
       paperMarkdown(meta, parsed, { withAppendix }) +
         (pdfText ? `\n## Full text (extracted from PDF)\n\n${pdfText}\n` : '')
     );
-    fs.writeFileSync(path.join(outDir, `${id}.json`), `${JSON.stringify(record, null, 2)}\n`);
+    fs.writeFileSync(
+      path.join(outDir, `${fileStem(id)}.json`),
+      `${JSON.stringify(record, null, 2)}\n`
+    );
     log(
       `${id}: ${parsed.ok ? `HTML ${record.wordCount} words, ${record.figures.length} figures` : `no HTML (${parsed.reason})${pdfPath ? ', PDF saved' : ''}`}`
     );
@@ -448,9 +459,9 @@ async function cmdValidate(flags) {
   const paperText = new Map();
   const figureIds = new Map();
   for (const { id } of selection.read) {
-    const text = readText(path.join(papersDir, `${id}.md`));
+    const text = readText(path.join(papersDir, `${fileStem(id)}.md`));
     if (text) paperText.set(id, text);
-    const rec = readJson(path.join(papersDir, `${id}.json`), null);
+    const rec = readJson(path.join(papersDir, `${fileStem(id)}.json`), null);
     figureIds.set(id, new Set((rec?.figures ?? []).map((f) => f.id)));
   }
 
@@ -525,14 +536,15 @@ async function cmdRender(flags) {
 
   for (const p of briefing.papers) {
     const cand = byId.get(p.id);
-    const rec = readJson(path.join(papersDir, `${p.id}.json`), null);
-    const report = readJson(path.join(runDir, 'reports', `${p.id}.json`), null);
+    const stem = fileStem(p.id);
+    const rec = readJson(path.join(papersDir, `${stem}.json`), null);
+    const report = readJson(path.join(runDir, 'reports', `${stem}.json`), null);
     const links = { ...(cand?.links ?? {}) };
     if (report?.code?.url) links.code = report.code.url;
     meta.set(p.id, { links, categories: cand?.categories ?? [] });
     if (rec?.license) licenses.set(p.id, rec.license);
 
-    const text = readText(path.join(papersDir, `${p.id}.md`));
+    const text = readText(path.join(papersDir, `${stem}.md`));
     if (text && normalizeForQuote(text).includes(normalizeForQuote(p.result.quote))) {
       quoteChecked.add(p.id);
     }
@@ -563,7 +575,7 @@ async function cmdRender(flags) {
       continue;
     }
     if (fromPdf) {
-      const cropped = path.join(papersDir, 'figures', p.id, `${fig.id.replace(/\W+/g, '-')}.png`);
+      const cropped = path.join(papersDir, 'figures', stem, `${fig.id.replace(/\W+/g, '-')}.png`);
       if (!fs.existsSync(cropped)) {
         const { cropFigure } = await import('../lib/figures/cropFigure.js');
         const crop = await cropFigure(fs.readFileSync(rec.pdfPath), fig.label);
@@ -587,7 +599,7 @@ async function cmdRender(flags) {
       : path.join(
           papersDir,
           'figures',
-          p.id,
+          stem,
           `${fig.id}${path.extname(new URL(fig.images[0]).pathname) || '.png'}`
         );
     if (!file || !fs.existsSync(file)) file = fs.existsSync(cached) ? cached : null;

@@ -17,6 +17,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -139,7 +140,7 @@ describe('callCheckBriefing — failure reasons and corpus', () => {
   });
 });
 
-describe('callSynthesize — no-structured-output retry', () => {
+describe('callSynthesize — retries', () => {
   const synthArgs = {
     profile: 'my profile',
     papers: [{ arxivId: '2605.0001', title: 'T' }],
@@ -157,7 +158,10 @@ describe('callSynthesize — no-structured-output retry', () => {
   const noStructuredResponse = () => ({
     ok: false,
     status: 502,
-    json: async () => ({ error: 'model did not return structured output' }),
+    json: async () => ({
+      error: 'model did not return structured output',
+      code: 'UNUSABLE_REPLY',
+    }),
   });
 
   it('retries once when the route reports missing structured output', async () => {
@@ -185,25 +189,16 @@ describe('callSynthesize — no-structured-output retry', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('does not retry other 502s — the original error message surfaces', async () => {
+  it.each([
+    ['an exhausted quota', { status: 429, code: 'QUOTA_EXHAUSTED' }],
+    ['a reply cut off at the output limit', { status: 502, code: 'OUTPUT_TRUNCATED' }],
+  ])('does not repeat %s', async (_label, { status, code }) => {
     const fetchMock = vi.spyOn(global, 'fetch').mockResolvedValue({
       ok: false,
-      status: 502,
-      json: async () => ({ error: 'briefing validation failed', details: 'bad citation' }),
+      status,
+      json: async () => ({ code, provider: 'google', details: 'the provider says why' }),
     });
-
-    await expect(callSynthesize(synthArgs)).rejects.toThrow('bad citation');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not retry non-502 failures (429 propagates as a rate-limit error)', async () => {
-    const fetchMock = vi.spyOn(global, 'fetch').mockResolvedValue({
-      ok: false,
-      status: 429,
-      json: async () => ({ provider: 'anthropic', retryAfterMs: 3000 }),
-    });
-
-    await expect(callSynthesize(synthArgs)).rejects.toThrow(/rate limited/);
+    await expect(callSynthesize(synthArgs)).rejects.toThrow('the provider says why');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -332,7 +327,7 @@ describe('generateQuickSummaries — retry, barrier, and failure surfacing (P1-7
     expect(addStatus).toHaveBeenCalledWith(expect.stringMatching(/2\/2 quick summaries failed/));
   });
 
-  it('a 429 signals the shared per-provider barrier with the route retryAfterMs', async () => {
+  it('a 429 pauses the shared per-provider barrier, for longer than a short Retry-After', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const barrier = getLLMBarrier('google');
     const rateLimitedSpy = vi.spyOn(barrier, 'rateLimited');
@@ -351,7 +346,8 @@ describe('generateQuickSummaries — retry, barrier, and failure surfacing (P1-7
     });
 
     const addStatus = vi.fn();
-    const quickById = await generateQuickSummaries({
+    vi.useFakeTimers();
+    const summaries = generateQuickSummaries({
       papers: [twoPapers[0]],
       provider: 'google',
       modelId: 'gemini-3.1-pro',
@@ -360,10 +356,12 @@ describe('generateQuickSummaries — retry, barrier, and failure surfacing (P1-7
       abortSignal: null,
       addStatus,
     });
+    await vi.advanceTimersByTimeAsync(5000);
+    const quickById = await summaries;
 
     // Barrier signaled so sibling pipeline workers pause too, then the
-    // retry (after the Retry-After window) succeeds.
-    expect(rateLimitedSpy).toHaveBeenCalledWith({ retryAfterMs: 25 });
+    // retry after the pause succeeds.
+    expect(rateLimitedSpy).toHaveBeenCalledWith({ retryAfterMs: 5000 });
     expect(quickById).toEqual({ '2605.0001': 'ok-after-429' });
     expect(addStatus).not.toHaveBeenCalled();
   });

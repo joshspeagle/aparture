@@ -57,7 +57,7 @@ You must configure at least one LLM provider key, and you can set keys for multi
 
 Each API route resolves the key for its selected model's provider at request time; if a stage is assigned to a provider whose key is unset, that stage fails when called.
 
-API routes also accept a client-supplied provider key in the `apiKey` request body field in place of `password` to support the planned Phase 2 desktop application. Because `/api/analyze-pdf` downloads the manuscript PDF before calling the LLM, a client-supplied `apiKey` on that route must match its provider's published prefix shape (`sk-ant-...` for Anthropic, `sk-...` for OpenAI, or `AIza...` for Google) if `password` is not used.
+API routes also accept a client-supplied provider key in the `apiKey` request body field in place of `password` to support the planned Phase 2 desktop application. Because `/api/analyze-pdf` downloads the manuscript PDF before calling the LLM, a client-supplied `apiKey` on that route must have the general form of its provider's keys if `password` is not used. Anthropic keys start with `sk-ant-` and OpenAI keys with `sk-`. A Google key can be a legacy `AIza...` key or a newer auth key, so the route accepts any string of 30 or more letters, digits, dots, hyphens, and underscores that does not start with `sk-`.
 
 ### `CLAUDE_API_KEY`
 

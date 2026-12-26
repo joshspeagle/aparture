@@ -201,6 +201,14 @@ export const ARXIV_CATEGORIES = {
       SY: { code: 'eess.SY', name: 'Systems and Control' },
     },
   },
+  Economics: {
+    prefix: 'econ',
+    subcategories: {
+      EM: { code: 'econ.EM', name: 'Econometrics' },
+      GN: { code: 'econ.GN', name: 'General Economics' },
+      TH: { code: 'econ.TH', name: 'Theoretical Economics' },
+    },
+  },
   'Single Categories': {
     prefix: '',
     subcategories: {
@@ -209,7 +217,6 @@ export const ARXIV_CATEGORIES = {
       'nucl-ex': { code: 'nucl-ex', name: 'Nuclear Experiment' },
       'nucl-th': { code: 'nucl-th', name: 'Nuclear Theory' },
       'quant-ph': { code: 'quant-ph', name: 'Quantum Physics' },
-      econ: { code: 'econ', name: 'Economics' },
     },
   },
 };

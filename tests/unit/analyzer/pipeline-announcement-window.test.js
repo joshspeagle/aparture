@@ -70,6 +70,21 @@ describe('pipeline.fetchPapers — announcement window', () => {
     expect(harvest.mock.calls[0][0]).toMatchObject({ since: null, targetDaysBack: 1 });
   });
 
+  it('names a category whose list arXiv cut', async () => {
+    const pipeline = setup({ seenPapersIndex: covered, ...run });
+    harvest.mockResolvedValue({
+      ...run,
+      modeUsed: 'auto-atom',
+      perPrefix: [],
+      fillups: [],
+      truncated: ['cs.AI'],
+    });
+    await pipeline.startProcessing();
+    expect(JSON.stringify(state().processing.errors)).toContain(
+      'Some papers in cs.AI may be missing'
+    );
+  });
+
   it('screens the newest announcement alone in a dry run', async () => {
     await setup({ seenPapersIndex: covered, ...run }).startProcessing(true, false);
     expect(harvest.mock.calls[0][0]).toMatchObject({ since: null, targetDaysBack: 1 });
@@ -99,6 +114,18 @@ describe('pipeline.fetchPapers — announcement window', () => {
       papers,
       coverage: { from: '2026-12-18', through: '2026-12-23' },
     });
+    // Every paper is judged, so nothing holds the covered date back.
+    global.fetch = vi.fn(async (_url, { body }) => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        scores: JSON.parse(body).papers.map((_, i) => ({
+          paperIndex: i + 1,
+          score: 0,
+          justification: 'not relevant',
+        })),
+      }),
+    }));
     await pipeline.startProcessing();
     expect(state().results.coverage).toEqual({
       from: '2026-12-21',
@@ -193,9 +220,8 @@ describe('pipeline — a run that finds nothing relevant', () => {
   });
 
   it('leaves the date alone when the calls failed', async () => {
-    // Papers without an answer become MAYBE, which this reader does not score.
     expect(await runWith(null, { categoriesToScore: ['YES'] })).not.toHaveBeenCalled();
-    expect(state().processing.errors.at(-1)).toMatch(/passed the initial filter/);
+    expect(state().processing.errors.at(-1)).toMatch(/could be scored successfully/);
   });
 
   it('leaves the date alone in a dry run', async () => {

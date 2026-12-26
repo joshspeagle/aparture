@@ -9,6 +9,8 @@
 // one of these cases produced a 422 sentinel.
 
 import { describe, test, expect, vi, beforeEach, afterEach, beforeAll } from 'vitest';
+import { RateLimitError, parseRouteError } from '../../../lib/analyzer/RateLimitError.js';
+import { getLLMBarrier } from '../../../lib/analyzer/rateLimit.js';
 
 function makeReqRes() {
   let statusCode = 200;
@@ -153,33 +155,31 @@ describe('analyze-pdf — download error routing', () => {
   });
 
   test(
-    'exhausted 429 (after the single Retry-After retry) propagates as 429',
+    'a 429 from arXiv propagates as 429 after one download attempt',
     { timeout: 20000 },
     async () => {
-      // Both attempts return 429 with Retry-After: 0 so the built-in
-      // retry-once path runs without a long throttle pause.
       global.fetch = vi.fn(async () => ({
         ok: false,
         status: 429,
         headers: { get: () => '0' },
-      }));
-      // The retry takes a second throttle slot; shrink the 15 s production
-      // spacing (robots.txt Crawl-delay) so the test doesn't wait it out.
-      vi.doMock('../../../lib/arxiv/spacing.js', async (importOriginal) => ({
-        ...(await importOriginal()),
-        ARXIV_PAGE_DELAY_MS: 20,
       }));
 
       const { default: handler } = await import('../../../pages/api/analyze-pdf.js');
       const { req, res } = makeReqRes();
       await handler(req, res);
 
-      // Direct fetch attempted twice (throttle + Retry-After preserved)…
-      expect(global.fetch).toHaveBeenCalledTimes(2);
-      // …then the real upstream status is forwarded so the client's
-      // parseRouteError builds a RateLimitError and pauses siblings.
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      // The real upstream status is forwarded so the client's
+      // parseRouteError builds a RateLimitError. It names arXiv, so the
+      // barrier of the model provider stays open for the other workers.
       expect(res.getStatus()).toBe(429);
-      expect(res.getJson().error).not.toBe('PLAYWRIGHT_UNAVAILABLE_RECAPTCHA');
+      const error = await parseRouteError(
+        new Response(JSON.stringify(res.getJson()), { status: res.getStatus() }),
+        'google'
+      ).catch((err) => err);
+      expect(error).toBeInstanceOf(RateLimitError);
+      expect(error.message).toBe('arXiv: rate limited (429)');
+      expect(getLLMBarrier(error.provider)).not.toBe(getLLMBarrier('google'));
     }
   );
 

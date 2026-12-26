@@ -11,7 +11,9 @@ import { checkAccessPassword } from '../../lib/auth/checkAccessPassword.js';
 import { isPlausibleApiKey } from '../../lib/auth/apiKeyShape.js';
 import { MODEL_REGISTRY } from '../../utils/models.js';
 import { cropFigure, figureNumber } from '../../lib/figures/cropFigure.js';
-import { saveFigure } from '../../lib/figures/store.js';
+import { figureStem, saveFigure } from '../../lib/figures/store.js';
+import { createPdfCache } from '../../lib/arxiv/pdfCache.js';
+import { pdfText } from '../../lib/arxiv/pdfText.js';
 import path from 'path';
 import fs from 'fs';
 
@@ -25,6 +27,24 @@ import fs from 'fs';
 // so module state is shared across all requests. If this ever moves to a
 // serverless/edge deployment, replace with a shared-store implementation.
 const downloadThrottle = new ArxivDownloadThrottle();
+const loadPdf = createPdfCache();
+
+// Largest PDF sent to a model as a file. Anthropic accepts 32 MB per request
+// and base64 adds a third, which leaves room for the prompt. The same bound
+// serves every provider.
+const MAX_PDF_BYTES = 23_000_000;
+// About 100,000 tokens, which fits every supported model beside the prompt.
+const MAX_PDF_TEXT_CHARS = 400_000;
+// Less than a page of text is a scan, whose text layer holds arXiv's stamp alone.
+const MIN_PDF_TEXT_CHARS = 2_000;
+
+// Chromium allows one browser per profile directory, so fallbacks take turns.
+let playwrightQueue = Promise.resolve();
+function queuePlaywright(task) {
+  const result = playwrightQueue.then(task);
+  playwrightQueue = result.catch(() => {});
+  return result;
+}
 
 // Playwright is an optional dependency. It's only needed when arXiv serves a
 // reCAPTCHA page instead of the PDF bytes. If it's not installed, we return a
@@ -53,12 +73,23 @@ function isPDFResponse(buffer) {
   return header === '%PDF-';
 }
 
+// The versionless or versioned arXiv ID in a PDF URL, old-style IDs
+// (hep-th/9901001) included. Null when the path holds none.
+function arxivIdFromPdfUrl(pdfUrl) {
+  const id = new URL(pdfUrl).pathname.replace(/^\/pdf\//, '').replace(/\.pdf$/, '');
+  return figureStem(id) ? id : null;
+}
+
 // Helper function to download PDF using Playwright (bypasses reCAPTCHA)
 //
 // The headless browser keeps its own persistent profile (temp/playwright-profile)
 // and establishes its own arXiv session by visiting the abstract page first, so
 // no cookies are shared with the user's browser.
-async function downloadPDFWithPlaywright(chromium, pdfUrl, throttle = null) {
+async function downloadPDFWithPlaywright(chromium, pdfUrl) {
+  const arxivId = arxivIdFromPdfUrl(pdfUrl);
+  if (!arxivId) throw new Error(`Could not extract arXiv ID from URL: ${pdfUrl}`);
+  // The abstract page and the PDF each take a slot of the arXiv spacing.
+  await downloadThrottle.acquire();
   console.log('Attempting PDF download via Playwright (reCAPTCHA bypass)...');
 
   // A dedicated profile, so the cached arXiv session survives between runs.
@@ -79,13 +110,6 @@ async function downloadPDFWithPlaywright(chromium, pdfUrl, throttle = null) {
 
     const page = context.pages()[0] || (await context.newPage());
 
-    // Extract arXiv ID from URL
-    const arxivIdMatch = pdfUrl.match(/\/pdf\/([^/]+)(?:\.pdf)?/);
-    if (!arxivIdMatch) {
-      throw new Error(`Could not extract arXiv ID from URL: ${pdfUrl}`);
-    }
-    const arxivId = arxivIdMatch[1];
-
     // Navigate to abstract page first
     const absUrl = `https://arxiv.org/abs/${arxivId}`;
     console.log(`Navigating to abstract page: ${absUrl}`);
@@ -95,10 +119,7 @@ async function downloadPDFWithPlaywright(chromium, pdfUrl, throttle = null) {
     const fullPdfUrl = `https://export.arxiv.org/pdf/${arxivId}.pdf`;
     console.log(`Fetching PDF via browser context: ${fullPdfUrl}`);
 
-    // The abs-page navigation above consumed the caller's throttle slot; the
-    // PDF fetch is a SECOND arXiv hit, so take its own slot rather than
-    // squeezing two requests through one 15 s spacing window.
-    if (throttle) await throttle.acquire();
+    await downloadThrottle.acquire();
     const response = await context.request.get(fullPdfUrl);
 
     if (response.status() !== 200) {
@@ -121,8 +142,68 @@ async function downloadPDFWithPlaywright(chromium, pdfUrl, throttle = null) {
   }
 }
 
+function downloadError(message, { status, retryAfterMs } = {}) {
+  return Object.assign(new Error(message), {
+    isPdfDownloadError: true,
+    upstreamStatus: status,
+    retryAfterMs,
+  });
+}
+
+// One request in its slot of the arXiv spacing. `bytes` is null for an HTTP
+// error. For a 429 or 503, `retryAfterMs` says how long arXiv asks to wait, and
+// the shared throttle holds every queued download that long.
+async function fetchDirect(pdfUrl) {
+  await downloadThrottle.acquire();
+  let response;
+  let bytes;
+  try {
+    response = await fetch(pdfUrl, {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      },
+      signal: AbortSignal.timeout(120_000),
+    });
+    bytes = response.ok ? Buffer.from(await response.arrayBuffer()) : null;
+  } catch (err) {
+    throw downloadError(`PDF download failed: ${err.message}`);
+  }
+  const { status } = response;
+  if (status !== 429 && status !== 503) return { status, bytes };
+  const retryAfterMs = parseRetryAfterMs(response.headers.get('retry-after')) ?? 10000;
+  downloadThrottle.rateLimited({ retryAfterMs });
+  return { status, bytes, retryAfterMs };
+}
+
+// Downloads a PDF from arXiv: a direct fetch first, then Playwright when arXiv
+// answers with a reCAPTCHA page. Other failures would repeat under Playwright,
+// so they reach the client's retry ladder with their own status.
+async function downloadPDF(pdfUrl) {
+  console.log('Downloading PDF from:', pdfUrl);
+  // The client decides whether to try again (callWithRetries).
+  const result = await fetchDirect(pdfUrl);
+  if (!result.bytes) {
+    throw downloadError(`Failed to download PDF: HTTP ${result.status}`, result);
+  }
+  if (isPDFResponse(result.bytes)) {
+    console.log(`PDF downloaded via direct fetch: ${result.bytes.length} bytes`);
+    return result.bytes;
+  }
+
+  console.warn('Direct fetch returned HTML/reCAPTCHA page, attempting Playwright fallback...');
+  const playwrightMod = await tryImportPlaywright();
+  if (!playwrightMod?.chromium) {
+    console.warn(
+      'Playwright unavailable — skipping paper. Install with: npx playwright install chromium'
+    );
+    throw new Error(PLAYWRIGHT_UNAVAILABLE_ERR);
+  }
+  return queuePlaywright(() => downloadPDFWithPlaywright(playwrightMod.chromium, pdfUrl));
+}
+
 // JSON schema for the PDF analysis response. Portable subset only; value
-// constraints (minimum length, score range) enforced in validatePDFAnalysisResponse.
+// constraints (non-empty summary, score range) enforced in validatePDFAnalysisResponse.
 function pdfAnalysisJsonSchema() {
   return {
     type: 'object',
@@ -190,31 +271,40 @@ function validatePDFAnalysisResponse(parsed) {
     return { isValid: false, errors: ['Response is not a JSON object'] };
   }
 
+  // Short text is a valid answer ("None stated."), so no length is asked for.
+  // A second call would read the whole PDF again.
   const errors = [];
-  const requiredFields = [
-    'summary',
-    'keyFindings',
-    'methodology',
-    'limitations',
-    'relevanceAssessment',
-    'updatedScore',
-  ];
-
-  requiredFields.forEach((field) => {
-    if (!(field in parsed)) {
-      errors.push(`Missing required field: ${field}`);
-    } else if (field === 'updatedScore') {
-      if (typeof parsed[field] !== 'number' || parsed[field] < 0 || parsed[field] > 10) {
-        errors.push(`updatedScore must be a number between 0 and 10`);
-      }
-    } else {
-      if (typeof parsed[field] !== 'string' || parsed[field].length < 20) {
-        errors.push(`${field} must be a string with meaningful content`);
-      }
-    }
-  });
+  if (typeof parsed.summary !== 'string' || parsed.summary.trim() === '') {
+    errors.push('summary must be a non-empty string');
+  }
+  for (const field of ['keyFindings', 'methodology', 'limitations', 'relevanceAssessment']) {
+    if (typeof parsed[field] !== 'string') errors.push(`${field} must be a string`);
+  }
+  if (
+    typeof parsed.updatedScore !== 'number' ||
+    parsed.updatedScore < 0 ||
+    parsed.updatedScore > 10
+  ) {
+    errors.push('updatedScore must be a number between 0 and 10');
+  }
 
   return { isValid: errors.length === 0, errors };
+}
+
+const megabytes = (bytes) => (bytes / 1e6).toFixed(1);
+
+// Prompt text that stands in for a PDF above MAX_PDF_BYTES.
+function tooLargePdfNote(text) {
+  const cut = text.length > MAX_PDF_TEXT_CHARS;
+  return [
+    '',
+    'The PDF is too large to attach. The text extracted from it follows, without its images' +
+      `${cut ? ', and the end of the paper is cut' : ''}. Name a key figure from its caption.`,
+    '',
+    '<paper_text>',
+    text.slice(0, MAX_PDF_TEXT_CHARS),
+    '</paper_text>',
+  ].join('\n');
 }
 
 // SSRF guard: pdfUrl is client-controlled and fetched server-side. Without
@@ -307,6 +397,8 @@ export default async function handler(req, res) {
     let parsed;
     // The PDF's bytes, kept for the key-figure crop after the model answers.
     let pdfBytes = null;
+    // Stays null when the PDF is too large to send and the model reads its text.
+    let base64Data = null;
 
     // Token usage summed across every provider call this request makes
     // (initial + backend auto-correction), returned on the 200 body so the
@@ -332,157 +424,39 @@ export default async function handler(req, res) {
       addUsage(result);
     } else {
       // Main PDF path
-      let base64Data;
-
       // Test escape hatch: skip real download in test environment
       if (_testPdfBase64 && process.env.NODE_ENV === 'test') {
-        base64Data = _testPdfBase64;
+        pdfBytes = Buffer.from(_testPdfBase64, 'base64');
       } else {
         if (!isAllowedPdfUrl(pdfUrl)) {
           return res.status(400).json({
             error: `pdfUrl must be an https URL on one of: ${[...ALLOWED_PDF_HOSTS].join(', ')}`,
           });
         }
-        // Download PDF for normal analysis - try direct fetch first, fallback to Playwright if blocked
-        console.log('Downloading PDF from:', pdfUrl);
-        let pdfBuffer;
-        let usedPlaywright = false;
-
-        try {
-          // Throttle arXiv direct-fetch: serialized across concurrent
-          // requests, min 15 s spacing (robots.txt Crawl-delay), honors
-          // Retry-After.
-          await downloadThrottle.acquire();
-          let pdfResponse = await fetch(pdfUrl, {
-            headers: {
-              'User-Agent':
-                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            },
-            signal: AbortSignal.timeout(120_000),
-          });
-
-          // On 429/503 with a Retry-After, honor the header and retry once
-          // before giving up. Avoids cascading failures when arXiv briefly
-          // tightens enforcement.
-          if (pdfResponse.status === 429 || pdfResponse.status === 503) {
-            const retryHeader = pdfResponse.headers.get('retry-after');
-            const retryAfterMs = parseRetryAfterMs(retryHeader) ?? 10000;
-            console.warn(
-              `arXiv ${pdfResponse.status} on direct fetch (retry-after ${retryAfterMs}ms); waiting and retrying once...`
-            );
-            downloadThrottle.rateLimited({ retryAfterMs });
-            await downloadThrottle.acquire();
-            pdfResponse = await fetch(pdfUrl, {
-              headers: {
-                'User-Agent':
-                  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-              },
-              signal: AbortSignal.timeout(120_000),
-            });
-          }
-
-          if (!pdfResponse.ok) {
-            // Second consecutive 429/503 (the retry above also got throttled):
-            // extend the shared download throttle with the new Retry-After so
-            // SIBLING requests queued behind this one back off too, and carry
-            // the hint through to the client so its RateLimitError pauses the
-            // worker pool for the right duration.
-            let retryAfterMs;
-            if (pdfResponse.status === 429 || pdfResponse.status === 503) {
-              retryAfterMs = parseRetryAfterMs(pdfResponse.headers.get('retry-after')) ?? 10000;
-              downloadThrottle.rateLimited({ retryAfterMs });
-            }
-            const httpErr = new Error(`Failed to download PDF: HTTP ${pdfResponse.status}`);
-            httpErr.upstreamStatus = pdfResponse.status;
-            if (retryAfterMs != null) httpErr.retryAfterMs = retryAfterMs;
-            throw httpErr;
-          }
-
-          pdfBuffer = await pdfResponse.arrayBuffer();
-
-          // Check if we got HTML/reCAPTCHA instead of PDF. Marked with a
-          // code so the catch below routes ONLY this case to Playwright.
-          if (!isPDFResponse(pdfBuffer)) {
-            console.warn(
-              'Direct fetch returned HTML/reCAPTCHA page, attempting Playwright fallback...'
-            );
-            const recaptchaErr = new Error('reCAPTCHA detected');
-            recaptchaErr.code = 'RECAPTCHA_INTERSTITIAL';
-            throw recaptchaErr;
-          }
-
-          console.log('PDF downloaded via direct fetch:', {
-            sizeBytes: pdfBuffer.byteLength,
-            sizeKB: (pdfBuffer.byteLength / 1024).toFixed(2),
-          });
-        } catch (fetchError) {
-          // Route to the Playwright fallback ONLY when the direct fetch
-          // actually indicates a reCAPTCHA/HTML interstitial (response OK
-          // but body lacks the %PDF- magic bytes). Genuine network/HTTP
-          // failures — 404, timeout, an exhausted 429 — would fail
-          // identically under Playwright; propagate them with their real
-          // message and upstream status so the client's makeRobustAPICall
-          // retry ladder handles them, instead of mislabeling them as
-          // PLAYWRIGHT_UNAVAILABLE_RECAPTCHA 422s (which short-circuit
-          // retries and read to the user as a reCAPTCHA problem).
-          if (fetchError?.code !== 'RECAPTCHA_INTERSTITIAL') {
-            // Don't double-prefix: HTTP failures from the try block already
-            // read "Failed to download PDF: HTTP <status>".
-            const message = /download/i.test(fetchError.message ?? '')
-              ? fetchError.message
-              : `PDF download failed: ${fetchError.message}`;
-            const downloadErr = new Error(message);
-            downloadErr.isPdfDownloadError = true;
-            downloadErr.upstreamStatus = fetchError.upstreamStatus;
-            downloadErr.retryAfterMs = fetchError.retryAfterMs;
-            throw downloadErr;
-          }
-          // reCAPTCHA path: Playwright is an optional dependency — if it's
-          // not installed we raise a sentinel error so the handler's catch
-          // block can return a structured 422 response rather than a
-          // generic 500.
-          console.warn(`Direct fetch failed (${fetchError.message}), using Playwright fallback...`);
-          const playwrightMod = await tryImportPlaywright();
-          if (!playwrightMod?.chromium) {
-            console.warn(
-              'Playwright unavailable — skipping paper. Install with: npx playwright install chromium'
-            );
-            throw new Error(PLAYWRIGHT_UNAVAILABLE_ERR);
-          }
-          // Playwright fallback also hits arXiv — take the throttle again
-          // before navigating so the browser fetch respects the same pacing.
-          // The throttle is passed through so the fallback's second request
-          // (the PDF fetch after the abs-page visit) takes its own slot too.
-          await downloadThrottle.acquire();
-          pdfBuffer = await downloadPDFWithPlaywright(
-            playwrightMod.chromium,
-            pdfUrl,
-            downloadThrottle
-          );
-          usedPlaywright = true;
-        }
-
-        const bufferSize = pdfBuffer.byteLength;
-
-        if (bufferSize === 0) {
-          throw new Error('Downloaded PDF is empty (0 bytes)');
-        }
-
-        base64Data = Buffer.from(pdfBuffer).toString('base64');
-        console.log(
-          `PDF ready for analysis: { sizeBytes: ${bufferSize}, sizeKB: ${(bufferSize / 1024).toFixed(2)}, usedPlaywright: ${usedPlaywright}, base64Length: ${base64Data.length} }`
-        );
+        pdfBytes = await loadPdf(pdfUrl, () => downloadPDF(pdfUrl));
       }
 
-      pdfBytes = Buffer.from(base64Data, 'base64');
-
-      const { cachePrefix, variableTail } = await loadRubricPrompt(
+      const rubric = await loadRubricPrompt(
         'rubric-pdf.md',
         { profile: scoringCriteria ?? '' },
         // Guard against `originalScore` being absent — String(undefined)
         // would otherwise substitute the literal "undefined" into the prompt.
         { originalScore: String(originalScore ?? '') }
       );
+      const { cachePrefix } = rubric;
+      let { variableTail } = rubric;
+      if (pdfBytes.length <= MAX_PDF_BYTES) {
+        base64Data = pdfBytes.toString('base64');
+      } else {
+        const text = await pdfText(pdfBytes).catch(() => '');
+        if (text.length < MIN_PDF_TEXT_CHARS) {
+          return res.status(413).json({
+            error: 'PDF too large',
+            details: `The PDF is ${megabytes(pdfBytes.length)} MB, above the limit of ${megabytes(MAX_PDF_BYTES)} MB, and it has too little readable text to send in its place`,
+          });
+        }
+        variableTail += tooLargePdfNote(text);
+      }
       const cacheable = provider === 'anthropic';
       // APARTURE_TEST_PROMPT_OVERRIDE replaces the variable tail for fixture-based
       // tests. When the override is active (or when running in fixture mode),
@@ -553,12 +527,12 @@ export default async function handler(req, res) {
       }
     }
 
-    // Final validation — fail hard so the client's makeRobustAPICall triggers
-    // its retry loop instead of silently accepting bad data.
+    // The corrective call above is the only retry an invalid reply gets.
     const finalValidation = validatePDFAnalysisResponse(parsed);
     if (!finalValidation.isValid) {
       return res.status(502).json({
         error: 'PDF analysis validation failed after correction',
+        code: 'VALIDATION_FAILED',
         errors: finalValidation.errors,
         rawResponse: responseText,
       });
@@ -566,6 +540,7 @@ export default async function handler(req, res) {
 
     const analysis = normalizeKeyFigure(parsed);
     analysis.figure = await extractKeyFigure(pdfBytes, arxivId, analysis.keyFigure);
+    if (pdfBytes && base64Data === null) analysis.source = 'text';
 
     res.status(200).json({
       analysis,
@@ -588,8 +563,9 @@ export default async function handler(req, res) {
     }
     // Genuine PDF-download failure (not a reCAPTCHA interstitial): forward
     // the upstream HTTP status when we have one — a 429/503 lets the client
-    // build a RateLimitError and pause the sibling workers; a 404 surfaces
-    // as itself — otherwise 502 for network-level failures (timeout, DNS).
+    // build a RateLimitError; a 404 surfaces as itself — otherwise 502 for
+    // network-level failures (timeout, DNS). `provider` keeps the client
+    // from blaming the model provider and pausing its workers.
     if (error?.isPdfDownloadError) {
       const status =
         Number.isInteger(error.upstreamStatus) && error.upstreamStatus >= 400
@@ -597,6 +573,7 @@ export default async function handler(req, res) {
           : 502;
       return res.status(status).json({
         error: 'Failed to download PDF',
+        provider: 'arXiv',
         details: error.message,
         // 429/503 carry arXiv's Retry-After through to the client so
         // parseRouteError builds a RateLimitError with the real pause.

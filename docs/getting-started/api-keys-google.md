@@ -51,7 +51,7 @@ Because Aparture's default model slots all use Google Gemini models, you can ver
 2. In the Control Panel, expand **System Tests** and run the [API Setup Check](/getting-started/verify-setup#step-0-api-setup-check-free), which calls the Gemini API's free `countTokens` endpoint for each configured model to verify your key and model access before spending any tokens.
 3. Run the Dry Run followed by the [Minimal API Test](/getting-started/verify-setup).
 
-On a paid project using the default models, the five-paper test costs roughly $0.45 at list pricing. On a free-tier project it costs $0, but the briefing step can fail with `google: rate limited (429)`, because the test can send more than five requests in a minute.
+On a paid project using the default models, the five-paper test costs roughly $0.45 at list pricing. On a free-tier project it costs $0, but the test uses most of a day's requests, so the briefing step can fail with `google: rate limited (429)` (see [Free tier](#free-tier)).
 
 If `GOOGLE_AI_API_KEY` is unset or misspelled in `.env.local`, the activity log reports `no API key for google: set GOOGLE_AI_API_KEY in .env.local and restart the server`. If the key is malformed, revoked, or unrestricted, the log displays Google's error message directly.
 
@@ -127,7 +127,7 @@ On a Google Cloud project without a linked billing account, Gemini Helium runs a
 
 - **Daily request limit:** Google limits requests per day for each model and project. It shows the limit in your [AI Studio](https://aistudio.google.com/) dashboard and does not publish it. Free accounts reported about 20 requests per day and 5 per minute for Helium in December 2026.
 - **What a run sends:** The five-paper Minimal API Test sends about 18 requests, or more if a check fails and a stage repeats. The 100-paper reference run above sends about 100: 34 for the filter, 17 for scoring, 10 for post-processing, 20 for PDFs, 20 for quick summaries, and 3 or more for the briefing.
-- **When the limit is reached:** Google answers with HTTP 429. Aparture retries each filter, scoring, review, and PDF call up to four times and then continues without it. The briefing call is not retried, so the run usually ends without a briefing. The daily limit resets at midnight Pacific time.
+- **When the limit is reached:** Google answers with HTTP 429. Aparture waits out the per-minute limit and retries. The daily limit [stops the stage](/reference/troubleshooting#exhausted-quotas), and a run that reaches it usually ends without a briefing. The daily limit resets at midnight Pacific time.
 - **Data-usage policy:** Google uses free-tier prompts and responses to improve its products, whereas paid-tier traffic is excluded; link a billing account if your research profile contains private notes.
 
 ## 7. When to add billing

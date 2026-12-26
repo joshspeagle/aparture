@@ -143,8 +143,11 @@ describe('pipeline — quick-filter prefers validated verdicts (P1-3)', () => {
       const { filterResults, processing } = useAnalyzerStore.getState();
       expect(filterResults.yes).toHaveLength(5);
       expect(filterResults.maybe).toHaveLength(0);
-      // No "Initial parse failed" / batch-failure errors.
-      expect(processing.errors).toEqual([]);
+      // No "Initial parse failed" / batch-failure errors. The mocked synthesis
+      // failure above is the only one.
+      expect(processing.errors).toEqual([
+        expect.stringMatching(/The briefing was not written.*not under test/),
+      ]);
     }
   );
 });
