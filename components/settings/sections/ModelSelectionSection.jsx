@@ -31,7 +31,7 @@ const MODEL_SLOTS = [
     id: 'setting-quickSummaryModel',
     label: 'Quick-Summary Model (briefing prep)',
     description:
-      'Compresses each analyzed PDF into a ~300-word pre-read before briefing synthesis. Independent of the briefing model — lightweight models work well here.',
+      'Shortens each full report to about 300 words for the card in the briefing. It does not depend on the briefing model, and lightweight models work well here.',
     getValue: (config) => config.quickSummaryModel ?? DEFAULT_STAGE_MODELS.quickSummaryModel,
   },
   {
@@ -189,8 +189,8 @@ export default function ModelSelectionSection({ config, setConfig, processing })
           }}
         >
           After a briefing is generated, a second model call audits it for unsupported claims. If
-          the check flags problems, the briefing is regenerated up to one additional time based on
-          the criteria below.
+          the check flags problems, the briefing is written a second time, depending on the two
+          auto-retry options under Review &amp; confirmation.
         </p>
       </div>
     </>

@@ -7,7 +7,7 @@
 
 import { useEffect } from 'react';
 
-export const GATE_WAITING_TITLE = '⏸ Waiting for your review — Aparture';
+export const GATE_WAITING_TITLE = '⏸ Waiting for your review | Aparture';
 
 export function useGateTitle(stage) {
   useEffect(() => {

@@ -25,6 +25,8 @@ beforeEach(() => {
     isAuthenticated: true,
     password: 'pw',
     results: {
+      runId: 'r1',
+      runDate: '2026-12-25',
       allPapers: [paper],
       scoredPapers: [{ ...paper, relevanceScore: 8 }],
       finalRanking: [{ ...paper, finalScore: 8 }],
@@ -75,11 +77,26 @@ describe('while a briefing is written on request', () => {
   });
 
   it('a run can start again once the briefing is saved', async () => {
+    store().setProcessing({ stage: 'complete' });
     await startWriting();
     writing.resolve(respond({ briefing: { executiveSummary: 'e', themes: [], papers: [] } }));
     await waitFor(() => expect(saved).toBe(1));
     await waitFor(() => expect(store().processing.isRunning).toBe(false));
     expect(button('+ New Briefing')).toBeEnabled();
+    fireEvent.click(button('Pipeline'));
+    expect(screen.getByText('Briefing generated')).toBeInTheDocument();
+  });
+
+  it('a failure shows on the other pages until the reader has opened Pipeline', async () => {
+    await startWriting();
+    const line = () => screen.queryByText('The Pipeline page shows an error.');
+    fireEvent.click(button('Settings'));
+    expect(line()).toBeNull();
+    await act(async () => writing.resolve({ ok: false, status: 400, json: async () => ({}) }));
+    expect(line()).toBeInTheDocument();
+    fireEvent.click(button('Open Pipeline'));
+    fireEvent.click(button('Settings'));
+    expect(line()).toBeNull();
   });
 
   it.each([
@@ -93,7 +110,9 @@ describe('while a briefing is written on request', () => {
 
     await act(async () => end());
     await waitFor(() => expect(store().processing.isRunning).toBe(false));
-    expect(screen.getByText(/Papers with Deep PDF Analysis/)).toBeInTheDocument();
+    expect(screen.getByText(/Final Shortlist \(/)).toBeInTheDocument();
+    expect(screen.getByText('No briefing for this run')).toBeInTheDocument();
+    expect(screen.queryByText('Briefing generated')).toBeNull();
   });
 
   it('a session file that arrives meanwhile is still restored', async () => {
@@ -119,6 +138,33 @@ describe('while a briefing is written on request', () => {
   });
 });
 
+describe('the pages', () => {
+  it.each([
+    ['the main area', () => document.querySelector('.shell-main')],
+    ['the document, on a phone', () => document.documentElement],
+  ])('open at the top of %s', (_label, scroller) => {
+    render(<App />);
+    fireEvent.click(button('Pipeline'));
+    scroller().scrollTop = 3000;
+    fireEvent.click(button('Settings'));
+    expect(scroller().scrollTop).toBe(0);
+  });
+
+  it('count a paper scored 0 as scored and a paper without a score as unscored', () => {
+    const [scored, zero, unscored] = ['a', 'b', 'c'].map((id) => ({ id, title: id, authors: [] }));
+    store().setProcessing({ stage: 'complete' });
+    store().setResults({
+      scoredPapers: [{ ...scored, relevanceScore: 8 }],
+      failedPapers: [zero, { ...unscored, notScored: true }],
+    });
+    store().setFilterResults({ total: 3, yes: [scored, zero, unscored], maybe: [], no: [] });
+    render(<App />);
+    fireEvent.click(button('Pipeline'));
+    expect(screen.getByText('2 papers scored, 1 of them 0.0')).toBeInTheDocument();
+    expect(screen.getByText('(2 scored)')).toBeInTheDocument();
+  });
+});
+
 describe('at a review gate', () => {
   const at = (stage, isPaused = false) =>
     act(async () => store().setProcessing({ isRunning: true, stage, isPaused }));
@@ -137,6 +183,20 @@ describe('at a review gate', () => {
       expect(button('Resume')).toBeNull();
     }
   );
+
+  it('every other page links to it, and the Pipeline page opens at the gate', async () => {
+    const main = () => document.querySelector('.shell-main');
+    render(<App />);
+    fireEvent.click(button('Settings'));
+    await at('pre-briefing-review');
+    main().scrollTop = 3000;
+    window.HTMLElement.prototype.scrollIntoView = vi.fn(() => (main().scrollTop = 500));
+    expect(screen.getByText('The run is waiting for your review.')).toBeInTheDocument();
+    fireEvent.click(button('Open Pipeline'));
+    expect(button('Continue to briefing →')).toBeInTheDocument();
+    expect(main().scrollTop).toBe(500);
+    expect(button('Open Pipeline')).toBeNull();
+  });
 
   it('Skip remaining gates also ends an earlier Pause', async () => {
     render(<App />);

@@ -255,7 +255,7 @@ describe('pipeline — safety-refusal policy', () => {
     // of the generic "Failed to analyze paper … after all retries".
     expect(state.processing.errors).toHaveLength(1);
     expect(state.processing.errors[0]).toMatch(/Run halted: anthropic declined PDF analysis/);
-    expect(state.processing.errors[0]).toMatch(/refusalPolicy is 'fail'/);
+    expect(state.processing.errors[0]).toMatch(/On Safety Refusal is set to Stop the run/);
     // Under 'fail' the paper must NOT be quietly marked as a skip.
     expect(
       state.results.finalRanking.some((p) => p.pdfAnalysisSkipReason === 'content-refusal')

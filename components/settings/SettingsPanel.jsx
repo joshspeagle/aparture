@@ -78,9 +78,9 @@ export default function SettingsPanel({ config, setConfig, processing }) {
       >
         Aparture runs papers through a multi-stage pipeline: fetch from arXiv, filter for relevance,
         score abstracts in detail, optionally post-process for consistency, then deep-analyze top
-        papers via their full PDFs. Each stage can use a different model — cheaper and faster models
-        work well for early filtering, while more capable models shine for deep analysis and
-        briefing synthesis.
+        papers via their full PDFs. Each stage can use a different model. Cheaper and faster models
+        work well for early filtering, while deep analysis and briefing synthesis benefit from more
+        capable models.
       </p>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--aparture-space-4)' }}>

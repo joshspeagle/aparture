@@ -1,6 +1,6 @@
 # Verify setup
 
-Between adding your API key to `.env.local` and starting a full daily run, you can verify your setup using the free API Setup Check (which probes each configured provider without sampling tokens), the mocked Dry Run (which exercises the UI and arXiv harvesting at zero LLM cost), and the five-paper Minimal API Test (which makes live provider calls on a fixed benchmark set). All three checks run from the **System Tests** section of the Control Panel, which is collapsed by default.
+Between adding your API key to `.env.local` and starting a full daily run, you can verify your setup using the free API Setup Check (which probes each configured provider without sampling tokens), the mocked Dry Run (which exercises the UI and arXiv harvesting at zero LLM cost), and the five-paper Minimal API Test (which makes live provider calls on a fixed benchmark set). All three checks run from the **System Tests** section of the Pipeline page, which is collapsed by default.
 
 Running the Dry Run and Minimal API Test also introduces Aparture's interactive review gates, where you can inspect and adjust paper selections between stages during daily runs.
 
@@ -9,7 +9,7 @@ Running the Dry Run and Minimal API Test also introduces Aparture's interactive 
 1. Start the development server with `npm run dev`.
 2. Open `http://localhost:3000` in your browser.
 3. Log in using the `ACCESS_PASSWORD` value from `.env.local`.
-4. In the Control Panel, click **System Tests** to expand the test panel, which displays the **API Setup Check**, **Dry Run Test**, and **Minimal API Test** cards with their **Check API Setup**, **Run Dry Test**, and **Run API Test** buttons (the **Run API Test** button remains disabled and labeled _Run Dry Test First_ until the Dry Run succeeds).
+4. Open **Pipeline** in the sidebar and click **System Tests** to expand the test panel, which displays the **API Setup Check**, **Dry Run Test**, and **Minimal API Test** cards with their **Check API Setup**, **Run Dry Test**, and **Run API Test** buttons (the **Run API Test** button remains disabled and labeled _Run Dry Test First_ until the Dry Run succeeds).
 
 ![The Pipeline view with the System Tests section expanded shows three cards side by side: API Setup Check with a Check API Setup button, Dry Run Test with a Run Dry Test button, and Minimal API Test with a disabled Run Dry Test First button.](/screenshots/system-tests.png)
 
@@ -44,7 +44,7 @@ The Dry Run connects a live Stage 1 arXiv harvest to a mocked LLM pipeline so yo
 - **arXiv connectivity:** Stage 1 queries arXiv live for papers in your selected categories, surfacing network or proxy issues immediately.
 - **End-to-end UI flow:** Every pipeline stage (`fetch` → `filter` → `score` → `PDF analysis` → `briefing`) renders in the UI, exercising the filter-override pills, star and dismiss buttons, and Download Report card.
 - **Mock response parsing and error recovery:** Exercises JSON schema validation, retry backoff, and malformed-response correction loops.
-- **Review gates and cancellation:** Exercises the Stop button alongside the `pauseAfterFilter`, `pauseBeforeDeepAnalysis`, and `pauseBeforeBriefing` review gates.
+- **Review gates and cancellation:** Pauses at the `pauseAfterFilter`, `pauseBeforeDeepAnalysis`, and `pauseBeforeBriefing` review gates, and lets you try the Stop button.
 
 ### What it does not validate
 
@@ -58,19 +58,19 @@ During the Dry Run, the UI displays:
 
 - A yellow **TEST MODE** badge on the briefing card once synthesis finishes.
 - **TEST DATA** badges on the filter results, analysis results, and Download Report cards, for as long as these cards show the results of the test.
-- Activity log messages stepping through `"Mock filter batch 1/10"`, `"initial-scoring"`, `"Mock PDF API Call N"`, and `"Generating briefing..."`.
-- Simulated parse failures such as `"Mock parse failed: Response is not an array"` followed by `"Mock correction succeeded"`, which verify the client retry loop.
-- A green checkmark on the Dry Run card upon completion.
+- Stage labels in the progress timeline that step from `"Filtering papers..."` to `"Generating briefing..."`.
+- Simulated failures in the activity log, such as `"Mock parse failed: …"` followed by `"Mock correction succeeded"`, which verify the client retry loop.
+- A green dot and a **Run Again** button on the Dry Run card upon completion.
 
 ### ⚠️ You'll need to click through three review gates
 
 Because `pauseAfterFilter`, `pauseBeforeDeepAnalysis`, and `pauseBeforeBriefing` are enabled by default, the pipeline pauses three times during the Dry Run and waits for your confirmation:
 
-1. **After filtering:** The UI displays the <span class="verdict is-yes">YES</span>, <span class="verdict is-maybe">MAYBE</span>, and <span class="verdict is-no">NO</span> filter buckets; you can click any paper's verdict pill to cycle its bucket, then click **Continue to scoring →** at the top of the main area.
+1. **After filtering:** The UI displays the <span class="verdict is-yes">YES</span>, <span class="verdict is-maybe">MAYBE</span>, and <span class="verdict is-no">NO</span> filter buckets; you can click another verdict pill on any paper to move it to that bucket, then click **Continue to scoring →** in the banner above the buckets.
 2. **After scoring, before PDF analysis:** The scored paper list appears with star and dismiss controls for adjusting which papers receive full-PDF analysis; click **Continue to PDF analysis →** to proceed.
 3. **After PDF analysis, before briefing synthesis:** You can star, dismiss, or comment on any analyzed paper, then click **Continue to briefing →**.
 
-If a run appears paused with no terminal activity, check the top of the main area for a review gate banner. You can disable any gate under **Settings → Review & confirmation**.
+If a run appears paused with no terminal activity, look for a review gate banner on the Pipeline page. You can disable any gate under **Settings → Review & confirmation**.
 
 ### If it fails
 
@@ -111,7 +111,7 @@ The Minimal API Test costs roughly $0.45–$1.10 on paid tiers depending on your
 
 During the test run, you will observe:
 
-- Activity log status lines progressing through `"Starting minimal test with real API calls"`, `"Filter batch 1/1"`, `"initial-scoring"`, `"pdf-analysis"`, `"synthesizing"`, and `"Minimal test completed successfully"`. If no briefing was written, the last line reads `"Minimal test failed because no briefing was written"`, and the card gets no green checkmark.
+- Activity log lines from `"Starting minimal test with real API calls"` through the completion line of each stage (such as `"Filter complete: …"`, `"Scoring complete: …"`, and `"PDF analysis complete: …"`) to `"Minimal test completed successfully"`. If no briefing was written, the last line reads `"Minimal test failed because no briefing was written"`, and the card gets no green dot.
 - A rendered briefing saved with the `testRun` flag so that any stars, dismissals, or comments you test during the run are tagged as test feedback and excluded from future profile suggestions.
 - A completion timestamp recorded on the Minimal API Test card.
 
@@ -130,7 +130,7 @@ The five benchmark papers are foundational machine-learning papers (Word2Vec, Ad
 When the Minimal API Test pauses at the filter-review gate:
 
 1. Check the <span class="verdict is-yes">YES</span> and <span class="verdict is-maybe">MAYBE</span> buckets; if both are empty, promote a few papers manually so the downstream stages run.
-2. **Click any paper's verdict pill** to cycle its verdict through <span class="verdict is-yes">YES</span> → <span class="verdict is-maybe">MAYBE</span> → <span class="verdict is-no">NO</span>. Each click records a `filter-override` event (tagged as test-only during this test run, and used to train profile suggestions during live runs).
+2. **Click the <span class="verdict is-yes">YES</span> or <span class="verdict is-maybe">MAYBE</span> pill** of a paper to move it to that bucket. Each change of verdict records a `filter-override` event (tagged as test-only during this test run, and used to train profile suggestions during live runs).
 3. Promote **at least 2–3 papers into <span class="verdict is-yes">YES</span> or <span class="verdict is-maybe">MAYBE</span>** so Stage 3 scoring and Stage 4 PDF analysis receive sufficient input.
 4. Click **Continue to scoring →** to resume the test.
 
@@ -150,7 +150,7 @@ Failures during the Minimal API Test reflect live provider authentication, billi
 | Google refuses one model while the others work                        | Model requires billing (`gemini-4-neon`, `gemini-4-carbon`) | Enable billing for Neon or Carbon, or switch the slot to `gemini-helium`                                                              |
 | `Failed to download PDF: HTTP 403` / `reCAPTCHA detected`             | arXiv blocked a direct PDF download                         | Install Playwright for the automatic fallback, or allow abstract-only ranking for that paper; see [install](/getting-started/install) |
 | `Initial parse failed: JSON.parse error`                              | Provider returned malformed JSON                            | The pipeline retries automatically; if persistent, switch the stage to a stronger model                                               |
-| Hangs on "Filter batch 1/1" with no terminal output                   | Network blocked or firewall intercepting requests           | Inspect the terminal for connection errors                                                                                            |
+| Hangs on "Filtering papers..." with no terminal output                | Network blocked or firewall intercepting requests           | Inspect the terminal for connection errors                                                                                            |
 
 Detailed diagnostic steps for each error appear on the [troubleshooting page](/reference/troubleshooting).
 
@@ -158,8 +158,8 @@ Detailed diagnostic steps for each error appear on the [troubleshooting page](/r
 
 When both verification tests pass:
 
-- The Dry Run card displays a green checkmark and `"Dry run test completed successfully"`.
-- The Minimal API Test card displays a green checkmark, a completion timestamp, and `"Minimal test completed successfully"`.
+- The Dry Run and Minimal API Test cards each display a green dot and the time of their last run.
+- The activity log ends with `"Dry run test completed successfully"` or `"Minimal test completed successfully"`.
 - The main area renders a complete **Briefing** view with an executive summary, thematic groupings, and paper cards for the benchmark papers.
 - The **Download Report** card provides a standalone Markdown export alongside the interactive in-app Briefing view.
 - The terminal log shows a clean sequence of `Sending request to ...` lines across all stages without unhandled errors.

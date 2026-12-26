@@ -42,6 +42,7 @@ function NavEntry({ label, isActive, onClick }) {
           : 'transparent';
       }}
       role="button"
+      aria-current={isActive ? 'page' : undefined}
       tabIndex={0}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -54,6 +55,16 @@ function NavEntry({ label, isActive, onClick }) {
     </div>
   );
 }
+
+const themeButtonStyle = (pressed) => ({
+  background: pressed ? 'var(--aparture-sidebar-active)' : 'transparent',
+  color: pressed ? 'var(--aparture-ink)' : 'var(--aparture-mute)',
+  border: 'none',
+  cursor: 'pointer',
+  padding: '3px 8px',
+  fontSize: '14px',
+  lineHeight: 1,
+});
 
 function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
@@ -73,16 +84,8 @@ function ThemeToggle() {
         type="button"
         onClick={() => setTheme('light')}
         aria-label="Light mode"
-        style={{
-          background: 'transparent',
-          border: 'none',
-          cursor: 'pointer',
-          padding: '3px 8px',
-          fontSize: '14px',
-          opacity: isLight ? 1 : 0.35,
-          transition: 'opacity 150ms ease',
-          lineHeight: 1,
-        }}
+        aria-pressed={isLight}
+        style={themeButtonStyle(isLight)}
       >
         {'\u2600'}
       </button>
@@ -90,16 +93,8 @@ function ThemeToggle() {
         type="button"
         onClick={() => setTheme('dark')}
         aria-label="Dark mode"
-        style={{
-          background: 'transparent',
-          border: 'none',
-          cursor: 'pointer',
-          padding: '3px 8px',
-          fontSize: '14px',
-          opacity: isLight ? 0.35 : 1,
-          transition: 'opacity 150ms ease',
-          lineHeight: 1,
-        }}
+        aria-pressed={!isLight}
+        style={themeButtonStyle(!isLight)}
       >
         {'\u263e'}
       </button>
@@ -122,7 +117,10 @@ export default function Sidebar({
   mobileOpen = false,
 }) {
   return (
-    <div className={mobileOpen ? 'shell-sidebar shell-sidebar--open' : 'shell-sidebar'}>
+    <nav
+      aria-label="Main"
+      className={mobileOpen ? 'shell-sidebar shell-sidebar--open' : 'shell-sidebar'}
+    >
       {/* Logo */}
       <div
         style={{
@@ -234,6 +232,6 @@ export default function Sidebar({
         </span>
         <ThemeToggle />
       </div>
-    </div>
+    </nav>
   );
 }

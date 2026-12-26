@@ -42,7 +42,7 @@ Because Aparture's default model slots use Google Gemini models, you must assign
 1. Start or restart `npm run dev` and log in to the web UI.
 2. Open the **Settings** panel.
 3. Change the `pdfModel` slot to `claude-sonnet-5.6` or `claude-opus-5.6` so the PDF analysis stage routes through Anthropic (Opus 5.6 requires 30-day data retention on your organization).
-4. In the Control Panel, run the [API Setup Check](/getting-started/verify-setup#step-0-api-setup-check-free), which calls Anthropic's `count_tokens` endpoint at zero cost to validate your key, model ID, and request syntax, and then run the [Minimal API Test](/getting-started/verify-setup).
+4. On the **Pipeline** page, run the [API Setup Check](/getting-started/verify-setup#step-0-api-setup-check-free), which calls Anthropic's `count_tokens` endpoint at zero cost to validate your key, model ID, and request syntax, and then run the [Minimal API Test](/getting-started/verify-setup).
 
 On the five-paper Minimal API Test (with the remaining slots on their Google defaults), expect a base cost of roughly $0.50 with `claude-sonnet-5.6` on `pdfModel` or $0.90 with `claude-opus-5.6`, plus adaptive-thinking output tokens.
 

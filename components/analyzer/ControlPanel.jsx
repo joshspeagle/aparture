@@ -28,7 +28,7 @@ function CheckChip({ label, value }) {
       : value === false
         ? 'var(--aparture-danger-text)'
         : 'var(--aparture-mute)';
-  const symbol = value === true ? '✓' : value === false ? '✗' : '—';
+  const symbol = value === true ? '✓' : value === false ? '✗' : '–';
   return (
     <span
       style={{
@@ -275,8 +275,8 @@ export default function ControlPanel({
                     marginBottom: 'var(--aparture-space-3)',
                   }}
                 >
-                  Verifies your keys, model IDs, and request syntax against each provider. Free — no
-                  tokens are sampled.
+                  Verifies your keys, model IDs, and request syntax against each provider. The check
+                  is free, because no tokens are sampled.
                 </p>
                 {setupCheck.lastTime && (
                   <p
@@ -505,7 +505,7 @@ export default function ControlPanel({
                 color: 'var(--aparture-mute)',
               }}
             >
-              <strong>Testing workflow:</strong> Run the setup check first — it verifies keys, model
+              <strong>Testing workflow:</strong> Run the setup check first. It verifies keys, model
               IDs, and request syntax against each provider without sampling tokens. Then run the
               dry test to verify all components work correctly without API costs, and the minimal
               test to confirm real API integration with a small set of papers.

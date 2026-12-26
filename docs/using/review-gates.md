@@ -43,9 +43,9 @@ During a default pipeline run, Aparture pauses at three interactive review gates
 
 Each gate pauses the active pipeline run in the browser until you click its <span class="ui-action">Continue →</span> button. The gates themselves consume zero tokens, and they allow you to catch misclassified papers before the pipeline spends tokens on downstream scoring or PDF reading.
 
-Gates 2 and 3 also display the projected token cost of the upcoming stage based on average token counts and the pricing snapshot in the model registry (`utils/models.js`). At Gate 2, the banner reports how many papers will receive a full-text PDF read alongside the estimated cost on your selected `pdfModel`, updating live as you star or dismiss candidates; at Gate 3, the banner reports the estimated synthesis cost on your `briefingModel`. If the registry does not carry pricing for a custom model ID, the cost line is omitted.
+Gates 2 and 3 also display the projected token cost of the upcoming stage based on average token counts and the pricing snapshot in the model registry (`utils/models.js`). At Gate 2, the banner reports how many papers will receive a full-text PDF read alongside the estimated cost on your selected `pdfModel`, updating live as you star or dismiss candidates; at Gate 3, the banner reports the estimated cost of the quick summaries on your `quickSummaryModel` and of synthesis and its audit on your `briefingModel`. If the registry does not carry pricing for a custom model ID, the cost line is omitted.
 
-Every gate renders a consistent banner containing a status summary, the primary <span class="ui-action">Continue →</span> button, and a **Skip remaining gates this run** link at the top of the gated section. When a gate activates, the page scrolls the banner into view automatically, the progress timeline marks the held stage with `◐` and an instructional message (such as _"Waiting for you: review the scores below"_), and the browser tab title prepends `⏸ Waiting for your review` to the Aparture window title until you resume the run.
+Every gate renders a consistent banner containing a status summary, the primary <span class="ui-action">Continue →</span> button, and a **Skip remaining gates this run** link at the top of the gated section. When a gate activates, the page scrolls the banner into view automatically, the progress timeline marks the held stage with `◐` and an instructional message (such as _"Waiting for you to review the scores below"_), and the browser tab title changes to `⏸ Waiting for your review | Aparture` until you resume the run. On every page except Pipeline, a notice at the top says _"The run is waiting for your review."_, and <span class="ui-action">Open Pipeline</span> leads to the gate.
 
 At Gates 2 and 3, <span class="ui-action">Continue →</span> and **Skip remaining gates this run** first save any comment or note that you typed and did not save. Click **Cancel** in the comment box to discard it.
 
@@ -55,7 +55,7 @@ At Gates 2 and 3, <span class="ui-action">Continue →</span> and **Skip remaini
 
 In Stage 2, the `filterModel` slot (default `gemini-helium`) assigns a <span class="verdict is-yes">YES</span>, <span class="verdict is-maybe">MAYBE</span>, or <span class="verdict is-no">NO</span> triage verdict to every fetched abstract along with a one-sentence summary and brief justification, filtering out clearly unrelated papers before Stage 3 abstract scoring.
 
-When `pauseAfterFilter` is enabled (default: **on**), the pipeline pauses immediately after Stage 2 completes and displays the Gate 1 review banner with a <span class="ui-action">Continue to scoring →</span> button above the three verdict buckets.
+When `pauseAfterFilter` is enabled (default: **on**), the pipeline pauses immediately after Stage 2 completes and displays the Gate 1 review banner with a <span class="ui-action">Continue to scoring →</span> button above the three verdict buckets. The gate also opens when the filter rejects every paper, so you can move a paper to <span class="verdict is-yes">YES</span> before the run ends.
 
 ![Gate 1 displays the filter-review banner with a Continue to scoring button and Skip remaining gates link above the filtered papers grouped into YES, MAYBE, and NO buckets with per-paper verdict pills.](/screenshots/gate-1-filter.png)
 
@@ -63,7 +63,7 @@ _Gate 1 on a dry run displays the bucket counts in the banner above the YES, MAY
 
 ### What you see
 
-Each paper row displays its title, author list, one-sentence italic summary, and _"Verdict reasoning:"_ justification alongside three clickable verdict pills (<span class="verdict is-yes">YES</span>, <span class="verdict is-maybe">MAYBE</span>, and <span class="verdict is-no">NO</span>). The active verdict pill is filled while the other two are outlined. Clicking an outlined pill moves the paper into that bucket and marks the pill with a `⇄` override indicator.
+Each paper row displays its title, author list, arXiv link, expandable abstract, one-sentence italic summary, and _"Verdict reasoning:"_ justification alongside three clickable verdict pills (<span class="verdict is-yes">YES</span>, <span class="verdict is-maybe">MAYBE</span>, and <span class="verdict is-no">NO</span>). The active verdict pill is filled while the other two are outlined. Clicking an outlined pill moves the paper into that bucket and marks the pill with a `⇄` override indicator. From the keyboard, Tab reaches the active pill of a row, the arrow keys move between its three pills, and Space sets the verdict.
 
 Clicking <span class="ui-action">Continue to scoring →</span> advances the pipeline to Stage 3 using the updated bucket assignments.
 
@@ -92,19 +92,19 @@ Most overrides occur while scanning the <span class="verdict is-yes">YES</span> 
 
 After Stage 3 abstract scoring and the optional Stage 3.5 post-processing consistency pass complete, the pipeline has a ranked list of scored abstracts ready for Stage 4 full-text PDF reading. When `pauseBeforeDeepAnalysis` is enabled (default: **on**), the pipeline pauses at Gate 2 and displays a review banner with a <span class="ui-action">Continue to PDF analysis →</span> button above three collapsible score groups.
 
-![Gate 2 displays the score-review banner showing how many papers will be deep-read and the estimated cost above the expanded Will PDF group, where each scored paper row has STAR and DISMISS buttons.](/screenshots/gate-2-score-review.png)
+![Gate 2 displays the score-review banner showing how many papers will be read in full and the estimated cost above the expanded group of top scores, where each scored paper row has STAR and DISMISS buttons.](/screenshots/gate-2-score-review.png)
 
-_Gate 2 on a dry run shows the projected Stage 4 PDF analysis cost in the banner above the expanded Will PDF candidate group._
+_Gate 2 on a dry run shows the projected Stage 4 PDF analysis cost in the banner above the expanded group of top scores._
 
 ### What you see
 
 Gate 2 organizes the scored abstracts into three collapsible bands:
 
-- **Will PDF (top-N)** (expanded by default): The top `N` papers by score scheduled to advance to Stage 4 under your current **Papers to Analyze** (`maxDeepAnalysis`, default 30) setting.
+- **Top scores (PDFs will be read)** (expanded by default): The top `N` papers by score scheduled to advance to Stage 4 under your current **Papers to Analyze** (`maxDeepAnalysis`, default 30) setting.
 - **Borderline** (collapsed by default): The next band of papers immediately below the top-N cutoff, containing up to `min(maxDeepAnalysis, 50)` papers. Expanding this band lets you inspect candidates that narrowly missed the automatic cutoff.
 - **Low score** (collapsed by default): All remaining scored papers below the borderline band.
 
-Each row displays the paper's title, authors, abstract relevance score, scoring justification, and (when the paper was seen in an earlier run within the last 90 days) a muted _"seen ‹date›"_ duplicate badge. The right side of each row provides three controls:
+Each row displays the paper's title, authors, arXiv link, expandable abstract, relevance score, scoring justification, and (when the paper was seen in an earlier run within the last 90 days) a muted _"seen ‹date›"_ duplicate badge. The right side of each row provides three controls:
 
 - **STAR**: Guarantees that this paper advances to Stage 4 full-text PDF analysis regardless of its abstract score.
 - **DISMISS**: Excludes this paper from Stage 4 PDF analysis on the current run.
@@ -118,7 +118,7 @@ The candidate set sent to Stage 4 combines the automatic top-N cutoff with your 
 PDF set = (top-N by score) ∪ {papers you starred} − {papers you dismissed}
 ```
 
-Starring papers in the **Borderline** or **Low score** groups pulls them into Stage 4, and dismissing papers in **Will PDF (top-N)** removes them. If you star multiple borderline papers without dismissing top-N papers, the resulting PDF set can exceed `maxDeepAnalysis` because explicit stars override the automatic count cap.
+Starring papers in the **Borderline** or **Low score** groups pulls them into Stage 4, and dismissing papers in **Top scores (PDFs will be read)** removes them. If you star multiple borderline papers without dismissing top-N papers, the resulting PDF set can exceed `maxDeepAnalysis` because explicit stars override the automatic count cap.
 
 Furthermore, any paper you star carries a downstream guarantee through the rest of the run: even if its post-PDF `finalScore` falls below the `finalOutputCount` cutoff, a starred paper is always retained in `finalRanking` and included in the synthesized briefing.
 
@@ -136,7 +136,7 @@ Click <span class="ui-action">Continue to PDF analysis →</span> once your cand
 
 ### What it does
 
-Once Stage 4 finishes reading the selected PDFs, the pipeline has full technical reports, extracted key figures, and updated relevance scores for every analyzed paper. When `pauseBeforeBriefing` is enabled (default: **on**), the pipeline pauses at Gate 3 with an _"Analysis complete: review before briefing"_ banner and a <span class="ui-action">Continue to briefing →</span> button above the interactive Analysis Results list.
+Once Stage 4 finishes reading the selected PDFs, the pipeline has full technical reports, extracted key figures, and updated relevance scores for every analyzed paper. When `pauseBeforeBriefing` is enabled (default: **on**), the pipeline pauses at Gate 3 with an _"Analysis complete. Review before the briefing."_ banner and a <span class="ui-action">Continue to briefing →</span> button above the interactive Analysis Results list.
 
 ![Gate 3 displays the pre-briefing banner with a Continue to briefing button and briefing cost estimate above the Analysis Results list of PDF-analyzed papers.](/screenshots/gate-3-pre-briefing.png)
 

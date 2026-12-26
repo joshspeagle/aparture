@@ -409,6 +409,15 @@ async function fetchColdSession(sessionId, password) {
   }
 }
 
+// The stage is not stored. A run whose PDF stage ended has a final score on
+// every ranked paper, and its restored results stand under a finished timeline.
+function restoreStage(finalRanking) {
+  if (!finalRanking?.length || !finalRanking.every((p) => p.finalScore != null)) return;
+  useAnalyzerStore
+    .getState()
+    .setProcessing((prev) => (prev.isRunning ? prev : { ...prev, stage: 'complete' }));
+}
+
 export function useAnalyzerPersistence({
   // state values (for save)
   config,
@@ -498,6 +507,7 @@ export function useAnalyzerPersistence({
     // here; new blobs carry only finalRanking. Either way, this is what the
     // first render sees.
     if (parsed.results) setResults(parsed.results);
+    restoreStage(parsed.results?.finalRanking);
     if (parsed.filterResults) {
       // Legacy blob has yes/maybe/no arrays; tiered blob has only counts.
       // Either way, reset transient progress fields so a refresh mid-run
@@ -606,6 +616,7 @@ export function useAnalyzerPersistence({
             ? prev.finalRanking
             : (cold.results?.finalRanking ?? []),
         }));
+        if (!parsed.results?.finalRanking?.length) restoreStage(cold.results?.finalRanking);
         if (cold.filterResults) {
           setFilterResults((prev) => ({
             total: cold.filterResults.total ?? prev.total ?? 0,
@@ -749,7 +760,7 @@ export function useAnalyzerPersistence({
           const onFail = onColdSaveFailedRef.current;
           if (onFail) {
             onFail(
-              'Session results could not be saved to disk — they will be lost if you refresh. ' +
+              'Session results could not be saved to disk, so they will be lost if you refresh. ' +
                 'Try again, or reduce "Papers to Analyze" if this run is unusually large.'
             );
           }

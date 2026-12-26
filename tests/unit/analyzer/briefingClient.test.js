@@ -424,8 +424,6 @@ describe('runBriefingGeneration — dry-run mockTester path', () => {
   ];
 
   it('generates and saves a fully mocked briefing without any fetch calls', async () => {
-    // cacheLastAnalysisRun warns in the node test env (no window) — silence it.
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.spyOn(console, 'log').mockImplementation(() => {});
     const fetchSpy = vi.spyOn(global, 'fetch');
     const setters = makeSetters();
@@ -647,8 +645,6 @@ const liveRanking = [
 ];
 
 async function runLive({ checkResponses, placeholders, ...overrides } = {}) {
-  // cacheLastAnalysisRun warns in the node env (no window) — silence it.
-  vi.spyOn(console, 'warn').mockImplementation(() => {});
   const bodies = routeFetch({ checkResponses, placeholders });
   const saveBriefing = vi.fn();
   await runBriefingGeneration({
@@ -958,5 +954,60 @@ describe("runBriefingGeneration — the editor's questions are saved with the br
     const { bodies, saveBriefing } = await runLive({ editorQuestionsEnabled: false });
     expect(bodies.questions).toBeUndefined();
     expect(saveBriefing.mock.calls[0][3]).not.toHaveProperty('editorQuestions');
+  });
+});
+
+describe('runBriefingGeneration — what the editor is told and what is stored', () => {
+  it('sends every answer of the last 90 days, however much feedback came later', async () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const answer = (question, daysAgo) => ({
+      id: question,
+      type: 'answer',
+      question,
+      answer: 'Yes',
+      timestamp: Date.now() - daysAgo * DAY,
+    });
+    const stars = Array.from({ length: 45 }, (_, i) => ({
+      id: `s${i}`,
+      type: 'star',
+      arxivId: `2605.1${i}`,
+      timestamp: Date.now() - DAY,
+    }));
+    const { bodies } = await runLive({
+      feedbackEvents: [answer('Too old?', 91), answer('Still known?', 89), ...stars],
+    });
+    const sent = bodies.questions[0].feedbackEvents;
+    expect(sent.filter((e) => e.type === 'answer').map((e) => e.question)).toEqual([
+      'Still known?',
+    ]);
+    expect(sent.filter((e) => e.type === 'star')).toHaveLength(40);
+  });
+
+  it('keeps no copy of the reports in browser storage', async () => {
+    const setItem = vi.fn();
+    vi.stubGlobal('window', { localStorage: { setItem } });
+    await runLive();
+    vi.unstubAllGlobals();
+    expect(setItem).not.toHaveBeenCalled();
+  });
+
+  it('says that failed quick summaries leave the briefing itself alone', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(global, 'fetch').mockResolvedValue({
+      ok: false,
+      status: 400,
+      json: async () => ({ error: 'bad request' }),
+    });
+    const addStatus = vi.fn();
+    await generateQuickSummaries({
+      papers: [{ arxivId: '2605.0001', title: 'One', fullReport: 'text' }],
+      provider: 'google',
+      modelId: 'gemini-3.6-flash',
+      password: 'pw',
+      addStatus,
+    });
+    expect(addStatus).toHaveBeenCalledWith(
+      expect.stringMatching(/^Warning: 1\/1 quick summaries failed\. The briefing is written from/)
+    );
   });
 });

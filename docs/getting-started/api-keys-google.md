@@ -48,7 +48,7 @@ If you have not set `ACCESS_PASSWORD` in `.env.local` yet, follow the instructio
 Because Aparture's default model slots all use Google Gemini models, you can verify your setup immediately after restarting the server:
 
 1. Start or restart `npm run dev` and log in to the web UI.
-2. In the Control Panel, expand **System Tests** and run the [API Setup Check](/getting-started/verify-setup#step-0-api-setup-check-free), which calls the Gemini API's free `countTokens` endpoint for each configured model to verify your key and model access before spending any tokens.
+2. On the **Pipeline** page, expand **System Tests** and run the [API Setup Check](/getting-started/verify-setup#step-0-api-setup-check-free), which calls the Gemini API's free `countTokens` endpoint for each configured model to verify your key and model access before spending any tokens.
 3. Run the Dry Run followed by the [Minimal API Test](/getting-started/verify-setup).
 
 On a paid project using the default models, the five-paper test costs roughly $0.45 at list pricing. On a free-tier project it costs $0, but the test uses most of a day's requests, so the briefing step can fail with `google: rate limited (429)` (see [Free tier](#free-tier)).

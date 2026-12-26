@@ -132,6 +132,18 @@ describe('the identity of a run', () => {
     expect(bodies['/api/synthesize'][1].readerNotes).toEqual(['Lead with diffusion models']);
   });
 
+  it('the results keep the settings and the PDF count of the run for the report', async () => {
+    store().setReactContext({ config: { ...store().reactContext.config, finalOutputCount: 1 } });
+    const done = pipeline.runMinimalTest();
+    await untilStage('pre-briefing-review');
+    pauseRef.current = false;
+    await done;
+    store().setReactContext({ config: { ...store().reactContext.config, pdfModel: 'other' } });
+    expect(store().results.finalRanking).toHaveLength(1);
+    expect(store().results.pdfReadCount).toBe(2);
+    expect(store().results.runSettings.pdfModel).toBe('claude-haiku-4.5');
+  });
+
   it("the editor's questions see the papers that were scored but left out", async () => {
     const done = pipeline.runMinimalTest();
     await untilStage('pre-briefing-review');

@@ -81,7 +81,7 @@ export default function CategoriesSection({ config, setConfig, processing }) {
                   gap: '4px',
                   padding: '4px 8px',
                   background: 'color-mix(in srgb, var(--aparture-accent) 15%, transparent)',
-                  color: 'var(--aparture-accent)',
+                  color: 'var(--aparture-accent-text)',
                   borderRadius: '4px',
                   fontFamily: 'var(--aparture-font-sans)',
                   fontSize: 'var(--aparture-text-xs)',
@@ -216,7 +216,7 @@ export default function CategoriesSection({ config, setConfig, processing }) {
                       marginRight: 'var(--aparture-space-2)',
                       fontSize: 'var(--aparture-text-xs)',
                       padding: '4px 12px',
-                      color: 'var(--aparture-accent)',
+                      color: 'var(--aparture-accent-text)',
                     }}
                     title={`Add all ${mainCategory} categories`}
                   >
@@ -265,7 +265,7 @@ export default function CategoriesSection({ config, setConfig, processing }) {
                           <span
                             style={{
                               fontSize: 'var(--aparture-text-xs)',
-                              color: 'var(--aparture-accent)',
+                              color: 'var(--aparture-accent-text)',
                             }}
                           >
                             ✓ Selected

@@ -49,7 +49,7 @@ Because Aparture's default model slots all point to Google Gemini models, switch
 1. Start or restart `npm run dev` and log in to the web UI.
 2. Open the **Settings** panel.
 3. Change the `pdfModel` slot to `gpt-6.2-sol` so Stage 4 routes through OpenAI.
-4. In the Control Panel, run the [API Setup Check](/getting-started/verify-setup#step-0-api-setup-check-free) (which verifies your OpenAI key and model access against the models metadata endpoint at zero cost) and then run the [Minimal API Test](/getting-started/verify-setup) to exercise a full structured-output request.
+4. On the **Pipeline** page, run the [API Setup Check](/getting-started/verify-setup#step-0-api-setup-check-free) (which verifies your OpenAI key and model access against the models metadata endpoint at zero cost) and then run the [Minimal API Test](/getting-started/verify-setup) to exercise a full structured-output request.
 
 On the five-paper Minimal API Test (with `gpt-6.2-sol` on `pdfModel` and the remaining slots on their Google defaults), expect a base cost of roughly $0.50 plus reasoning tokens.
 

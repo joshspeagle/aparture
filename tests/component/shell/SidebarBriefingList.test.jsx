@@ -50,4 +50,13 @@ describe('SidebarBriefingList keyboard and names', () => {
     expect(props.onToggleArchive).toHaveBeenCalledWith('b1');
     expect(props.onSelectView).not.toHaveBeenCalled();
   });
+
+  it('names the search field and the state of the star filter', () => {
+    renderList();
+    expect(screen.getByRole('textbox', { name: 'Search briefings' })).toBeInTheDocument();
+    const filter = screen.getByRole('button', { name: 'Only briefings with starred papers' });
+    expect(filter).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(filter);
+    expect(filter).toHaveAttribute('aria-pressed', 'true');
+  });
 });

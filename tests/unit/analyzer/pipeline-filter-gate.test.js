@@ -163,6 +163,43 @@ describe('pipeline — filter gate honors categoriesToScore (P1-1)', () => {
     }
   );
 
+  test.each([
+    ['rescues one paper', true],
+    ['agrees with the filter', false],
+  ])('the gate opens when every verdict is NO, and the reader %s', async (_label, rescues) => {
+    setupStore();
+    const pauseRef = { current: false };
+    const pipeline = createAnalysisPipeline({
+      abortControllerRef: { current: new AbortController() },
+      pauseRef,
+      mockAPITesterRef: { current: null },
+    });
+    const scored = [];
+    global.fetch = vi.fn(async (url, options) => {
+      const { papers } = JSON.parse(options.body);
+      if (url === '/api/quick-filter') return buildFilterBatchResponse(papers.length, 'NO');
+      if (url === '/api/score-abstracts') {
+        scored.push(...papers.map((p) => p.id));
+        return buildScoredBatchResponse(papers.length);
+      }
+      return { ok: false, status: 400, json: async () => ({ error: 'not under test' }) };
+    });
+
+    const run = pipeline.startProcessing(false, true);
+    await vi.waitFor(() =>
+      expect(useAnalyzerStore.getState().processing.stage).toBe('filter-review')
+    );
+    const { filterResults, setFilterResults } = useAnalyzerStore.getState();
+    const [first, ...rest] = filterResults.no;
+    if (rescues) setFilterResults({ yes: [first], no: rest });
+    pauseRef.current = false;
+    await run;
+
+    const errors = useAnalyzerStore.getState().processing.errors.join();
+    expect(scored).toEqual(rescues ? [first.id] : []);
+    expect(/No papers passed the initial filter/.test(errors)).toBe(!rescues);
+  });
+
   test(
     'YES papers are excluded at the gate resume when categoriesToScore is MAYBE-only',
     { timeout: 30000 },

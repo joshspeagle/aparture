@@ -2,10 +2,12 @@
 // Persistent reference page explaining what Aparture is and how to get started.
 
 import Card from '../ui/Card.jsx';
+import { DEFAULT_CONFIG } from '../../hooks/useAnalyzerPersistence.js';
 import { isUneditedProfile } from '../../lib/profile/starterTemplates.js';
 
-// Quiet checklist row: muted check when done, hairline circle when not.
-function ChecklistItem({ done, label }) {
+// Quiet checklist row: muted check when done, hairline circle when not. The
+// label opens the page where the step is done.
+function ChecklistItem({ done, label, onOpen }) {
   return (
     <li
       style={{
@@ -28,26 +30,53 @@ function ChecklistItem({ done, label }) {
       >
         {done ? '✓' : '○'}
       </span>
-      <span style={{ textDecoration: done ? 'line-through' : 'none' }}>{label}</span>
+      <button
+        type="button"
+        onClick={onOpen}
+        style={{
+          background: 'none',
+          border: 'none',
+          padding: 0,
+          font: 'inherit',
+          color: 'inherit',
+          textAlign: 'left',
+          cursor: 'pointer',
+          textDecoration: done ? 'line-through' : 'underline',
+          textDecorationColor: done ? undefined : 'var(--aparture-hairline)',
+          textUnderlineOffset: '2px',
+        }}
+      >
+        {label}
+      </button>
     </li>
   );
 }
 
-export default function WelcomeView({ profile, config, testState }) {
+const DEFAULT_CATEGORIES = DEFAULT_CONFIG.selectedCategories;
+
+export default function WelcomeView({ profile, config, testState, onNavigate }) {
+  const categories = config?.selectedCategories ?? [];
+  const hasDefaultCategories =
+    categories.length === DEFAULT_CATEGORIES.length &&
+    DEFAULT_CATEGORIES.every((c) => categories.includes(c));
   const checklist = [
     {
+      view: 'profile',
       label: 'Write your profile (or pick a starter template)',
       done: Boolean(profile?.content?.trim()) && !isUneditedProfile(profile),
     },
     {
-      label: 'Choose your arXiv categories in Settings',
-      done: (config?.selectedCategories?.length ?? 0) > 0,
+      view: 'settings',
+      label: `Choose your arXiv categories in Settings (${DEFAULT_CATEGORIES.join(' and ')} are preselected)`,
+      done: categories.length > 0 && !hasDefaultCategories,
     },
     {
+      view: 'pipeline',
       label: 'Run the Dry Run Test (free, mock data)',
       done: Boolean(testState?.dryRunCompleted),
     },
     {
+      view: 'pipeline',
       label: 'Run the Minimal API Test (5 papers, ~$1)',
       done: Boolean(testState?.lastMinimalTestTime),
     },
@@ -108,8 +137,8 @@ export default function WelcomeView({ profile, config, testState }) {
         }}
       >
         Aparture screens the day&#8217;s arXiv papers against your research profile, scores them for
-        relevance, and distills the top results into a briefing you can read over your morning
-        coffee. Star or dismiss papers to teach it what matters to you.
+        relevance, reads the best matches in full, and writes one briefing about them. When you star
+        or dismiss papers, Aparture proposes edits to your profile that you can accept or reject.
       </p>
 
       {/* Getting started card */}
@@ -147,7 +176,11 @@ export default function WelcomeView({ profile, config, testState }) {
             }}
           >
             <span
-              style={{ color: 'var(--aparture-accent)', fontWeight: 600, marginRight: '0.5em' }}
+              style={{
+                color: 'var(--aparture-accent-text)',
+                fontWeight: 600,
+                marginRight: '0.5em',
+              }}
             >
               1.
             </span>
@@ -162,12 +195,16 @@ export default function WelcomeView({ profile, config, testState }) {
             }}
           >
             <span
-              style={{ color: 'var(--aparture-accent)', fontWeight: 600, marginRight: '0.5em' }}
+              style={{
+                color: 'var(--aparture-accent-text)',
+                fontWeight: 600,
+                marginRight: '0.5em',
+              }}
             >
               2.
             </span>
             Click <strong>Settings</strong> to choose your arXiv categories, models, and other
-            options — the advanced section has additional knobs worth exploring.
+            options. <strong>Advanced Options</strong> holds batch sizes, retries, and date ranges.
           </li>
           <li
             style={{
@@ -178,7 +215,11 @@ export default function WelcomeView({ profile, config, testState }) {
             }}
           >
             <span
-              style={{ color: 'var(--aparture-accent)', fontWeight: 600, marginRight: '0.5em' }}
+              style={{
+                color: 'var(--aparture-accent-text)',
+                fontWeight: 600,
+                marginRight: '0.5em',
+              }}
             >
               3.
             </span>
@@ -207,7 +248,12 @@ export default function WelcomeView({ profile, config, testState }) {
             }}
           >
             {checklist.map((item) => (
-              <ChecklistItem key={item.label} done={item.done} label={item.label} />
+              <ChecklistItem
+                key={item.label}
+                done={item.done}
+                label={item.label}
+                onOpen={() => onNavigate?.(item.view)}
+              />
             ))}
           </ul>
         </div>

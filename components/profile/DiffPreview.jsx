@@ -410,7 +410,7 @@ export default function DiffPreview({
             style={{
               background: 'transparent',
               border: 'none',
-              color: 'var(--aparture-accent)',
+              color: 'var(--aparture-accent-text)',
               cursor: 'pointer',
               padding: 0,
               fontFamily: 'inherit',
@@ -427,7 +427,7 @@ export default function DiffPreview({
             style={{
               background: 'transparent',
               border: 'none',
-              color: 'var(--aparture-accent)',
+              color: 'var(--aparture-accent-text)',
               cursor: 'pointer',
               padding: 0,
               fontFamily: 'inherit',

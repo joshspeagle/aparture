@@ -217,6 +217,61 @@ describe('a briefing that cannot be loaded', () => {
   });
 });
 
+describe('deleting the briefing that is open', () => {
+  it('opens the next one, and the Welcome page after the last', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    server.files = {
+      new: makeEntry('new', '2026-12-24', 'Newest text'),
+      mid: makeEntry('mid', '2026-12-22', 'Middle text'),
+      hidden: { ...makeEntry('hidden', '2026-12-21', 'Archived text'), archived: true },
+      old: makeEntry('old', '2026-12-20', 'Older text'),
+    };
+    render(<App />);
+    await waitFor(() => expect(store().reactContext.briefingHistory).toHaveLength(4));
+    const deleteListed = (index) =>
+      fireEvent.click(screen.getAllByRole('button', { name: /^Delete / })[index]);
+    openInSidebar(1);
+    await screen.findByText('Middle text');
+    deleteListed(1);
+    expect(await screen.findByText('Older text')).toBeInTheDocument();
+    deleteListed(1);
+    expect(await screen.findByText('Newest text')).toBeInTheDocument();
+    deleteListed(0);
+    expect(await screen.findByRole('heading', { name: /^Welcome to/ })).toBeInTheDocument();
+  });
+
+  it('deleting another one leaves the page open', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    server.files = {
+      new: makeEntry('new', '2026-12-24', 'Newest text'),
+      old: makeEntry('old', '2026-12-20', 'Older text'),
+    };
+    render(<App />);
+    await waitFor(() => expect(store().reactContext.briefingHistory).toHaveLength(2));
+    openInSidebar(1);
+    await screen.findByText('Older text');
+    fireEvent.click(screen.getAllByRole('button', { name: /^Delete / })[0]);
+    expect(screen.getByText('Older text')).toBeInTheDocument();
+  });
+});
+
+describe('the "seen" badge of a briefing card', () => {
+  it('marks a paper of an earlier briefing, and none of its own', async () => {
+    server.files = { old: makeEntry('old', '2026-12-20', 'Older text') };
+    render(<App />);
+    await ready();
+    await saveBriefing('Repeats the older paper');
+    await screen.findByText('Repeats the older paper');
+    expect(await screen.findByText('seen 2026-12-20')).toBeInTheDocument();
+
+    await saveBriefing('Holds a new paper', { arxivId: '2612.00009' });
+    await screen.findByRole('button', { name: 'Open briefing' }).then(fireEvent.click);
+    await screen.findByText('Holds a new paper');
+    await waitFor(() => expect(seenIndex()['2612.00009']).toBe(localDateStr()));
+    expect(screen.queryByText(/^seen /)).not.toBeInTheDocument();
+  });
+});
+
 describe('text that is still being written', () => {
   it('a finished briefing leaves other pages open and links to itself', async () => {
     render(<App />);
@@ -323,6 +378,30 @@ describe('paid proposals', () => {
     expect(store().reactContext.profile.notes.map((n) => n.text)).toEqual(['Lead with methods.']);
     goTo('Suggest improvements →');
     expect(screen.getByRole('button', { name: 'Generate suggestion' })).toBeInTheDocument();
+  });
+});
+
+describe('the results of a finished run', () => {
+  const read = { ...SCORED, finalScore: 8, deepAnalysis: { summary: 'What the PDF says.' } };
+  const unread = { ...SCORED, id: 'b', title: 'Unread', finalScore: 5, deepAnalysis: null };
+
+  it('keep their summaries and feedback buttons after a reload', async () => {
+    server.sessions.s1 = { id: 's1', results: { allPapers: [read, unread], scoredPapers: [] } };
+    localStorage.setItem(
+      'arxivAnalyzerState',
+      JSON.stringify({ sessionId: 's1', password: 'pw', results: { finalRanking: [read, unread] } })
+    );
+    render(<App />);
+    await ready();
+    goTo('Pipeline');
+    expect(screen.getByText('What the PDF says.')).toBeInTheDocument();
+    // The paper whose PDF could not be read takes feedback too.
+    expect(screen.getByText(/The PDF was not read/)).toBeInTheDocument();
+    expect(screen.getAllByTitle('Star this paper')).toHaveLength(2);
+    expect(await screen.findByText('2 papers fetched')).toBeInTheDocument();
+    expect(screen.getByText('1 paper analyzed')).toBeInTheDocument();
+    // These results predate run IDs, so nothing says whether a briefing exists.
+    expect(screen.getByText('Run finished')).toBeInTheDocument();
   });
 });
 

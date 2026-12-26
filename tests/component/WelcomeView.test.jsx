@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
 import WelcomeView from '../../components/welcome/WelcomeView.jsx';
 import { BLANK_PROFILE_TEMPLATE } from '../../lib/profile/starterTemplates.js';
 
@@ -18,7 +18,7 @@ const editedProfile = {
 
 function checkGlyphFor(label) {
   // The glyph is the aria-hidden sibling span before the label.
-  return screen.getByText(label).previousSibling.textContent;
+  return screen.getByRole('button', { name: label }).previousSibling.textContent;
 }
 
 describe('WelcomeView', () => {
@@ -33,12 +33,12 @@ describe('WelcomeView', () => {
     render(
       <WelcomeView
         profile={freshProfile}
-        config={{ selectedCategories: [] }}
+        config={{ selectedCategories: ['stat.ML', 'cs.LG'] }}
         testState={{ dryRunCompleted: false, lastMinimalTestTime: null }}
       />
     );
     expect(checkGlyphFor('Write your profile (or pick a starter template)')).toBe('○');
-    expect(checkGlyphFor('Choose your arXiv categories in Settings')).toBe('○');
+    expect(checkGlyphFor(/Choose your arXiv categories/)).toBe('○');
     expect(checkGlyphFor('Run the Dry Run Test (free, mock data)')).toBe('○');
     expect(checkGlyphFor('Run the Minimal API Test (5 papers, ~$1)')).toBe('○');
   });
@@ -47,14 +47,21 @@ describe('WelcomeView', () => {
     render(
       <WelcomeView
         profile={editedProfile}
-        config={{ selectedCategories: ['cs.LG', 'stat.ML'] }}
+        config={{ selectedCategories: ['astro-ph.GA', 'stat.ML'] }}
         testState={{ dryRunCompleted: true, lastMinimalTestTime: new Date() }}
       />
     );
     expect(checkGlyphFor('Write your profile (or pick a starter template)')).toBe('✓');
-    expect(checkGlyphFor('Choose your arXiv categories in Settings')).toBe('✓');
+    expect(checkGlyphFor(/Choose your arXiv categories/)).toBe('✓');
     expect(checkGlyphFor('Run the Dry Run Test (free, mock data)')).toBe('✓');
     expect(checkGlyphFor('Run the Minimal API Test (5 papers, ~$1)')).toBe('✓');
+  });
+
+  it('each checklist item opens the page where it is done', () => {
+    const onNavigate = vi.fn();
+    render(<WelcomeView profile={freshProfile} config={{}} onNavigate={onNavigate} />);
+    screen.getAllByRole('button').forEach((button) => fireEvent.click(button));
+    expect(onNavigate.mock.calls.flat()).toEqual(['profile', 'settings', 'pipeline', 'pipeline']);
   });
 
   it('an untouched shipped template does not count as a written profile', () => {

@@ -16,7 +16,7 @@ import { estimateRunCost, formatUsd } from '../../lib/analyzer/costEstimate.js';
 import { MAX_READER_NOTES, normalizeReaderNotes } from '../../lib/synthesis/readerNotes.js';
 
 const PRE_BRIEFING_PLACEHOLDER =
-  "e.g., \"Anything to flag about this lineup before we synthesize? — 'Lead with the diffusion-models cluster.' Or: 'These all look strong but I want more methodology depth in the writeup.'\"";
+  'e.g., "Lead with the diffusion-model papers." Or: "These all look strong, and I want more depth on methodology in the briefing."';
 
 /**
  * @param {{
@@ -56,7 +56,7 @@ export default function PreBriefingGate({
           })
         : null;
     return est && !est.hasUnknownPricing && est.total != null
-      ? `Briefing over ${briefingPaperCount} paper${briefingPaperCount === 1 ? '' : 's'} — est. ${formatUsd(est.total)}`
+      ? `Briefing over ${briefingPaperCount} paper${briefingPaperCount === 1 ? '' : 's'}, est. ${formatUsd(est.total)}`
       : null;
   }, [briefingPaperCount, config]);
 
@@ -74,8 +74,8 @@ export default function PreBriefingGate({
     <GateDrafts>
       <section style={{ display: 'flex', flexDirection: 'column', gap: 'var(--aparture-space-4)' }}>
         <ReviewGateBanner
-          title="Analysis complete — review before briefing"
-          description="Review results and add stars/dismissals before generating your briefing."
+          title="Analysis complete. Review before the briefing."
+          description="Review the results, and add stars and dismissals before the briefing is written."
           continueLabel="Continue to briefing →"
           onContinue={onContinueAfterReview}
           onSkipRemaining={onSkipRemainingGates}

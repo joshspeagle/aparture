@@ -16,11 +16,11 @@ The sidebar holds the list of archived briefings (initially empty), a light and 
 
 ![The welcome view after first login displays a "Welcome to Aparture" heading, a short description, and a "To get started" card with numbered setup steps and a first-run checklist.](/screenshots/welcome-checklist.png)
 
-_The welcome view greets a fresh installation with an interactive first-run checklist whose items mark off automatically as you complete each setup step._
+_The welcome view shows a first-run checklist. Clicking an item opens the page where the step is done, and each item is marked off once you complete it. The category step stays open while your categories are the preselected `cs.LG` and `stat.ML`._
 
 ## 2. Pick a starter template, or write your own
 
-Open the <span class="ui-action">Profile</span> view. On a fresh installation, a starter template picker appears at the top with four example profiles (`Focused: Bayesian cosmology`, `Breadth: ML + statistics + astrophysics`, `Applied machine learning`, and `Fill-in template`). Selecting any card populates the profile text and assigns a matching arXiv category list in one click. The focused single-subfield profile provides the clearest starting model for most researchers, though you can also skip the picker and write directly in the editor. The starter templates serve as initial working examples so you can observe one complete run before substituting your own research description.
+Open the <span class="ui-action">Profile</span> view. On a fresh installation, a starter template picker appears at the top with four example profiles (`Focused: Bayesian cosmology`, `Breadth: ML + statistics + astrophysics`, `Applied machine learning`, and `Fill-in template`). Clicking <span class="ui-action">Use this template</span> on a card populates the profile text and assigns a matching arXiv category list in one click. The focused single-subfield profile provides the clearest starting model for most researchers, though you can also skip the picker and write directly in the editor. The starter templates serve as initial working examples so you can observe one complete run before substituting your own research description.
 
 ![The Profile view on a fresh install shows the four-card starter template picker at the top and the fill-in profile template in the text box below.](/screenshots/template-picker.png)
 
@@ -62,7 +62,7 @@ Return to the <span class="ui-action">Pipeline</span> view once your categories 
 
 ## 4. Start the run and expect three pauses
 
-The Pipeline view displays the six-stage Progress Timeline next to the <span class="ui-action">Start Analysis</span> button. By default, the pipeline pauses at three interactive review gates during the run so you can inspect intermediate results before the next stage executes:
+The Pipeline view displays the six-stage Progress Timeline above the <span class="ui-action">Start Analysis</span> button. By default, the pipeline pauses at three interactive review gates during the run so you can inspect intermediate results before the next stage executes:
 
 <div style="margin: 1.5rem 0; padding: 1.25rem; border: 1px solid var(--vp-c-divider); border-radius: 12px; background: var(--vp-c-bg-soft);">
   <svg viewBox="0 0 680 390" style="width: 100%; height: auto; max-width: 680px; display: block; margin: 0 auto;" role="img" aria-label="Default pipeline flow showing the five automated stages interleaved with three interactive review gates">
@@ -112,9 +112,9 @@ The progress timeline illuminates each stage in sequence. Fetching and initial a
 1. **Fetch papers**: Queries arXiv for new submissions across your configured categories.
 2. **Filter papers**: Evaluates each abstract with the filter model in parallel batches and assigns a <span class="verdict is-yes">YES</span>, <span class="verdict is-maybe">MAYBE</span>, or <span class="verdict is-no">NO</span> verdict.
 
-When the filter stage finishes, the pipeline pauses at Gate 1. The main workspace displays the three verdict buckets, where each paper card includes a one-sentence summary, a brief justification, and clickable verdict pills that move the paper between buckets.
+When the filter stage finishes, the pipeline pauses at Gate 1. The main workspace displays the three verdict buckets, where each paper row includes a link to arXiv, the abstract, a one-sentence summary, a brief justification, and clickable verdict pills that move the paper between buckets.
 
-Scan how the papers were sorted across the three buckets. If a relevant paper appears in <span class="verdict is-no">NO</span>, click its verdict pill to move it to <span class="verdict is-maybe">MAYBE</span> or <span class="verdict is-yes">YES</span>; conversely, if an irrelevant paper appears in <span class="verdict is-yes">YES</span>, move it to <span class="verdict is-no">NO</span>. Every change records a `filter-override` feedback event that routes the paper appropriately on the current run and informs the [Suggest Improvements](/using/refining-over-time) refinement flow on later runs.
+Scan how the papers were sorted across the three buckets. If a relevant paper appears in <span class="verdict is-no">NO</span>, click the <span class="verdict is-maybe">MAYBE</span> or <span class="verdict is-yes">YES</span> pill to move it there; conversely, if an irrelevant paper appears in <span class="verdict is-yes">YES</span>, move it to <span class="verdict is-no">NO</span>. Every change records a `filter-override` feedback event that routes the paper appropriately on the current run and informs the [Suggest Improvements](/using/refining-over-time) refinement flow on later runs.
 
 ::: tip First-run habit
 A brief scan suffices on your first run. Move any paper that is clearly in the wrong bucket, then click <span class="ui-action">Continue to scoring →</span>. Filter boundary patterns become easier to spot after several briefings.
@@ -124,9 +124,9 @@ A brief scan suffices on your first run. Move any paper that is clearly in the w
 
 The pipeline scores the surviving abstracts and runs the optional post-processing consistency pass, then pauses at Gate 2 (_"Score review"_) with a <span class="ui-action">Continue to PDF analysis →</span> button before downloading any PDFs. Gate 2 determines which papers receive a full-text PDF read.
 
-The scored papers are organized into three collapsible groups: the **Will PDF (top-N)** group scheduled for Stage 4 under current settings, a **Borderline** band just below the cutoff, and a **Low score** group containing the remainder. Each row provides a **STAR** button that guarantees full-text PDF analysis regardless of score and a **DISMISS** button that excludes the paper from the PDF stage on this run. A free-text _"feedback on this scoring round"_ field in the banner records observations about the scoring distribution as a whole.
+The scored papers are organized into three collapsible groups: the **Top scores (PDFs will be read)** group scheduled for Stage 4 under current settings, a **Borderline** band just below the cutoff, and a **Low score** group containing the remainder. Each row provides a **STAR** button that guarantees full-text PDF analysis regardless of score and a **DISMISS** button that excludes the paper from the PDF stage on this run. A free-text _"feedback on this scoring round"_ field in the banner records observations about the scoring distribution as a whole.
 
-![The score-review gate displays a banner with the deep-read count and cost estimate above the Will PDF group, where each paper row carries STAR and DISMISS buttons.](/screenshots/gate-2-score-review.png)
+![The score-review gate displays a banner with the paper count and cost estimate above the group of top scores, where each paper row carries STAR and DISMISS buttons.](/screenshots/gate-2-score-review.png)
 
 _The score-review gate displays the projected cost of the PDF analysis stage at the top and provides per-paper STAR and DISMISS controls along each row._
 
@@ -136,7 +136,7 @@ On your first run, skim the top group and click <span class="ui-action">Continue
 
 Stage 4 downloads, reads, and summarizes each selected PDF in parallel using a background worker pool. Because full-text PDF analysis processes tens of thousands of tokens per paper and respects arXiv's 15-second crawl delay between downloads, Stage 4 accounts for the largest share of run time, scaling with the number of selected papers, the chosen `pdfModel`, and your provider rate-limit tier.
 
-You can step away from the browser while Stage 4 runs. The progress timeline and activity log update continuously as individual papers complete, and the active run persists across tab switches and page navigation.
+You can step away from the browser while Stage 4 runs. The progress timeline and activity log update continuously as individual papers complete, and the run continues while you use other browser tabs or other pages of Aparture. The run lives in the open page, so closing or reloading the tab ends it. A notice at the top of every other page tells you when the Pipeline page shows an error.
 
 ## 8. Third pause: before the briefing writes
 
@@ -147,7 +147,7 @@ When PDF analysis completes, the pipeline pauses at Gate 3 and renders the Analy
 - <span class="ui-action">+ comment</span>: Attaches a short note that the synthesis model incorporates into the paper's write-up.
 
 ::: info You'll also notice a Download Report card
-A <span class="ui-action">Download Report</span> card appears alongside the Analysis Results at Gate 3. That card exports a flat Markdown compilation of the per-paper Stage 4 technical reports for archiving or sharing, whereas the synthesized editorial **briefing** is generated in Stage 5 after this pause. See [The Download Report vs the briefing](/concepts/pipeline#the-download-report-vs-the-briefing) for a comparison of both outputs.
+The <span class="ui-action">Download Report</span> card sits below the Analysis Results. That card exports a flat Markdown compilation of the per-paper Stage 4 technical reports for archiving or sharing, whereas the synthesized editorial **briefing** is generated in Stage 5 after this pause. See [The Download Report vs the briefing](/concepts/pipeline#the-download-report-vs-the-briefing) for a comparison of both outputs.
 :::
 
 On your first run, skim the deep-analysis results and click <span class="ui-action">Continue to briefing →</span> without starring or dismissing individual papers. When you are ready to steer synthesis and profile refinement actively, [Giving feedback](/using/giving-feedback) explains how each signal propagates downstream.
