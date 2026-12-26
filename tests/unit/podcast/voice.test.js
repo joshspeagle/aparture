@@ -184,6 +184,7 @@ describe('episode cost', () => {
     const args = { length: 'default', paperCount: 5, speechModel: 'gemini-3.8-flash-tts' };
     expect(estimateEpisodeCost({ ...args, textModel: 'no-such-model' })).toBeNull();
     expect(estimateEpisodeCost({ ...args, textModel: DEFAULT_MODEL_ID })).toBeGreaterThan(0);
+    expect(episodeCost({ textModel: DEFAULT_MODEL_ID, textUsage: undefined })).toBeNull();
   });
 
   it('charges a longer script to the text model too', () => {

@@ -71,6 +71,7 @@ describe('requests from another web page', () => {
   it('refuses a body that is not JSON, which a plain form can send', () => {
     expect(send({ 'content-type': 'text/plain' })).toBe(415);
     expect(send({}, 'PATCH')).toBe(415);
+    expect(send({}, 'PUT')).toBe(415);
   });
 });
 
