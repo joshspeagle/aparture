@@ -1069,6 +1069,46 @@ describe('migrateLegacyConfig — retired-model remaps (v8 → v9 → v10)', () 
     });
   });
 
+  it('repairs a removed or empty model that was saved under the current version', () => {
+    const { version } = DEFAULT_CONFIG;
+    const config = { version, scoringModel: 'gemini-3.6-flash', pdfModel: null };
+    expect(migrateLegacyConfig(config)).toEqual({
+      version,
+      scoringModel: 'gemini-helium',
+      pdfModel: DEFAULT_CONFIG.pdfModel,
+    });
+  });
+
+  it('resets a slot whose model was never registered to its default', () => {
+    const config = { version: 7, filterModel: 'gpt-4o-mini', refusalFallbackModel: 'gpt-4o' };
+    expect(migrateLegacyConfig(config)).toMatchObject({
+      filterModel: DEFAULT_CONFIG.filterModel,
+      refusalFallbackModel: '',
+    });
+  });
+
+  it('fills the PDF slot when the two-model shape had no deep-analysis model', () => {
+    expect(migrateLegacyConfig({ version: 2, screeningModel: 'gpt-5' }).pdfModel).toBe(
+      DEFAULT_CONFIG.pdfModel
+    );
+  });
+
+  it('keeps the profile and categories of a config from before v2, and nothing else', () => {
+    const own = { scoringCriteria: 'I study dust.', selectedCategories: ['astro-ph.GA'] };
+    const version = DEFAULT_CONFIG.version;
+    expect(migrateLegacyConfig({ version: 1, ...own, filterModel: 'gpt-4o' })).toEqual({
+      version,
+      ...own,
+    });
+    expect(migrateLegacyConfig({ categories: 'cs.LG, cs.CL' })).toEqual({
+      version,
+      selectedCategories: ['cs.LG', 'cs.CL'],
+    });
+    expect(migrateLegacyConfig({ scoringCriteria: '', selectedCategories: [] })).toEqual({
+      version,
+    });
+  });
+
   it('moves the previous Google defaults, and every other Flash model, to Helium', () => {
     const v11Config = {
       version: 11,

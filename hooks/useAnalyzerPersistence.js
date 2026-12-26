@@ -106,11 +106,11 @@ const MODEL_SLOTS = [
   'refusalFallbackModel',
 ];
 
-function remapRetiredModels(config) {
-  for (const slot of MODEL_SLOTS) {
-    const mapped = RETIRED_MODEL_REMAP[config[slot]];
-    if (mapped) config[slot] = mapped;
-  }
+// The registered model that a saved id stands for: itself, its replacement if it
+// was removed, or `fallback`, because calls to any other id fail.
+function currentModelId(savedId, fallback) {
+  const id = RETIRED_MODEL_REMAP[savedId] ?? savedId;
+  return MODEL_REGISTRY[id] ? id : fallback;
 }
 
 // The podcast model is saved with the podcast settings, outside config.
@@ -245,11 +245,10 @@ export function normalizeIntegerConfigFields(config) {
   return changed ? next : config;
 }
 
-// Migrate legacy config shapes in place. Returns the mutated parsed.config
-// (or null if the config should be discarded in favor of fresh defaults).
+// Migrate legacy config shapes in place and return the current shape.
 export function migrateLegacyConfig(config) {
   // Old `categories` string → selectedCategories array
-  if (config.categories && !config.selectedCategories) {
+  if (typeof config.categories === 'string' && !config.selectedCategories) {
     config.selectedCategories = config.categories
       .split(',')
       .map((c) => c.trim())
@@ -257,9 +256,14 @@ export function migrateLegacyConfig(config) {
     delete config.categories;
   }
 
-  // Outdated version → fresh defaults
+  // Before v2 → fresh defaults, with the reader's own profile and categories.
   if (!config.version || config.version < 2) {
-    return null;
+    const { scoringCriteria, selectedCategories } = config;
+    return {
+      version: DEFAULT_CONFIG.version,
+      ...(scoringCriteria ? { scoringCriteria } : {}),
+      ...(selectedCategories?.length > 0 ? { selectedCategories } : {}),
+    };
   }
 
   // The two shape conversions below copy old model ids into the current slots,
@@ -269,7 +273,7 @@ export function migrateLegacyConfig(config) {
   if (config.screeningModel && !config.scoringModel) {
     config.filterModel = DEFAULT_CONFIG.filterModel;
     config.scoringModel = config.screeningModel;
-    config.pdfModel = config.deepAnalysisModel;
+    config.pdfModel = config.deepAnalysisModel ?? DEFAULT_CONFIG.pdfModel;
     config.filterBatchSize = 3;
     config.scoringBatchSize = config.batchSize || 3;
     config.useQuickFilter = false;
@@ -327,8 +331,8 @@ export function migrateLegacyConfig(config) {
     config.version = 8;
   }
 
-  // v8 → v9 and v9 → v10: the 2026-07 and 2026-10 model refreshes. The latest
-  // refresh, at the end, remaps every id those two removed.
+  // v8 → v9 and v9 → v10: the 2026-07 and 2026-10 model refreshes. The step at
+  // the end remaps every id those two removed.
   if (config.version === 8 || config.version === 9) {
     config.version = 10;
   }
@@ -340,12 +344,17 @@ export function migrateLegacyConfig(config) {
     config.version = 11;
   }
 
-  // v11 → v12: 2026-12 model refresh (see RETIRED_MODEL_REMAP). The previous
-  // Google defaults left the registry, so configs that kept them move to
-  // Helium. The next refresh takes over this call in its own version step.
+  // v11 → v12: the 2026-12 model refresh, applied below.
   if (config.version === 11) {
-    remapRetiredModels(config);
     config.version = 12;
+  }
+
+  // Every load, not only an upgrade, because an older build can write a removed
+  // model under the current version. refusalFallbackModel defaults to none.
+  for (const slot of MODEL_SLOTS) {
+    if (slot in config) {
+      config[slot] = currentModelId(config[slot], DEFAULT_STAGE_MODELS[slot] ?? '');
+    }
   }
 
   return config;
@@ -362,14 +371,7 @@ export function readInitialConfig() {
     const parsed = JSON.parse(raw);
     if (!parsed?.config) return DEFAULT_CONFIG;
 
-    const migrated = migrateLegacyConfig(parsed.config);
-    if (!migrated) return DEFAULT_CONFIG;
-
-    const merged = { ...DEFAULT_CONFIG, ...migrated };
-    // Phase 1.5: briefingModel inherits from pdfModel for Phase 1 upgraders
-    if (merged.briefingModel === undefined || merged.briefingModel === null) {
-      merged.briefingModel = merged.pdfModel ?? DEFAULT_CONFIG.briefingModel;
-    }
+    const merged = { ...DEFAULT_CONFIG, ...migrateLegacyConfig(parsed.config) };
     // Repair integer fields persisted mid-edit as '' (see
     // normalizeIntegerConfigFields) so numeric keys never reload as ''.
     return normalizeIntegerConfigFields(merged);
@@ -555,13 +557,8 @@ export function useAnalyzerPersistence({
       }
       if (parsed.notebookLM.model) {
         // The notebookLM model persists OUTSIDE config (hotEntry.notebookLM),
-        // so the v8→v9 config migration never sees it. Remap retired IDs here
-        // and fall back to the default when the stored ID (remapped or not)
-        // isn't in the registry — restoring an unknown ID would leave the
-        // Select with no matching option and /api/generate-notebooklm
-        // returning a persistent 400 until the user re-picks manually.
-        const remapped = RETIRED_MODEL_REMAP[parsed.notebookLM.model] ?? parsed.notebookLM.model;
-        setNotebookLMModel(MODEL_REGISTRY[remapped] ? remapped : DEFAULT_MODEL_ID);
+        // so migrateLegacyConfig never sees it.
+        setNotebookLMModel(currentModelId(parsed.notebookLM.model, DEFAULT_MODEL_ID));
       }
       if (parsed.notebookLM.content) setNotebookLMContent(parsed.notebookLM.content);
     }
