@@ -9,7 +9,7 @@ import episodeHandler from '../../pages/api/episodes/[id].js';
 import notebookHandler from '../../pages/api/send-to-notebook.js';
 import { encodePasswordHeader } from '../../lib/auth/passwordHeader.js';
 import { buildWav, silence } from '../../lib/podcast/wav.js';
-import { DEFAULT_MODEL_ID } from '../../utils/models.js';
+import { STAGE_MODELS } from '../../utils/models.js';
 
 vi.mock('../../lib/llm/providerPost.js', () => ({ providerPost: vi.fn() }));
 
@@ -119,7 +119,7 @@ describe('POST /api/podcast-script', () => {
     briefing,
     papers,
     length: 'short',
-    model: DEFAULT_MODEL_ID,
+    model: STAGE_MODELS.Google.writing,
     speechModel: 'gemini-3.8-flash-tts',
     date: '2026-12-25',
     profile: 'I study calibration.',
@@ -295,7 +295,7 @@ describe('/api/podcast-speech and /api/episodes/[id]', () => {
     savedAt: '2026-12-25T12:00:00.000Z',
     date: '2026-12-25',
     lengthNote: null,
-    textModel: DEFAULT_MODEL_ID,
+    textModel: STAGE_MODELS.Google.writing,
     textUsage: [{ tokensIn: 1, tokensOut: 1 }],
     check: { verdict: 'NO', justification: '', flaggedClaims: [] },
     checkError: null,
@@ -351,7 +351,7 @@ describe('/api/podcast-speech and /api/episodes/[id]', () => {
       title: 'Two papers',
       date: '2026-12-25',
       speechUsage: { tokensIn: 10, tokensOut: 200 },
-      textModel: DEFAULT_MODEL_ID,
+      textModel: STAGE_MODELS.Google.writing,
       check: { verdict: 'NO' },
     });
     expect(episode.seconds).toBeCloseTo(8.8);
@@ -661,7 +661,7 @@ describe('POST /api/send-to-notebook', () => {
     briefing,
     papers,
     podcastDuration: 'short',
-    notebookLMModel: DEFAULT_MODEL_ID,
+    notebookLMModel: STAGE_MODELS.Google.writing,
     date: '2026-12-25',
   };
   const signIn = async () => {

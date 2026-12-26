@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { PROVIDERS } from '../../lib/llm/providers.js';
+import { saveFromPage } from '../../lib/memory/pageReactions.js';
 import { startProviderServer } from '../helpers/providerServer.js';
 
 const ROOT = path.resolve(__dirname, '../..');
@@ -40,6 +41,7 @@ const kindOf = (prompt) =>
     'You correct ': 'fix',
     'You read a b': 'cold read',
     'You compare ': 'fact check',
+    'You look aft': 'suggestion',
   })[prompt.slice(0, 12)];
 
 function usualAnswer(prompt) {
@@ -218,6 +220,56 @@ describe('aparture brief', () => {
     expect(papers[4].abstract).toBeNull();
     expect(readText(`memory/notes/${idOf(1)}.md`)).toContain(`> ${sentence(1)}`);
     expect(readJson(`${saved}/briefing.json`).also.map(({ id }) => id)).toEqual([3, 4].map(idOf));
+  }, 30_000);
+
+  it('proposes a rule after a comment, and the reader accepts it on the page', async () => {
+    const comment = { at: '2026-12-21T10:00:00Z', run: null, source: 'page', type: 'comment' };
+    const words = { ...comment, text: 'No simulations, please' };
+    fs.writeFileSync(path.join(dir, 'memory/feedback.jsonl'), `${JSON.stringify(words)}\n`);
+    fs.appendFileSync(path.join(dir, 'memory/learned.md'), '\n## Selection\n');
+    const edit = {
+      file: 'learned.md',
+      section: 'Selection',
+      find: '',
+      replace: '- No simulations',
+      why: 'You asked for no simulations.',
+      papers: [],
+    };
+    answer = (prompt) =>
+      kindOf(prompt) === 'suggestion'
+        ? { edit, question: { text: '', options: [] } }
+        : usualAnswer(prompt);
+    const { code, stderr } = await brief();
+    expect(code, stderr).toBe(0);
+    expect(calls.filter((kind) => kind === 'suggestion')).toHaveLength(1);
+    expect(readJson('memory/runs/2026-12-22/briefing.json')).toMatchObject({
+      edit,
+      question: null,
+    });
+    expect(readText('memory/learned.md')).not.toContain('No simulations');
+
+    const html = fs.readFileSync(readJson('run/run.json').page, 'utf8');
+    const { document } = new JSDOM(html, { runScripts: 'dangerously' }).window;
+    expect(document.querySelector('.ask').textContent).toContain('You asked for no simulations.');
+    document.querySelector('[data-say="accept"]').click();
+    const said = await saveFromPage(
+      path.join(dir, 'memory'),
+      document.querySelector('#text').value
+    );
+    expect(said).toMatchObject({ added: 1, unread: [], edit: 'Changed your rules.' });
+    expect(readText('memory/learned.md')).toContain('## Selection\n- No simulations\n');
+  }, 30_000);
+
+  it('finishes when the suggestion cannot be read, and leaves it out', async () => {
+    const comment = { at: '2026-12-21T10:00:00Z', type: 'comment', text: 'Shorter' };
+    fs.writeFileSync(path.join(dir, 'memory/feedback.jsonl'), `${JSON.stringify(comment)}\n`);
+    answer = (prompt) =>
+      kindOf(prompt) === 'suggestion' ? 'I would change nothing.' : usualAnswer(prompt);
+    const { code, stderr } = await brief();
+    expect(code, stderr).toBe(0);
+    expect(stderr).toContain('No change to the profile is proposed.');
+    const saved = readJson('memory/runs/2026-12-22/briefing.json');
+    expect(saved).toMatchObject({ headline: 'Streams are wider', edit: null, question: null });
   }, 30_000);
 
   it('goes on after a stop without paying for the same work again', async () => {

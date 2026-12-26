@@ -5,11 +5,9 @@
   </picture>
 </h1>
 
-Aparture exists so a researcher can stop skimming the arXiv without worrying about missing relevant papers. You describe your research in plain English. Each run filters the day's papers against that description, reads the strongest matches in full, and writes a single briefing that connects them. Every citation is verified against the input papers before the briefing renders because fabricated references undermine trust in automated synthesis. When the pipeline misjudges a paper, you record feedback, and Aparture proposes an edit to your profile that you can accept or reject. You can run Aparture either as a local web application (`npm run dev`, using your own provider API keys in `.env.local`) or as an agent skill inside a product such as Claude Code, using your existing subscription.
+Aparture exists so a researcher can stop skimming the arXiv without worrying about missing relevant papers. You describe your research in plain English. Each run grades the new abstracts in your arXiv categories against that description, reads the best papers in full, and writes one briefing. The briefing is checked against the papers' notes and abstracts, and a problem that could not be corrected is named on the page. You star, skip, or comment on papers on that page, and a later briefing can propose an edit to your profile that you accept or reject.
 
-![Aparture renders a daily briefing with an executive summary, thematic synthesis, and claim-checked paper cards.](docs/public/screenshots/briefing-hero.png)
-
-_Aparture renders a daily briefing with an executive summary, thematic synthesis, and claim-checked paper cards._
+You can run Aparture as a local web application (`npm run dev`, with your own provider API keys in `.env.local`) or as an agent skill inside a product such as Claude Code, with your existing subscription.
 
 ## Quickstart
 
@@ -38,10 +36,10 @@ The skill keeps a folder of plain files with your profile, the papers it screene
 The complete documentation is published at [joshspeagle.github.io/aparture](https://joshspeagle.github.io/aparture/):
 
 - **[Get Started](https://joshspeagle.github.io/aparture/getting-started/install):** Installation, API keys, and setup verification.
-- **[Using Aparture](https://joshspeagle.github.io/aparture/using/first-briefing):** Running your first briefing, reading briefings, recording feedback, and writing a profile.
-- **[Agent Skill & Add-ons](https://joshspeagle.github.io/aparture/add-ons/agent-skill):** Writing briefings inside Claude Code or a similar product, running single steps from the command line, and turning a briefing into a two-host podcast.
-- **[Under the Hood](https://joshspeagle.github.io/aparture/concepts/pipeline):** Pipeline stages, model slots, and briefing anatomy.
-- **[Reference](https://joshspeagle.github.io/aparture/reference/environment):** Environment variables, prompt templates, and troubleshooting.
+- **[Using Aparture](https://joshspeagle.github.io/aparture/using/first-briefing):** Your first briefing, reading a briefing, giving feedback, and writing a profile.
+- **[Agent Skill & Add-ons](https://joshspeagle.github.io/aparture/add-ons/agent-skill):** Writing briefings inside Claude Code or a similar product, starting a run from the command line or on a schedule, and turning a briefing into a two-host podcast.
+- **[Under the Hood](https://joshspeagle.github.io/aparture/concepts/pipeline):** How a run works, where papers come from, and which models to use.
+- **[Reference](https://joshspeagle.github.io/aparture/reference/environment):** Environment variables, prompt files, and troubleshooting.
 
 ## License
 

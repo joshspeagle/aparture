@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../../lib/llm/pdfPages.js', () => ({ pdfToParts: vi.fn() }));
-
-import { pdfToParts } from '../../../../lib/llm/pdfPages.js';
 import {
   buildOpenRouterRequest,
   buildOwnServerRequest,
@@ -40,13 +37,12 @@ const thrownBy = (fn) => {
 beforeEach(() => {
   vi.stubEnv('APARTURE_LLM_URL', 'http://localhost:11434/v1/');
   vi.stubEnv('APARTURE_LLM_CONTEXT', '32768');
-  pdfToParts.mockReset().mockResolvedValue([{ text: 'Page' }, { image: 'data:image/jpeg,A' }]);
 });
 afterEach(() => vi.unstubAllEnvs());
 
 describe('buildOpenRouterRequest', () => {
-  it('asks only hosts that keep nothing for training and enforce the schema', async () => {
-    const { url, body } = await buildOpenRouterRequest({
+  it('asks only hosts that keep nothing for training and enforce the schema', () => {
+    const { url, body } = buildOpenRouterRequest({
       model: SPARK,
       prompt: 'Judge.',
       structuredOutput,
@@ -57,80 +53,54 @@ describe('buildOpenRouterRequest', () => {
     expect(body.messages[0].content).toMatch(/^Judge\.\n\n.*JSON Schema/s);
   });
 
-  it('limits the reply and the reasoning of a registered model', async () => {
-    const { body } = await buildOpenRouterRequest({ model: SPARK, prompt: 'x' });
+  it('limits the reply and the reasoning of a registered model', () => {
+    const { body } = buildOpenRouterRequest({ model: SPARK, prompt: 'x' });
     expect(body).toMatchObject({ max_tokens: 64_000, reasoning: { effort: 'high' } });
-    const light = await buildOpenRouterRequest({ model: SPARK, prompt: 'x', lightThinking: true });
-    expect(light.body.reasoning.effort).toBe('low');
   });
 
-  it('sends a model named by the user its text and nothing it may not accept', async () => {
-    const { body } = await buildOpenRouterRequest({ model: 'a/b', prompt: 'x', pdfBase64: 'JV' });
+  it('sends a model named by the user its text and nothing it may not accept', () => {
+    const { body } = buildOpenRouterRequest({ model: 'a/b', prompt: 'x' });
     expect(Object.keys(body).sort()).toEqual(['messages', 'model', 'provider']);
-    expect(pdfToParts.mock.calls[0][1].maxImages).toBe(0);
   });
 
-  it('leaves the reasoning of DeepSeek at its default', async () => {
+  it('leaves the reasoning of DeepSeek at its default', () => {
     const model = 'deepseek/deepseek-v4.1-flash-1214';
-    const { body } = await buildOpenRouterRequest({ model, prompt: 'x' });
+    const { body } = buildOpenRouterRequest({ model, prompt: 'x' });
     expect(body.max_tokens).toBe(64_000);
     expect(body).not.toHaveProperty('reasoning');
-  });
-
-  it('puts the pages of a PDF before the prompt', async () => {
-    const { body } = await buildOpenRouterRequest({ model: SPARK, prompt: 'x', pdfBase64: 'JV' });
-    expect(body.messages[0].content).toEqual([
-      { type: 'text', text: 'Page' },
-      { type: 'image_url', image_url: { url: 'data:image/jpeg,A' } },
-      { type: 'text', text: 'x' },
-    ]);
   });
 });
 
 describe('buildOwnServerRequest', () => {
   const build = (input) => buildOwnServerRequest({ model: 'qwen', prompt: 'x', ...input });
 
-  it('goes to the address in the settings', async () => {
-    const { url, body } = await build();
+  it('goes to the address in the settings', () => {
+    const { url, body } = build();
     expect(url).toBe('http://localhost:11434/v1/chat/completions');
     expect(body).toEqual({ model: 'qwen', messages: [{ role: 'user', content: 'x' }] });
   });
 
-  it('sends page pictures only when asked to', async () => {
-    await build({ pdfBase64: 'JV' });
-    expect(pdfToParts.mock.calls[0][1].maxImages).toBe(0);
-    vi.stubEnv('APARTURE_LLM_IMAGES', '12');
-    await build({ pdfBase64: 'JV' });
-    expect(pdfToParts.mock.calls[1][1].maxImages).toBe(12);
-  });
-
-  it('refuses a prompt that does not fit with its reply, and names the setting', async () => {
+  it('refuses a prompt that does not fit with its reply, and names the setting', () => {
     const prompt = 'word '.repeat(1000); // about 1,250 tokens, and 2,000 for the reply
     vi.stubEnv('APARTURE_LLM_CONTEXT', '3249');
-    const err = await build({ prompt }).catch((e) => e);
+    const err = thrownBy(() => build({ prompt }));
     expect(err).toMatchObject({ provider: 'own-server', status: 413 });
     expect(err.message).toMatch(/about 3250 tokens.*3249.*APARTURE_LLM_CONTEXT/);
     vi.stubEnv('APARTURE_LLM_CONTEXT', '3250');
-    await expect(build({ prompt })).resolves.toMatchObject({ textTokens: 1250, context: 3250 });
+    expect(build({ prompt })).toMatchObject({ textTokens: 1250, context: 3250 });
   });
 
   it.each([
     ['APARTURE_LLM_CONTEXT', ''],
     ['APARTURE_LLM_CONTEXT', '32k'],
-    ['APARTURE_LLM_IMAGES', 'all'],
     ['APARTURE_LLM_URL', 'localhost:11434'],
     ['APARTURE_LLM_URL', 'http://user:secret@localhost/v1'],
-  ])('refuses %s=%s, and names it', async (name, value) => {
+  ])('refuses %s=%s, and names it', (name, value) => {
     vi.stubEnv(name, value);
-    const err = await build().catch((e) => e);
+    const err = thrownBy(() => build());
     expect(err).toMatchObject({ provider: 'own-server', status: 400 });
     expect(err.message).toContain(name);
     expect(err.message).not.toContain('secret');
-  });
-
-  it('counts page pictures toward the context', async () => {
-    vi.stubEnv('APARTURE_LLM_CONTEXT', '3400');
-    expect((await build({ pdfBase64: 'JV' }).catch((e) => e)).status).toBe(413);
   });
 });
 

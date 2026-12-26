@@ -1,44 +1,32 @@
 # Writing a good profile
 
-Your research profile is the prose document at the top of the Profile page that defines your scientific interests for Aparture. Because every stage of the pipeline reads this document to evaluate relevance, spending a few minutes writing a clear, specific profile improves filtering, scoring, full-text analysis, and synthesis across every subsequent run.
+Your research profile is the text that every paper is graded against. It is `profile.md` in your [memory folder](/add-ons/agent-skill#the-memory-folder), and you edit it on the <span class="ui-action">Profile</span> page. The agent skill uses the same file.
 
-Effective profiles typically run 150 to 300 words. A well-structured profile gives the pipeline clear positive and negative scope boundaries so that briefings focus on your actual research problems instead of generic subfield averages.
-
-## What a profile is
-
-A profile is a plain-prose description of your research agenda written the way you would explain your work to a new scientific collaborator. The pipeline's language models read this prose to identify your core methodological tools, target application domains, relevant adjacent areas, and explicit exclusions. Clear, direct sentences describing your research problems work much better than keyword lists or prompt-engineering directives.
+Write one to four paragraphs, the way you would explain your work to a new collaborator. About 150 to 300 words are enough. Clear sentences about your research problems work better than lists of keywords.
 
 ## Starter templates
 
-On a fresh installation, the Profile page displays a starter template picker containing four example profiles (`Focused: Bayesian cosmology`, `Breadth: ML + statistics + astrophysics`, `Applied machine learning`, and `Fill-in template`), each paired with a matching arXiv category list. Selecting a template populates both your profile text and your category configuration so you can observe a complete run before substituting your own research description.
+While your profile is empty, the page offers four examples. <span class="ui-action">Use this one</span> puts an example into the editor. Nothing is saved until you click <span class="ui-action">Save</span>. If you have not chosen any arXiv categories, saving also sets those of the example.
 
-![The starter template picker at the top of the Profile page shows four template cards, each with a short description, a category count, and a "Use this template" button, above the profile text box.](/screenshots/template-picker.png)
-
-_The starter template picker on a fresh installation fills the profile editor and selects matching arXiv categories in a single click._
-
-| Template                                    | Shape                                                                                                     | Categories                            |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| **Focused: Bayesian cosmology**             | A focused single-subfield profile corresponding to the first worked example below                         | `astro-ph.CO` + `astro-ph.IM`         |
-| **Breadth: ML + statistics + astrophysics** | A broad multi-archive profile spanning three disciplines (19 subcategories; highest token volume per run) | 19 categories across cs/stat/astro-ph |
-| **Applied machine learning**                | Practical methodology paired with rigorous empirical evaluation                                           | `cs.LG` + `stat.ML` + `cs.CL`         |
-| **Fill-in template**                        | Structured prose with bracketed placeholders for your own field, methods, and exclusions                  | `cs.LG` + `stat.ML`                   |
-
-The template picker remains visible only while your profile matches the unmodified initial template. Once you save an edit or dismiss the picker, the Profile view displays the profile editor directly.
+| Template                                    | What it shows                                                       | Categories                                    |
+| ------------------------------------------- | ------------------------------------------------------------------- | --------------------------------------------- |
+| **Focused: Bayesian cosmology**             | One subfield, as in the first worked example below                  | `astro-ph.CO` + `astro-ph.IM`                 |
+| **Breadth: ML + statistics + astrophysics** | Three disciplines, with the most papers for each run                | 19 categories of `cs`, `stat`, and `astro-ph` |
+| **Applied machine learning**                | Usable methods with careful evaluation                              | `cs.LG` + `stat.ML` + `cs.CL`                 |
+| **Fill-in template**                        | Sentences with placeholders for your field, methods, and exclusions | `cs.LG` + `stat.ML`                           |
 
 ## What reads your profile
 
-Every stage of the pipeline consults your profile text when evaluating or synthesizing papers:
+| Step                        | How it uses the profile                                                         |
+| --------------------------- | ------------------------------------------------------------------------------- |
+| Grading                     | Decides the Fit of each paper and names the part of the profile that it matches |
+| Ranking                     | Orders the best papers and chooses the ones to read in full                     |
+| Reading                     | Decides what the notes on a paper pay attention to                              |
+| Writing, and the fact check | Connects a paper to your work in "For your work"                                |
+| Proposing a change          | Is the text that a proposed edit would change                                   |
+| Podcast                     | Tells the hosts who listens                                                     |
 
-| Stage                                     | How the profile gets used                                                                                                                                                                                                                                                               |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Stage 2: quick filter**                 | Triages each abstract into <span class="verdict is-yes">YES</span>, <span class="verdict is-maybe">MAYBE</span>, or <span class="verdict is-no">NO</span> buckets. Because the filter prompt is compact, clear topical boundaries and explicit exclusions have the largest impact here. |
-| **Stage 3: abstract scoring**             | Assigns a 0.0–10.0 relevance score and a 2–3 sentence justification grounded directly in your profile (see [how scoring works](/concepts/pipeline#stage-3-score-abstracts)).                                                                                                            |
-| **Stage 3.5: post-processing (optional)** | Re-scores the top papers in comparative batches using your profile alongside each paper's Stage 3 score and justification.                                                                                                                                                              |
-| **Stage 4: PDF analysis**                 | Guides the full-text technical report and updates the paper's relevance score after reading the complete PDF.                                                                                                                                                                           |
-| **Stage 5: briefing synthesis**           | Frames the executive summary, thematic clusters, and per-paper _"why it matters"_ paragraphs by combining your profile with your stars, dismissals, and comments.                                                                                                                       |
-| **The refinement flow**                   | Serves as the baseline document against which **Suggest improvements** computes atomic diffs.                                                                                                                                                                                           |
-
-Because every stage reads the same profile, a single clarification in your profile prose propagates immediately across filtering, scoring, deep analysis, and synthesis.
+Many profiles do not say which topics are core. The grading model then takes the topics with the most detail as core. Say it yourself to be sure.
 
 ## What to include
 
@@ -46,19 +34,19 @@ An effective profile specifies the methods you use, your application domains, yo
 
 ### Methods you care about
 
-Name the specific methodological families central to your research, such as _"hierarchical Bayesian models"_, _"transformer architectures"_, _"stochastic differential equations"_, or _"variational autoencoders"_. Naming concrete methods lets the pipeline distinguish tools you actively develop or apply from unrelated techniques in the same broad discipline. For example, specifying _"Bayesian inference and simulation-based inference for cosmology"_ gives the filter much sharper guidance than writing _"statistics"_ or _"astronomy"_.
+Name the specific methodological families central to your research, such as _"hierarchical Bayesian models"_, _"transformer architectures"_, _"stochastic differential equations"_, or _"variational autoencoders"_. Naming concrete methods lets the models distinguish tools you actively develop or apply from unrelated techniques in the same broad discipline. For example, specifying _"Bayesian inference and simulation-based inference for cosmology"_ gives the grading model more to work with than writing _"statistics"_ or _"astronomy"_.
 
 ### Applications and domains
 
-Specify the physical, biological, or empirical systems where you apply those methods, such as _"galaxy population inference"_, _"natural language processing for clinical notes"_, _"protein structure prediction"_, or _"high-frequency market microstructure"_. Pairing methods with domains defines the exact intersection you care about, allowing the scoring model to distinguish a paper on transformers for genomics from a paper on transformer optimization theory.
+Specify the physical, biological, or empirical systems where you apply those methods, such as _"galaxy population inference"_, _"natural language processing for clinical notes"_, _"protein structure prediction"_, or _"high-frequency market microstructure"_. Pairing methods with domains defines the exact intersection you care about, allowing the grading model to distinguish a paper on transformers for genomics from a paper on transformer optimization theory.
 
 ### Breadth and depth preferences
 
-State explicitly whether you prioritize new methodological contributions, theoretical guarantees, empirical benchmarks, or review articles. Including a direct preference statement such as _"I prefer methodological contributions over pure benchmarking"_, _"I want a mix of applied and theoretical work"_, or _"I do not read survey or review papers"_ calibrates both the Stage 2 filter and the Stage 3 scoring rubric.
+State explicitly whether you prioritize new methodological contributions, theoretical guarantees, empirical benchmarks, or review articles. Including a direct preference statement such as _"I prefer methodological contributions over pure benchmarking"_, _"I want a mix of applied and theoretical work"_, or _"I do not read survey or review papers"_ helps the grading model with papers on the edge of your interests.
 
 ### Anti-interests
 
-A profile that lists only positive topics often admits large volumes of adjacent papers from neighboring high-volume categories. Stating explicit exclusions shifts filter precision more effectively than expanding positive descriptions alone:
+A profile that lists only positive topics often admits large volumes of adjacent papers from neighboring high-volume categories. State what you want to leave out:
 
 - _"Not interested in computer-vision papers without a general methodological contribution."_
 - _"Not interested in purely empirical leaderboard papers."_
@@ -68,11 +56,11 @@ Explicit anti-interests are particularly effective when your field shares arXiv 
 
 ## What to leave out
 
-Avoid patterns that degrade LLM relevance judgment or conflict with pipeline settings:
+Avoid these patterns:
 
 - **Rigid author or metadata rules**: Statements such as _"Always include papers from authors X, Y, Z"_ or _"Never include papers with more than 10 authors"_ are brittle and distract from topical evaluation.
 - **Unstructured keyword lists**: Lists such as _"Keywords: neural networks, deep learning, transformers, attention, optimization"_ encourage surface token matching rather than argument-level comprehension, admitting papers that mention a term in passing while missing papers that address the same problem under different terminology.
-- **Meta-instructions to the language model**: Directives such as _"Be strict about relevance"_ or _"Prefer papers with code"_ belong in [editorial notes](#editorial-notes) or prompt templates rather than the research profile itself.
+- **Meta-instructions to the language model**: Directives such as _"Be strict about relevance"_ or _"Prefer papers with code"_ belong in your [rules](#rules).
 - **Unanchored personal references**: Phrases such as _"Similar to Alice's research group"_ provide no context to the model unless the underlying topics are stated explicitly.
 - **Hedging language**: Replace tentative phrasing (_"I guess I might be interested in…"_) with direct declarative statements of scope.
 
@@ -151,7 +139,7 @@ This interdisciplinary profile succeeds because it separates the three constitue
 > sentiment analysis, fine-tuning, pretraining, in-context learning,
 > instruction tuning, RLHF, DPO, LoRA, PEFT.
 
-Because a comma-separated term list provides no hierarchy or research question, the filter matches isolated tokens while missing papers that study the same mechanism under more specific terminology (such as _"mixture-of-experts routing"_).
+Because a comma-separated term list provides no hierarchy or research question, a model can match single words and miss papers that study the same mechanism under more specific terminology (such as _"mixture-of-experts routing"_).
 
 **Improved formulation**: Write complete sentences that state the problem and method family: _"I work on parameter-efficient fine-tuning methods for large language models, particularly low-rank adaptation approaches such as LoRA and QLoRA, alongside instruction-tuning and preference-optimization methods (RLHF and DPO)."_
 
@@ -162,7 +150,7 @@ Because a comma-separated term list provides no hierarchy or research question, 
 > learning. I'm interested in applications in biology, but I don't really
 > care about pure biology papers.
 
-When adjacent sentences pull in opposite directions without stating how they relate, the scoring model either averages them into bland mid-range scores or latches onto one clause arbitrarily. State the unifying criterion directly: _"I work at the intersection of deep learning and classical statistical methodology, with applications to quantitative biology; pure statistics or pure ML papers are relevant only when their methods transfer to biological data."_
+When adjacent sentences pull in opposite directions without stating how they relate, the grading model has to guess which one you mean. State the unifying criterion directly: _"I work at the intersection of deep learning and classical statistical methodology, with applications to quantitative biology; pure statistics or pure ML papers are relevant only when their methods transfer to biological data."_
 
 ### Over-specification
 
@@ -171,66 +159,33 @@ When adjacent sentences pull in opposite directions without stating how they rel
 > Always include papers from arXiv categories cs.LG and stat.ML on
 > Mondays and Thursdays.
 
-Operational parameters such as category lists, score cutoffs, and schedules belong in **Settings** rather than in the prose profile. Mixing operational rules into the profile text creates conflicts with your actual Settings configuration.
+A profile cannot change the categories, the limits, or the days of a run. Set the categories in **Settings**, and see [Changing the settings](/using/tuning-the-pipeline) for the rest.
 
-## Versioned history and rollback
+## Earlier profiles {#earlier-profiles}
 
-Every modification to your profile (whether from a manual save, an accepted refinement suggestion, a starter template selection, a revert, or a switch between named profiles) archives the previous profile text and editorial notes as a snapshot in your **profile history** (retaining the 20 most recent revisions across all named profiles). The list shows the revisions of the active profile, and those of deleted profiles under their former name.
+Aparture keeps the old profile in `profile-history/` whenever the text changes, by your hand or by a proposed edit that you accepted. To go back to one:
 
-To inspect or restore an earlier revision:
+1. Open <span class="ui-action">Profile</span> and choose a date under **Earlier profiles**. The date is the day on which that text was replaced.
+2. Click <span class="ui-action">Put it into the editor</span>.
+3. Click <span class="ui-action">Save</span>. The present text then becomes an earlier profile too.
 
-1. Open <span class="ui-action">Profile</span> in the left sidebar.
-2. Expand the <span class="ui-action">History</span> disclosure beneath the profile editor.
-3. Review the chronological revision list (newest first). Each entry displays the timestamp, the change source tag (`manual`, `suggested`, `template`, `revert`, or `switch`), the number of lines added and removed, and the change rationale (including how many diffs were accepted on a `suggested` revision). Click any entry to inspect its line-by-line diff and full prior text.
-4. Click <span class="ui-action">Revert</span> on an entry to restore the profile text and editorial notes from before that change.
+The list also shows named profiles that an older version of Aparture kept in this browser. The memory folder holds one profile at a time.
 
-Clicking <span class="ui-action">Clear history</span> purges the listed revisions while leaving your active profile untouched.
+If another program changed the file while you were typing, saving fails with a message, and your text stays in the editor.
 
-::: info
-Reverting is non-destructive: Aparture archives your current text as a new history entry before restoring the older snapshot, so you can always undo a revert. Reverting past a `suggested` revision also resets the feedback events incorporated by those later revisions back to **pending** status so the refinement flow can evaluate them again, and undoing that revert marks them as incorporated again.
-:::
+## Rules {#rules}
 
-## Named profiles
+The profile says what you work on. Your rules say how papers are chosen and how the briefing is written. They are in `learned.md`, and you edit them below the profile. Write one rule on each line that starts with a hyphen, under one of three headings:
 
-You can maintain multiple named profiles and switch between them for different workflows, such as your primary research agenda, an exploratory side project, or a broad conference-season literature sweep. The profile switcher sits at the top of the Profile page with a dropdown displaying the active profile alongside <span class="ui-action">Save as…</span>, <span class="ui-action">Rename</span>, and <span class="ui-action">Delete</span> controls.
+| Heading       | Which steps read it                       | Example                                        |
+| ------------- | ----------------------------------------- | ---------------------------------------------- |
+| **Selection** | Grading, ranking, and the notes on papers | "Benchmark-only papers count as adjacent work" |
+| **Writing**   | Writing, correcting, and the fact check   | "Open each theme with its main number"         |
+| **Podcast**   | The plan and the script of a podcast      | "Keep the episode brisk"                       |
 
-![The Profile page displays the named-profile switcher at the top with a PROFILE dropdown showing "Default" next to Save as…, Rename, and Delete buttons, above the profile text box and the Suggest improvements card.](/screenshots/profile-switcher.png)
-
-_The named-profile switcher above the editor selects which profile snapshot is active for pipeline runs and refinement calls._
-
-Each named profile stores an independent snapshot of your profile text and [editorial notes](#editorial-notes):
-
-- <span class="ui-action">Save changes</span> writes edits (as well as accepted suggestions and reverts) directly into the currently active profile.
-- <span class="ui-action">Save as…</span> duplicates the current text and editorial notes under a new name and activates the new copy while leaving the original profile unchanged. Duplicate profile names are rejected to prevent accidental overwrites.
-- Selecting a different profile in the dropdown loads its text and editorial notes into the workspace while preserving your outgoing profile snapshot and logging the switch in revision history.
-- <span class="ui-action">Delete</span> removes the active profile after a confirmation and activates the next one. The deleted text stays in the revision history until 20 later changes replace it.
-
-Each pipeline run evaluates only the single currently active profile, and all named profiles share one unified feedback stream of stars, dismissals, and comments.
-
-## Editorial notes
-
-While your research profile specifies _what_ topics you study, **editorial notes** specify _how_ the pipeline should judge borderline cases and format your outputs (for example, _"Benchmark-only papers count as adjacent"_, _"Open each theme with its quantitative result before describing the method"_, or _"Keep the podcast brisk"_). Editorial notes live on the <span class="ui-action">Editorial notes</span> tab next to the profile editor.
-
-Every editorial note belongs to one of three routing scopes that determine which pipeline prompts receive it:
-
-| Scope     | Reaches                                                                             |
-| --------- | ----------------------------------------------------------------------------------- |
-| Selection | Quick filter, abstract scoring, Stage 3.5 score review, and PDF analysis            |
-| Writing   | Stage 5 briefing synthesis and post-briefing editor questions                       |
-| Podcast   | Script of Aparture's podcast episodes and the Gemini Notebook plan and focus prompt |
-
-Inside those prompts, the active scope's notes are appended directly beneath your research profile under a precedence rule stating that the research profile governs whenever a note and the profile conflict. The Stage 5 hallucination audit receives no editorial notes because it verifies factual grounding against source text regardless of stylistic preferences.
-
-Editorial notes change only when you add, edit, or delete them on the tab or accept a note diff proposed by the [refinement flow](/using/refining-over-time). All note changes are versioned alongside the profile text in revision history. Each scope holds up to 12 notes; once a scope reaches 12 notes, the refinement flow proposes revising or retiring an existing note when incorporating new stylistic feedback.
-
-As a division of labor, place topical additions, narrowing rules, and subfield exclusions in the research profile, and place preferences about incremental work, code availability, or briefing prose structure in editorial notes.
+Use at most 12 rules under a heading. When a rule conflicts with the profile, the profile wins. A briefing can propose a new rule, and you accept or decline it on the page ([Giving feedback](/using/giving-feedback#proposed-changes)).
 
 ## Next
 
-Continue to [Refining over time →](/using/refining-over-time) to see how accumulated stars, dismissals, comments, overrides, and answers are converted into reviewable diffs against your profile and editorial notes.
-
-Related guides:
-
-- [**The pipeline**](/concepts/pipeline): How each stage uses your profile and editorial notes from fetch to synthesis.
-- [**Tuning the pipeline**](/using/tuning-the-pipeline): How to adjust stage models, batch sizes, and candidate counts alongside your profile.
-- [**Giving feedback**](/using/giving-feedback): Overview of the seven feedback signals that feed profile refinement.
+- [Giving feedback](/using/giving-feedback): How reactions lead to a proposed change.
+- [How a run works](/concepts/pipeline): What each step does.

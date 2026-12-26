@@ -3,7 +3,7 @@ import Button from '../ui/Button.jsx';
 import ScriptText from './ScriptText.jsx';
 
 // A saved script that waits for the reader.
-export default function HeldScript({ podcast, settings, disabled }) {
+export default function HeldScript({ podcast, disabled }) {
   const { held } = podcast;
   if (!held || podcast.busy) return null;
   return (
@@ -18,7 +18,7 @@ export default function HeldScript({ podcast, settings, disabled }) {
         <summary>Read the script</summary>
         <ScriptText chapters={held.script.chapters} flaggedClaims={held.check?.flaggedClaims} />
       </details>
-      <Button disabled={disabled} onClick={() => podcast.voiceHeld(settings)}>
+      <Button disabled={disabled} onClick={podcast.voiceHeld}>
         Voice this script
       </Button>
     </div>

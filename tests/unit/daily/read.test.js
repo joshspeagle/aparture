@@ -237,6 +237,6 @@ describe('readsWithin', () => {
     expect(readsWithin(3, 3, 0)).toBe(3);
     expect(readsWithin(0, 0, 0)).toBe(0);
     expect(() => readsWithin(2, 3, 0)).toThrow('pays for 2 of 3 full reads');
-    expect(() => readsWithin(3, 6, 6)).toThrow('--limit');
+    expect(() => readsWithin(3, 6, 6)).toThrow('run it again with a higher limit');
   });
 });

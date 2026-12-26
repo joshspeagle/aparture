@@ -1,8 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 
-vi.mock('../../../../lib/llm/pdfPages.js', () => ({ pdfToParts: vi.fn() }));
-
-import { pdfToParts } from '../../../../lib/llm/pdfPages.js';
 import {
   buildXaiRequest,
   parseXaiResponse,
@@ -24,8 +21,8 @@ const message = (...content) => ({ type: 'message', role: 'assistant', content }
 const outputText = (text) => ({ type: 'output_text', text, annotations: [] });
 
 describe('buildXaiRequest', () => {
-  it('uses the Responses endpoint and stores nothing', async () => {
-    const req = await buildXaiRequest({ model: 'grok-4.7', prompt: 'hi' });
+  it('uses the Responses endpoint and stores nothing', () => {
+    const req = buildXaiRequest({ model: 'grok-4.7', prompt: 'hi' });
     expect(req.url).toBe('https://api.grok.com/v1/responses');
     expect(req.body).toEqual({
       model: 'grok-4.7',
@@ -34,8 +31,8 @@ describe('buildXaiRequest', () => {
     });
   });
 
-  it('sends the schema as text.format', async () => {
-    const { body } = await buildXaiRequest({
+  it('sends the schema as text.format', () => {
+    const { body } = buildXaiRequest({
       model: 'grok-4.7',
       prompt: 'hi',
       structuredOutput: SCHEMA,
@@ -45,20 +42,6 @@ describe('buildXaiRequest', () => {
       name: 'verdict',
       schema: SCHEMA.schema,
     });
-  });
-
-  it('puts the pages before the prompt and never attaches the file', async () => {
-    pdfToParts.mockResolvedValue([{ text: 'Abstract' }, { image: 'data:image/jpeg;base64,AAAA' }]);
-    const { body } = await buildXaiRequest({
-      model: 'grok-4.7',
-      prompt: 'Analyze this paper.',
-      pdfBase64: 'JVBERi0=',
-    });
-    expect(body.input[0].content).toEqual([
-      { type: 'input_text', text: 'Abstract' },
-      { type: 'input_image', image_url: 'data:image/jpeg;base64,AAAA', detail: 'high' },
-      { type: 'input_text', text: 'Analyze this paper.' },
-    ]);
   });
 });
 

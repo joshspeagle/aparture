@@ -7,17 +7,13 @@
 // handling, and only refusals must skip the retry ladder entirely.
 
 import { describe, it, expect, vi } from 'vitest';
-import {
-  RefusalError,
-  sendRefusalErrorResponse,
-  normalizeRefusalCategory,
-  REFUSAL_CATEGORIES,
-} from '../../../lib/llm/RefusalError.js';
+import { RefusalError, sendRefusalErrorResponse } from '../../../lib/llm/RefusalError.js';
 import { parseAnthropicResponse } from '../../../lib/llm/structured/anthropic.js';
 import { parseGoogleResponse } from '../../../lib/llm/structured/google.js';
 import {
   parseOpenAIResponse,
   parseOpenAIResponsesResponse,
+  readOpenAIUsage,
 } from '../../../lib/llm/structured/openai.js';
 import { parseRouteError } from '../../../lib/analyzer/RateLimitError.js';
 import {
@@ -25,20 +21,24 @@ import {
   isContentRefusal,
 } from '../../../lib/analyzer/ContentRefusalError.js';
 
-describe('normalizeRefusalCategory', () => {
-  it('maps each provider vocabulary onto the canonical set', () => {
-    expect(normalizeRefusalCategory('cyber')).toBe(REFUSAL_CATEGORIES.CYBER);
-    expect(normalizeRefusalCategory('bio')).toBe(REFUSAL_CATEGORIES.BIO);
-    expect(normalizeRefusalCategory('SAFETY')).toBe(REFUSAL_CATEGORIES.SAFETY);
-    expect(normalizeRefusalCategory('PROHIBITED_CONTENT')).toBe(REFUSAL_CATEGORIES.PROHIBITED);
-    expect(normalizeRefusalCategory('content_filter')).toBe(REFUSAL_CATEGORIES.SAFETY);
+describe('the category of a refusal', () => {
+  const categoryOf = (raw) => new RefusalError({ provider: 'anthropic', raw }).category;
+
+  it.each([
+    ['cyber', 'cyber'],
+    ['bio', 'bio'],
+    ['SAFETY', 'safety'],
+    ['PROHIBITED_CONTENT', 'prohibited'],
+    ['content_filter', 'safety'],
+  ])('maps %s of a provider onto %s', (raw, category) => {
+    expect(categoryOf(raw)).toBe(category);
   });
 
   it('degrades an unrecognised category to unknown rather than throwing', () => {
     // Providers add categories without warning; an unmapped one must still
     // produce a usable refusal, with the original preserved in `raw`.
-    expect(normalizeRefusalCategory('some_future_category')).toBe(REFUSAL_CATEGORIES.UNKNOWN);
-    expect(normalizeRefusalCategory(null)).toBe(REFUSAL_CATEGORIES.UNKNOWN);
+    expect(categoryOf('some_future_category')).toBe('unknown');
+    expect(categoryOf(null)).toBe('unknown');
   });
 });
 
@@ -71,7 +71,7 @@ describe('Anthropic refusal detection', () => {
       expect(err).toBeInstanceOf(RefusalError);
       expect(err.provider).toBe('anthropic');
       expect(err.model).toBe('claude-fable-5');
-      expect(err.category).toBe(REFUSAL_CATEGORIES.BIO);
+      expect(err.category).toBe('bio');
       expect(err.raw).toBe('bio');
     }
   });
@@ -84,7 +84,7 @@ describe('Anthropic refusal detection', () => {
       throw new Error('expected a refusal');
     } catch (err) {
       expect(err).toBeInstanceOf(RefusalError);
-      expect(err.category).toBe(REFUSAL_CATEGORIES.UNKNOWN);
+      expect(err.category).toBe('unknown');
     }
   });
 
@@ -106,7 +106,7 @@ describe('Google refusal detection', () => {
     } catch (err) {
       expect(err).toBeInstanceOf(RefusalError);
       expect(err.provider).toBe('google');
-      expect(err.category).toBe(REFUSAL_CATEGORIES.SAFETY);
+      expect(err.category).toBe('safety');
     }
   });
 
@@ -179,10 +179,13 @@ describe('OpenAI refusal detection', () => {
 
   it('throws on a refusal content block (Responses API)', () => {
     expect(() =>
-      parseOpenAIResponsesResponse({
-        model: 'gpt-5.6-sol',
-        output: [{ type: 'message', content: [{ type: 'refusal', refusal: 'declined' }] }],
-      })
+      parseOpenAIResponsesResponse(
+        {
+          model: 'grok-4.7',
+          output: [{ type: 'message', content: [{ type: 'refusal', refusal: 'declined' }] }],
+        },
+        { provider: 'xai', readUsage: readOpenAIUsage }
+      )
     ).toThrow(RefusalError);
   });
 
@@ -216,10 +219,9 @@ describe('sendRefusalErrorResponse', () => {
     );
     expect(handled).toBe(true);
     expect(res.statusCode).toBe(422);
-    // 422 is shared with PLAYWRIGHT_UNAVAILABLE_RECAPTCHA, so the code is
-    // what the client discriminates on.
+    // Other failures can use 422 too, so the client goes by the code.
     expect(res.body.code).toBe('CONTENT_REFUSAL');
-    expect(res.body.category).toBe(REFUSAL_CATEGORIES.CYBER);
+    expect(res.body.category).toBe('cyber');
   });
 
   it('returns false for a non-refusal error so callers fall through', () => {
@@ -249,10 +251,8 @@ describe('parseRouteError → ContentRefusalError', () => {
   });
 
   it('leaves a 422 WITHOUT the code as a generic error', async () => {
-    // PLAYWRIGHT_UNAVAILABLE_RECAPTCHA also uses 422; the two must not
-    // collide.
     await expect(
-      parseRouteError(routeResponse(422, { error: 'PLAYWRIGHT_UNAVAILABLE_RECAPTCHA' }), 'google')
+      parseRouteError(routeResponse(422, { error: 'unprocessable' }), 'google')
     ).rejects.not.toBeInstanceOf(ContentRefusalError);
   });
 
@@ -266,12 +266,6 @@ describe('parseRouteError → ContentRefusalError', () => {
 describe('isContentRefusal', () => {
   it('recognises the typed error', () => {
     expect(isContentRefusal(new ContentRefusalError({ provider: 'google' }))).toBe(true);
-  });
-
-  it('recognises a refusal re-wrapped in a generic Error', () => {
-    // makeRobustAPICall stringifies the last error after exhausting its
-    // ladder, so the code has to survive in message form too.
-    expect(isContentRefusal(new Error('All retries failed: CONTENT_REFUSAL'))).toBe(true);
   });
 
   it('is false for unrelated errors and nullish input', () => {

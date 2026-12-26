@@ -1,11 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  announcementDaysSince,
-  coveredThrough,
-  expectedAnnouncementDate,
-  formatCoverage,
-  longGap,
-} from '../../../lib/arxiv/coverage.js';
+import { announcementDaysSince, expectedAnnouncementDate } from '../../../lib/arxiv/coverage.js';
 
 describe('expectedAnnouncementDate', () => {
   // https://info.arxiv.org/help/availability.html, with 20:00 ET as the next
@@ -50,52 +44,10 @@ describe('expectedAnnouncementDate', () => {
   });
 });
 
-describe('coveredThrough', () => {
-  it('prefers the stored announcement date', () => {
-    expect(coveredThrough({ a: '2026-12-22', _coveredThrough: '2026-12-18' })).toBe('2026-12-18');
-  });
-
-  it('starts just before the newest entry of an index without one', () => {
-    expect(coveredThrough({ a: '2026-12-10', b: '2026-12-18', _migratedAt: 1 })).toBe('2026-12-16');
-  });
-
-  it('is null before the first briefing', () => {
-    expect(coveredThrough({ _migratedAt: 1, _dedupeVersion: 3 })).toBeNull();
-    expect(coveredThrough(undefined)).toBeNull();
-  });
-});
-
-describe('longGap', () => {
-  const since = (covered, today) =>
-    longGap({ _coveredThrough: covered }, new Date(`${today}T12:00:00Z`));
-
+describe('announcementDaysSince', () => {
   it('counts announcement days, so a weekend is no gap', () => {
     expect(announcementDaysSince('2026-12-18', '2026-12-21')).toBe(1);
-    expect(since('2026-12-18', '2026-12-23')).toBeNull();
-  });
-
-  it('asks after more than three announcements', () => {
-    expect(since('2026-12-17', '2026-12-23')).toEqual({
-      covered: '2026-12-17',
-      announcements: 4,
-      capped: false,
-    });
-  });
-
-  it('says when the gap exceeds the 30-day reach', () => {
-    expect(since('2026-10-01', '2026-12-23').capped).toBe(true);
-    expect(since('2026-11-23', '2026-12-23').capped).toBe(false);
-  });
-
-  it('stays quiet before the first briefing', () => {
-    expect(longGap({}, new Date('2026-12-23T12:00:00Z'))).toBeNull();
-  });
-});
-
-describe('formatCoverage', () => {
-  it('names a date or a range', () => {
-    expect(formatCoverage('2026-12-18')).toBe('Dec 18');
-    expect(formatCoverage('2026-12-18', '2026-12-18')).toBe('Dec 18');
-    expect(formatCoverage('2026-12-18', '2027-01-04')).toBe('Dec 18 to Jan 4');
+    expect(announcementDaysSince('2026-12-17', '2026-12-23')).toBe(4);
+    expect(announcementDaysSince('2026-12-23', '2026-12-23')).toBe(0);
   });
 });

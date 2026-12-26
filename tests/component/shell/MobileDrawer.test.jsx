@@ -11,16 +11,7 @@ import Sidebar from '../../../components/shell/Sidebar.jsx';
 // (the shell-sidebar--open modifier class + callbacks), not its visual
 // off-canvas behavior — that lives in styles/shell.css media queries.
 
-const sidebarProps = {
-  briefingHistory: [],
-  feedbackEvents: [],
-  activeView: 'welcome',
-  onSelectView: () => {},
-  onNewBriefing: () => {},
-  feedbackCount: 0,
-  onDeleteBriefing: () => {},
-  onToggleArchive: () => {},
-};
+const sidebarProps = { activeView: 'daily', onSelectView: () => {} };
 
 describe('MobileTopBar', () => {
   it('renders the hamburger button and wordmark', () => {
@@ -134,7 +125,7 @@ describe('drawer focus on a phone', () => {
     fireEvent.click(menuButton());
     expect(screen.getByRole('navigation')).toHaveFocus();
     await user.tab();
-    expect(screen.getByRole('button', { name: '+ New Briefing' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Daily briefing' })).toHaveFocus();
     await close(user);
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(menuButton()).toHaveFocus();

@@ -1,9 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import fs from 'node:fs';
-import path from 'node:path';
-import analyzePdf from '../../pages/api/analyze-pdf.js';
+import checkBriefing from '../../pages/api/check-briefing.js';
 import namedModels from '../../pages/api/named-models.js';
-import quickFilter from '../../pages/api/quick-filter.js';
 import validateSetup from '../../pages/api/validate-setup.js';
 import { callModel } from '../../lib/llm/callModel.js';
 import { PROVIDERS } from '../../lib/llm/providers.js';
@@ -11,9 +8,6 @@ import { startProviderServer } from '../helpers/providerServer.js';
 
 // A local server in place of vLLM, Ollama or LM Studio, and of OpenRouter, so
 // that requests and errors run over real HTTP.
-const PDF = fs
-  .readFileSync(path.resolve(__dirname, '../fixtures/pdf/figure.pdf'))
-  .toString('base64');
 let closeProviders;
 let reply;
 let seen;
@@ -26,7 +20,7 @@ const send = (res, status, body, headers = {}) => {
   res.end(JSON.stringify(body));
 };
 const answer =
-  (content, promptTokens = 900) =>
+  (content, promptTokens = 3000) =>
   (res) =>
     send(res, 200, {
       choices: [{ message: { content: JSON.stringify(content) }, finish_reason: 'stop' }],
@@ -64,25 +58,22 @@ async function call(handler, req) {
   return out;
 }
 const post = (handler, body) => call(handler, { method: 'POST', body });
-const live = { callModelMode: { mode: 'live' } };
-const filter = (body) =>
-  post(quickFilter, {
-    papers: [{ title: 'T', abstract: 'A' }],
-    scoringCriteria: 'P',
+const checkWith = (body) =>
+  post(checkBriefing, {
+    briefing: { executiveSummary: 'S.' },
+    papers: [{ arxivId: '2612.00001', title: 'T', abstract: 'A' }],
+    provider: 'own-server',
     model: 'own-server/qwen3.8:27b',
-    ...live,
     ...body,
   });
-const verdicts = {
-  verdicts: [{ paperIndex: 1, verdict: 'YES', summary: 'S.', justification: 'J.' }],
-};
+const PASSED = { verdict: 'NO', justification: 'J.', flaggedClaims: [] };
 
 describe('a route with a model on the user’s own server', () => {
   it('answers, without a key when none is set', async () => {
-    reply = answer(verdicts);
-    const { status, json } = await filter({ password: 'test-pw' });
+    reply = answer(PASSED);
+    const { status, json } = await checkWith({ password: 'test-pw' });
     expect(status).toBe(200);
-    expect(json.verdicts).toMatchObject([{ verdict: 'YES' }]);
+    expect(json).toMatchObject(PASSED);
     expect(seen.url).toBe('/own-server/v1/chat/completions');
     expect(seen.body.model).toBe('qwen3.8:27b');
     expect(seen.headers).not.toHaveProperty('authorization');
@@ -90,8 +81,8 @@ describe('a route with a model on the user’s own server', () => {
 
   it('sends the key when one is set', async () => {
     vi.stubEnv('APARTURE_LLM_KEY', 'local-key');
-    reply = answer(verdicts);
-    await filter({ password: 'test-pw' });
+    reply = answer(PASSED);
+    await checkWith({ password: 'test-pw' });
     expect(seen.headers.authorization).toBe('Bearer local-key');
   });
 
@@ -100,40 +91,22 @@ describe('a route with a model on the user’s own server', () => {
     ['a key in place of the password', { apiKey: 'anything' }],
     ['a key and a wrong password', { apiKey: 'anything', password: 'wrong' }],
   ])('refuses %s', async (_, credentials) => {
-    expect((await filter(credentials)).status).toBe(401);
+    expect((await checkWith(credentials)).status).toBe(401);
     expect(seen).toBeNull();
   });
 
   it('names the missing address', async () => {
     vi.stubEnv('APARTURE_LLM_URL', '');
-    const { status, json } = await filter({ password: 'test-pw' });
+    const { status, json } = await checkWith({ password: 'test-pw' });
     expect(status).toBe(401);
     expect(json.error).toMatch(/set APARTURE_LLM_URL/);
-  });
-
-  it('sends a PDF as text', async () => {
-    const fields = ['summary', 'keyFindings', 'methodology', 'limitations', 'relevanceAssessment'];
-    const report = Object.fromEntries(fields.map((field) => [field, `The ${field}.`]));
-    reply = answer({ ...report, updatedScore: 7, keyFigure: null }, 3000);
-    const { status, json } = await post(analyzePdf, {
-      pdfUrl: 'https://arxiv.org/pdf/2504.00001',
-      model: 'own-server/qwen',
-      password: 'test-pw',
-      _testPdfBase64: PDF,
-      ...live,
-    });
-    expect(status).toBe(200);
-    expect(json.analysis).toMatchObject({ updatedScore: 7, source: 'text' });
-    const { content } = seen.body.messages[0];
-    expect(content.every((part) => part.type === 'text')).toBe(true);
-    expect(content[1].text).toContain('Figure 1. Recovered population');
   });
 });
 
 describe('a server that is not running', () => {
-  it('stops the stage on the first call', async () => {
+  it('is named on the first call', async () => {
     vi.stubEnv('APARTURE_LLM_URL', 'http://127.0.0.1:9/v1');
-    const { json } = await filter({ password: 'test-pw' });
+    const { json } = await checkWith({ password: 'test-pw' });
     expect(json).toMatchObject({ provider: 'own-server', code: 'ACCOUNT_REJECTED' });
     expect(json.error).toContain('nothing answers at http://127.0.0.1:9');
   });
@@ -142,16 +115,20 @@ describe('a server that is not running', () => {
 describe('OpenRouter', () => {
   const input = { provider: 'openrouter', model: 'a/b', prompt: 'x', apiKey: 'sk-or-test' };
 
-  it('uses OPENROUTER_API_KEY, reasons lightly on the filter and reports the cost', async () => {
+  it('uses OPENROUTER_API_KEY and reports the cost', async () => {
     vi.stubEnv('OPENROUTER_API_KEY', 'sk-or-env');
-    reply = answer(verdicts);
-    const { json } = await filter({
+    reply = answer(PASSED);
+    const { json } = await checkWith({
+      provider: 'openrouter',
       model: 'openrouter/meta/muse-ember-1.1',
       password: 'test-pw',
     });
     expect(seen.headers.authorization).toBe('Bearer sk-or-env');
-    expect(seen.body).toMatchObject({ model: 'meta/muse-ember-1.1', reasoning: { effort: 'low' } });
-    expect(json.usage).toMatchObject([{ tokensIn: 900, tokensOut: 30, cost: 0.002 }]);
+    expect(seen.body).toMatchObject({
+      model: 'meta/muse-ember-1.1',
+      reasoning: { effort: 'high' },
+    });
+    expect(json.usage).toMatchObject([{ tokensIn: 3000, tokensOut: 30, cost: 0.002 }]);
   });
 
   it.each([
@@ -165,7 +142,7 @@ describe('OpenRouter', () => {
 
 describe('the setup check of the user’s own server', () => {
   const check = async (model) =>
-    (await post(validateSetup, { password: 'test-pw', slots: [{ slot: 'Filter', model }] })).json
+    (await post(validateSetup, { password: 'test-pw', slots: [{ slot: 'Grading', model }] })).json
       .results[0];
 
   it.each(['qwen3:8b', 'gemma4'])('finds %s', async (name) => {
@@ -190,7 +167,7 @@ describe('the setup check at an address without /v1', () => {
     reply = answerWith;
     const { json } = await post(validateSetup, {
       password: 'test-pw',
-      slots: [{ slot: 'Filter', model: 'own-server/a' }],
+      slots: [{ slot: 'Grading', model: 'own-server/a' }],
     });
     expect(json.results[0]).toMatchObject({ ok: false });
     expect(json.results[0].message).toContain('/v1');

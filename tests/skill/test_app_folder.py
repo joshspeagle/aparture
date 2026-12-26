@@ -16,6 +16,13 @@ const [dir, app] = process.argv.slice(1);
 await copyFromApp(dir, JSON.parse(app));
 """
 
+WRITE = """
+import { saveEditable, saveSettings } from './lib/memory/reader.js';
+const [dir] = process.argv.slice(1);
+await saveEditable(dir, 'profile.md', 'I study stars.', '');
+await saveSettings(dir, { categories: ['stat.ME'] });
+"""
+
 
 def event(kind, paper_id=None, minute=0, **fields):
     """A feedback event as the web app stores it."""
@@ -67,3 +74,12 @@ def test_the_skill_reads_what_the_app_copied(tmp_path):
     edit = {"file": "learned.md", "find": "", "section": "Selection", "replace": "- Prefer code"}
     rules = ap.edited((folder / "learned.md").read_text(), edit)
     assert "- Prefer code" in rules and "- No benchmarks" in rules
+
+
+@pytest.mark.skipif(not ap.shutil.which("node"), reason="needs Node")
+def test_the_skill_reads_a_folder_that_began_in_the_app(tmp_path):
+    folder = tmp_path / "aparture-memory"
+    subprocess.run(["node", "--input-type=module", "-e", WRITE, str(folder)], cwd=ROOT, check=True)
+    assert ap.read_memory(folder)["categories"] == ["stat.ME"]
+    assert (folder / "profile.md").read_text() == "I study stars.\n"
+    assert memory.check(folder) == []

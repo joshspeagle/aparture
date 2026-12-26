@@ -22,7 +22,7 @@ export default async function handler(req, res) {
     briefing,
     papers = [],
     profile,
-    // A length preset id; older clients sent a minute count.
+    // A length preset id.
     podcastDuration = DEFAULT_PODCAST_LENGTH,
     podcastNotes = [],
     notebookLMModel,
@@ -74,8 +74,8 @@ export default async function handler(req, res) {
     }
     const { apiKey, callMode } = auth;
 
-    // Resolve user-facing model ID to the provider's apiId, same as
-    // synthesize.js — callModel sends the apiId to the provider.
+    // Resolve user-facing model ID to the provider's apiId, which
+    // callModel sends to the provider.
     const modelApiId = modelCfg.apiId ?? notebookLMModel;
 
     const { files, checkError } = await buildBundleFiles({

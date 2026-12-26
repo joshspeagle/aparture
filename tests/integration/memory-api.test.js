@@ -16,16 +16,18 @@ beforeEach(async () => {
   const parent = await fs.mkdtemp(path.join(os.tmpdir(), 'aparture-memory-'));
   dir = path.join(parent, 'memory');
   process.env.APARTURE_MEMORY_DIR = dir;
+  process.env.APARTURE_REPORTS_DIR = path.join(parent, 'reports');
   process.env.ACCESS_PASSWORD = 'test-pw';
 });
 
 afterEach(async () => {
   delete process.env.APARTURE_MEMORY_DIR;
+  delete process.env.APARTURE_REPORTS_DIR;
   delete process.env.ACCESS_PASSWORD;
   await fs.rm(path.dirname(dir), { recursive: true, force: true });
 });
 
-async function call(method, body, password = 'test-pw') {
+async function call(method, body, password = 'test-pw', query = {}) {
   const answer = {};
   const res = {
     status(code) {
@@ -37,7 +39,7 @@ async function call(method, body, password = 'test-pw') {
       return this;
     },
   };
-  await handler({ method, body, headers: { 'x-aparture-password': password } }, res);
+  await handler({ method, body, query, headers: { 'x-aparture-password': password } }, res);
   return answer;
 }
 
@@ -47,13 +49,14 @@ const star = {
   timestamp: Date.parse('2026-06-02T13:00:00Z'),
   briefingDate: '2026-06-02',
 };
+const post = (action, fields) => call('POST', { password: 'test-pw', action, ...fields });
 const copy = (fields) =>
-  call('POST', {
-    password: 'test-pw',
+  post('copy', {
     profile: 'I study stars.',
     notes: [],
     events: [star],
     categories: ['astro-ph.SR'],
+    unsaved: [],
     ...fields,
   });
 const read = (name) => fs.readFile(path.join(dir, name), 'utf8');
@@ -65,16 +68,18 @@ async function addRun(id, form) {
 
 describe('a first copy', () => {
   it('makes the folder', async () => {
-    expect((await call('GET')).folder).toEqual({ dir, exists: false });
+    expect((await call('GET')).memory).toMatchObject({ dir, exists: false, profile: '' });
     const notes = [{ scope: 'writing', text: 'Lead with the result' }];
-    const { status, copied, folder } = await copy({ notes });
+    const { status, copied, memory } = await copy({ notes });
     expect(status).toBe(200);
     expect(copied).toEqual({
       profile: 'added',
+      categories: true,
+      briefings: { added: 0, unread: [] },
       notes: { added: 1, leftOut: 0 },
       reactions: { added: 1, notNew: 0 },
     });
-    expect(folder).toMatchObject({ exists: true, runs: 0, reactions: 1 });
+    expect(memory).toMatchObject({ exists: true, runs: 0, reactions: 1 });
     expect(JSON.parse(await read('config.json'))).toEqual({
       format: 1,
       categories: ['astro-ph.SR'],
@@ -107,12 +112,30 @@ describe('a first copy', () => {
 });
 
 describe('a folder that has content', () => {
+  it('takes the categories of the browser when it has none of its own', async () => {
+    await post('save', { file: 'profile.md', text: 'I study stars.', before: '' });
+    expect((await copy()).copied).toMatchObject({ profile: 'same', categories: true });
+    await copy({ categories: ['stat.ME'] });
+    expect(JSON.parse(await read('config.json')).categories).toEqual(['astro-ph.SR']);
+  });
+
+  it('keeps the headings of the rules when the reader empties them', async () => {
+    await copy();
+    const text = '## Selection\n\n- No benchmarks\n';
+    const before = await read('learned.md');
+    await post('save', { file: 'learned.md', text, before });
+    await post('save', { file: 'learned.md', text: ' ', before: text });
+    expect(await read('learned.md')).toBe(before);
+  });
+
   it('gets nothing twice', async () => {
     const notes = [{ scope: 'selection', text: 'No benchmarks' }];
     await copy({ notes });
     const { copied } = await copy({ notes });
     expect(copied).toEqual({
       profile: 'same',
+      categories: false,
+      briefings: { added: 0, unread: [] },
       notes: { added: 0, leftOut: 0 },
       reactions: { added: 0, notNew: 1 },
     });
@@ -196,7 +219,7 @@ describe('a folder that has content', () => {
     await fs.writeFile(path.join(dir, 'feedback.jsonl'), '{"at": "2026-0');
     await copy();
     expect((await read('feedback.jsonl')).split('\n')[1]).toContain('"star"');
-    expect((await call('GET')).folder.reactions).toBe(1);
+    expect((await call('GET')).memory.reactions).toBe(1);
   });
 
   it.each([
@@ -213,16 +236,93 @@ describe('a folder that has content', () => {
     await copy({ events: [] });
     for (const run of runs) await addRun(...run);
     await fs.mkdir(path.join(dir, 'runs', '2026-06-03')); // did not finish
-    const { folder } = await copy();
+    const { memory } = await copy();
     expect((await reactions())[0].run).toBe(expected);
-    expect(folder).toMatchObject({ runs: runs.length, newestRun: runs.at(-1)[0] });
+    expect(memory).toMatchObject({ runs: runs.length, newestRun: runs.at(-1)[0] });
+  });
+});
+
+describe('what the reader changes in the app', () => {
+  const save = (file, text, before) => post('save', { file, text, before });
+
+  it('makes the folder with the first profile, and the categories come later', async () => {
+    const { memory } = await save('profile.md', ' I study stars. ', '');
+    expect(memory).toMatchObject({ exists: true, profile: 'I study stars.\n', history: [] });
+    expect(memory.settings).toEqual({ categories: [], fullReads: 12, models: {} });
+    await post('settings', { categories: ['stat.ME'] });
+    expect(JSON.parse(await read('config.json')).categories).toEqual(['stat.ME']);
+  });
+
+  it('refuses a save when the file changed since it was opened', async () => {
+    await copy();
+    await fs.writeFile(path.join(dir, 'profile.md'), 'Changed by the skill.\n');
+    expect(await save('profile.md', 'I study dust.', 'I study stars.\n')).toMatchObject({
+      status: 409,
+      error: /profile\.md has changed since you opened it/,
+    });
+    expect(await read('profile.md')).toBe('Changed by the skill.\n');
+    // The same text twice, as from two tabs, is no conflict.
+    const again = await save('profile.md', 'Changed by the skill.', 'I study stars.\n');
+    expect(again).toMatchObject({ status: 200, memory: { history: [] } });
+  });
+
+  it('keeps every earlier profile, and shows them by name alone', async () => {
+    await copy();
+    const day = localDateStr();
+    await save('profile.md', 'I study dust.', 'I study stars.\n');
+    const { memory } = await save('profile.md', 'I study gas.', 'I study dust.\n');
+    expect(memory.history).toEqual([`${day}-2`, day]);
+    const earlier = (profile) => call('GET', undefined, 'test-pw', { profile });
+    expect((await earlier(day)).text).toBe('I study stars.\n');
+    expect((await earlier(`${day}-2`)).text).toBe('I study dust.\n');
+    for (const name of ['../profile', '../config.json', `${day}.md`, 'constructor']) {
+      expect(await earlier(name)).toEqual({ status: 409, error: 'There is no such profile.' });
+    }
+  });
+
+  it('writes no other file, and no empty profile', async () => {
+    await copy();
+    const before = await read('config.json');
+    for (const file of ['config.json', '../thesis.md', 'constructor']) {
+      expect(await save(file, 'x', '')).toMatchObject({ status: 409, error: /no such file/ });
+    }
+    expect((await save('profile.md', ' ', 'I study stars.\n')).error).toMatch(/profile first/);
+    expect(await read('config.json')).toBe(before);
+    expect(await read('profile.md')).toBe('I study stars.\n');
+  });
+
+  it('changes one setting, and keeps the rest of config.json', async () => {
+    await copy();
+    const config = { ...JSON.parse(await read('config.json')), briefingUrl: 'https://example.org' };
+    config.models = { reading: 'claude-opus-5.6', writing: 'claude-opus-5.6' };
+    await fs.writeFile(path.join(dir, 'config.json'), JSON.stringify(config));
+    const models = { reading: 'gemini-helium', writing: '' };
+    expect((await post('settings', { models })).status).toBe(200);
+    expect(JSON.parse(await read('config.json'))).toEqual({
+      ...config,
+      models: { reading: 'gemini-helium' },
+    });
+  });
+
+  it.each([
+    [{ categories: ['math'] }],
+    [{ categories: 'stat.ME' }],
+    [{ fullReads: 0 }],
+    [{ models: { reading: 'no-such-model' } }],
+  ])('refuses the settings %j', async (change) => {
+    await copy();
+    const before = await read('config.json');
+    const { status, error } = await post('settings', change);
+    expect(status).toBeGreaterThanOrEqual(400);
+    expect(error).toBeTruthy();
+    expect(await read('config.json')).toBe(before);
   });
 });
 
 it('names the newest run by its number', async () => {
   await copy();
   for (const n of ['', '-10', '-2']) await addRun(`2026-06-02${n}`, 'loaded');
-  expect((await call('GET')).folder).toMatchObject({ runs: 3, newestRun: '2026-06-02-10' });
+  expect((await call('GET')).memory).toMatchObject({ runs: 3, newestRun: '2026-06-02-10' });
 });
 
 it('finds a folder below the home folder', () => {
@@ -256,7 +356,11 @@ describe('requests that are refused', () => {
   it('a wrong password, a missing field, and another method', async () => {
     expect((await copy({ password: 'no' })).status).toBe(401);
     expect(await call('GET', undefined, 'no')).toEqual({ status: 401, error: 'Invalid password' });
-    expect((await copy({ events: undefined })).status).toBe(400);
+    expect(await copy({ events: undefined })).toMatchObject({
+      status: 409,
+      error: /needs profile/,
+    });
+    expect((await post('constructor')).status).toBe(400);
     expect((await call('DELETE')).status).toBe(405);
     await expect(fs.access(dir)).rejects.toThrow();
   });

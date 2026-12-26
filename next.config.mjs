@@ -29,11 +29,6 @@ const nextConfig = {
   // historically a frequent source of Next.js security advisories, exposed.
   images: { unoptimized: true },
 
-  // The key-figure crop (lib/figures/cropFigure.js) renders with pdf.js
-  // through a native canvas binding; load both from node_modules at run
-  // time instead of bundling them.
-  serverExternalPackages: ['pdfjs-dist', '@napi-rs/canvas'],
-
   // Next 16.3+ appends a managed "agent rules" block to CLAUDE.md whenever
   // `next dev` runs under an AI coding agent. CLAUDE.md here is curated by
   // hand, so keep the dev server from editing it.
@@ -47,8 +42,8 @@ const nextConfig = {
   },
 
   // With proxy.js in place Next buffers each request body for it and cuts the
-  // body off at 10 MB. Allow as much as the largest route limit (sessions and
-  // briefings).
+  // body off at 10 MB. Allow as much as the largest route limit (the podcast's
+  // routes and the claims check).
   experimental: { proxyClientMaxBodySize: '21mb' },
 
   // Production build: tell the file tracer that serverless functions don't
@@ -60,11 +55,11 @@ const nextConfig = {
 
   // API routes load prompt templates via fs.readFile at request time. The
   // tracer usually catches these but we force-include the directory to be
-  // safe across all routes that touch it (synthesize, check-briefing,
-  // suggest-profile, analyze-pdf-quick, generate-notebooklm, loadRubricPrompt).
-  // The podcast's shared text is in the agent skill's folder.
+  // safe across all routes that touch it (check-briefing and the podcast's).
+  // The podcast's shared text is in the agent skill's folder, and so is the
+  // page of a briefing.
   outputFileTracingIncludes: {
-    '/api/**': ['./prompts/**/*', './.claude/skills/aparture/podcast/*'],
+    '/api/**': ['./prompts/**/*', './.claude/skills/aparture/{page,podcast,rules}/*'],
   },
 
   // Webpack dev mode (`next dev --webpack`): exclude these directories from

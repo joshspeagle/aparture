@@ -1,15 +1,9 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   LLMRateLimitBarrier,
-  AnalysisWorkerPool,
   getLLMBarrier,
-  _resetLLMBarriers,
   LLM_MAX_RETRY_AFTER_MS,
 } from '../../../lib/analyzer/rateLimit.js';
-
-beforeEach(() => {
-  _resetLLMBarriers();
-});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -111,7 +105,7 @@ describe('LLMRateLimitBarrier', () => {
     expect(resolved).toBe(true);
   });
 
-  it('acquire() without a signal remains backward compatible', async () => {
+  it('acquire() waits without a signal', async () => {
     vi.useFakeTimers();
     const b = new LLMRateLimitBarrier();
     b.rateLimited({ retryAfterMs: 2000 });
@@ -153,50 +147,5 @@ describe('getLLMBarrier', () => {
     const o = getLLMBarrier('openai');
     expect(g).not.toBe(a);
     expect(a).not.toBe(o);
-  });
-});
-
-describe('AnalysisWorkerPool barrierFor integration', () => {
-  it('awaits the barrier before each workerFn call when barrierFor is set', async () => {
-    vi.useFakeTimers();
-    const barrier = new LLMRateLimitBarrier();
-    barrier.rateLimited({ retryAfterMs: 3000 });
-    const seen = [];
-    const pool = new AnalysisWorkerPool({
-      concurrency: 2,
-      barrierFor: () => barrier,
-    });
-    const tasks = [{ id: 'a' }, { id: 'b' }];
-    const workerFn = async (task) => {
-      seen.push(task.id);
-    };
-    const runPromise = pool.run(tasks, workerFn);
-    // Before timer advances, no workers should have run.
-    expect(seen).toEqual([]);
-    await vi.advanceTimersByTimeAsync(3100);
-    await runPromise;
-    expect(seen).toContain('a');
-    expect(seen).toContain('b');
-  });
-
-  it('does not block when barrierFor returns null', async () => {
-    const seen = [];
-    const pool = new AnalysisWorkerPool({
-      concurrency: 2,
-      barrierFor: () => null,
-    });
-    await pool.run([{ id: 'a' }], async (t) => {
-      seen.push(t.id);
-    });
-    expect(seen).toEqual(['a']);
-  });
-
-  it('preserves existing behavior when barrierFor is not set', async () => {
-    const seen = [];
-    const pool = new AnalysisWorkerPool({ concurrency: 2 });
-    await pool.run([{ id: 'a' }, { id: 'b' }], async (t) => {
-      seen.push(t.id);
-    });
-    expect(seen.sort()).toEqual(['a', 'b']);
   });
 });

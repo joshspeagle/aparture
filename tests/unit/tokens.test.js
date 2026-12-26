@@ -9,21 +9,15 @@ const css = readFileSync(resolve(here, '../../styles/tokens.css'), 'utf8');
 // Each token must be DEFINED (name followed by a colon) in all four token
 // blocks: :root, @media dark :root, [data-theme='light'], [data-theme='dark'].
 const TOKENS = [
-  '--aparture-surface-2',
-  '--aparture-border',
-  '--aparture-border-light',
-  '--aparture-info-soft',
-  '--aparture-info-border',
-  '--aparture-info-text',
-  '--aparture-text-3xl',
+  '--aparture-hairline',
+  '--aparture-warning-text',
+  '--aparture-danger-text',
   '--aparture-accent-text',
   '--aparture-field-border',
 ];
 
 describe('design tokens are defined in all four theme blocks', () => {
   it.each(TOKENS)('%s defined exactly 4 times (once per block)', (token) => {
-    // `--aparture-border\s*:` will NOT match `--aparture-border-light:`
-    // (next char is `-`, not whitespace/colon), so counts stay independent.
     const count = (css.match(new RegExp(`${token}\\s*:`, 'g')) || []).length;
     expect(count).toBe(4);
   });
@@ -58,32 +52,13 @@ const THEMES = {
   light: tokensAfter("[data-theme='light']"),
   dark: tokensAfter("[data-theme='dark']"),
 };
-const GROUNDS = ['bg', 'surface', 'surface-2'];
+// The active entry of the sidebar has the third one.
+const GROUNDS = ['bg', 'surface', 'sidebar-active'];
 
 const components = resolve(here, '../../components');
 const sources = readdirSync(components, { recursive: true })
   .filter((file) => file.endsWith('.jsx'))
   .map((file) => [file.replaceAll('\\', '/'), readFileSync(resolve(components, file), 'utf8')]);
-
-// Text that a component dims with a constant opacity. All of it is ink,
-// because muted text has no contrast to spare.
-const DIMMED_INK = {
-  'run/PlaywrightNotice.jsx': 0.75,
-  'run/ReCaptchaSummaryCard.jsx': 0.7,
-  'run/RefusalSummaryCard.jsx': 0.7,
-};
-// The archive and delete icons need 3:1.
-const DIMMED_ICONS = { 'shell/SidebarBriefingList.jsx': 0.5 };
-
-// Text in a status colour on a tint of its own hue: [text, hue, opacity].
-const TINTED = [
-  ['success-text', '#22c55e', 0.12],
-  ['warning-text', '#f59e0b', 0.12],
-  ['danger-text', '#ef4444', 0.12],
-  ['override-text', '#f97316', 0.1],
-  ['comment-text', '#a855f7', 0.12],
-  ['info-text', '#3b82f6', 0.15],
-];
 
 describe('contrast (WCAG AA)', () => {
   it('follows the same colours by system preference as by choice', () => {
@@ -101,41 +76,24 @@ describe('contrast (WCAG AA)', () => {
 
     for (const name of GROUNDS) {
       const ground = token(name);
-      const texts = ['ink', 'mute', 'accent-text'];
+      const texts = ['ink', 'mute', 'accent-text', 'warning-text', 'danger-text'];
       for (const text of texts) check(`${text} on ${name}`, 4.5, token(text), ground);
-      for (const [text, hue, opacity] of TINTED) {
-        check(`${text} on ${name}`, 4.5, token(text), ground);
-        check(`${text} on its tint`, 4.5, token(text), over(parse(hue), opacity, ground));
-      }
-      for (const [file, opacity] of Object.entries(DIMMED_INK)) {
-        check(`${file} on ${name}`, 4.5, over(token('ink'), opacity, ground), ground);
-      }
-      for (const [file, opacity] of Object.entries(DIMMED_ICONS)) {
-        check(`${file} on ${name}`, 3, over(token('ink'), opacity, ground), ground);
-      }
       for (const part of ['accent', 'focus-ring', 'field-border']) {
         check(`${part} on ${name}`, 3, token(part), ground);
       }
     }
-    // Review rows and notices.
-    for (const hue of ['#22c55e', '#f59e0b', '#ef4444']) {
-      check(`mute on ${hue}`, 4.5, token('mute'), over(parse(hue), 0.08, token('surface')));
-    }
-    // The selected categories and the model tip in Settings.
+    // The selected categories in Settings.
     const chip = over(token('accent'), 0.15, token('bg'));
     check('accent-text on its tint', 4.5, token('accent-text'), chip);
-    const tip = over(token('accent'), 0.08, token('surface'));
-    check('mute on the accent tint', 4.5, token('mute'), tip);
-    check('info-text on info-soft', 4.5, token('info-text'), token('info-soft'));
     check('white on accent', 4.5, parse('#ffffff'), token('accent'));
     expect(failures).toEqual([]);
   });
 
-  it('dims no other text with opacity', () => {
+  it('dims no text with opacity', () => {
     const dimmed = sources.flatMap(([file, source]) =>
       [...source.matchAll(/opacity: (0?\.\d+)/g)].map(([, value]) => [file, Number(value)])
     );
-    expect(dimmed.sort()).toEqual(Object.entries({ ...DIMMED_INK, ...DIMMED_ICONS }).sort());
+    expect(dimmed).toEqual([]);
   });
 
   it('outlines text boxes and draws placeholders in the checked colours', () => {

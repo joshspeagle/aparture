@@ -268,7 +268,7 @@ describe('withRunLock', () => {
 
 describe('fetchNew', () => {
   it('refuses a whole archive, whose papers it would not find', async () => {
-    await expect(fetchNew('unused', ['math', 'stat.ME'])).rejects.toThrow('names math.');
-    await expect(fetchNew('unused', undefined)).rejects.toThrow('no categories');
+    await expect(fetchNew('unused', ['math', 'stat.ME'])).rejects.toThrow(': math.');
+    await expect(fetchNew('unused', undefined)).rejects.toThrow('Choose your arXiv categories');
   });
 });

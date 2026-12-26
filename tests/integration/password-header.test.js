@@ -3,16 +3,17 @@
 // fetch() rejects header values with chars above U+00FF (ByteString
 // constraint), so the client percent-encodes the password and the routes
 // decode it before checkAccessPassword. A non-Latin1 password must
-// round-trip through the header-authenticated GET and DELETE paths, and a
-// malformed %-sequence must read as a WRONG password (401), never throw.
+// round-trip through the header-authenticated GET paths, and a malformed
+// %-sequence must read as a WRONG password (401), never throw.
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import os from 'os';
 import path from 'path';
 import fs from 'fs/promises';
-import briefingsHandler from '../../pages/api/briefings/index.js';
-import briefingIdHandler from '../../pages/api/briefings/[id].js';
-import sessionIdHandler from '../../pages/api/sessions/[id].js';
+import dailyHandler from '../../pages/api/daily.js';
+import episodeHandler from '../../pages/api/episodes/[id].js';
+import memoryHandler from '../../pages/api/memory.js';
+import namedModelsHandler from '../../pages/api/named-models.js';
 import { encodePasswordHeader } from '../../lib/auth/passwordHeader.js';
 
 const NON_LATIN1_PASSWORD = 'pä密🔑';
@@ -47,12 +48,18 @@ function mockReqRes({ method = 'GET', body, query = {}, headers = {} } = {}) {
   return { req, res, getResponse: () => state };
 }
 
-const sampleEntry = {
-  id: 'pw-header-entry',
-  date: '2026-07-15',
-  timestamp: 1752541200000,
-  archived: false,
-  briefing: { executiveSummary: 'hi', themes: [], papers: [] },
+const SCRIPT = {
+  title: 'One paper',
+  chapters: [
+    {
+      title: 'The paper',
+      paperIds: ['2607.00001'],
+      turns: [
+        { speaker: 'A', text: 'This is the paper [[2607.00001]].' },
+        { speaker: 'B', text: 'What did they measure?' },
+      ],
+    },
+  ],
 };
 
 describe('x-aparture-password header — non-Latin1 password round-trip', () => {
@@ -62,73 +69,50 @@ describe('x-aparture-password header — non-Latin1 password round-trip', () => 
     expect([...headerValue].every((c) => c.charCodeAt(0) <= 0xff)).toBe(true);
 
     // Save via the body path (unaffected by the header constraint).
-    const post = mockReqRes({
-      method: 'POST',
-      body: { password: NON_LATIN1_PASSWORD, entry: sampleEntry },
+    const put = mockReqRes({
+      method: 'PUT',
+      query: { id: 'pw-header-entry' },
+      body: { password: NON_LATIN1_PASSWORD, prepared: { script: SCRIPT, date: '2026-07-15' } },
     });
-    await briefingsHandler(post.req, post.res);
-    expect(post.getResponse().statusCode).toBe(200);
+    await episodeHandler(put.req, put.res);
+    expect(put.getResponse()).toEqual({ statusCode: 200, jsonBody: { ok: true } });
 
     // GET back through the header-auth path.
     const get = mockReqRes({
-      method: 'GET',
-      query: { id: sampleEntry.id },
+      query: { id: 'pw-header-entry' },
       headers: { 'x-aparture-password': headerValue },
     });
-    await briefingIdHandler(get.req, get.res);
+    await episodeHandler(get.req, get.res);
     expect(get.getResponse().statusCode).toBe(200);
-    expect(get.getResponse().jsonBody).toEqual(sampleEntry);
-
-    // DELETE through the header-auth path.
-    const del = mockReqRes({
-      method: 'DELETE',
-      query: { id: sampleEntry.id },
-      headers: { 'x-aparture-password': headerValue },
-    });
-    await briefingIdHandler(del.req, del.res);
-    expect(del.getResponse().statusCode).toBe(200);
-
-    const remaining = await fs.readdir(path.join(tmpDir, 'briefings'));
-    expect(remaining).toEqual([]);
+    expect(get.getResponse().jsonBody.held).toMatchObject({ date: '2026-07-15', script: SCRIPT });
   });
 
-  it('sessions [id] route decodes the header the same way', async () => {
-    await fs.mkdir(path.join(tmpDir, 'sessions'), { recursive: true });
-    await fs.writeFile(
-      path.join(tmpDir, 'sessions', 'sess-1.json'),
-      JSON.stringify({ id: 'sess-1', results: {} }),
-      'utf8'
-    );
+  it('the named-models route decodes the header the same way', async () => {
     const get = mockReqRes({
-      method: 'GET',
-      query: { id: 'sess-1' },
       headers: { 'x-aparture-password': encodePasswordHeader(NON_LATIN1_PASSWORD) },
     });
-    await sessionIdHandler(get.req, get.res);
+    await namedModelsHandler(get.req, get.res);
     expect(get.getResponse().statusCode).toBe(200);
-    expect(get.getResponse().jsonBody.id).toBe('sess-1');
+    expect(get.getResponse().jsonBody).toHaveProperty('models');
   });
 
-  it('the raw (un-encoded) password no longer authenticates the header path', async () => {
-    // The server now decodes: a raw 'pä密🔑' header would decode unchanged
-    // only if it contained no %-sequences — but fetch could never send it.
-    // What matters: a wrong/undecodable value is a plain 401.
+  it('a wrong password in the header is a 401', async () => {
     const get = mockReqRes({
-      method: 'GET',
       query: { id: 'whatever' },
       headers: { 'x-aparture-password': 'wrong-password' },
     });
-    await briefingIdHandler(get.req, get.res);
+    await episodeHandler(get.req, get.res);
     expect(get.getResponse().statusCode).toBe(401);
   });
 });
 
 describe('x-aparture-password header — malformed encoding', () => {
   it.each([
-    ['briefings list', (r) => briefingsHandler(r.req, r.res), {}],
-    ['briefings [id] GET', (r) => briefingIdHandler(r.req, r.res), { id: 'abc' }],
-    ['sessions [id] GET', (r) => sessionIdHandler(r.req, r.res), { id: 'abc' }],
-  ])('%s: a malformed %%-sequence is a 401, not a throw', async (_label, invoke, query) => {
+    ['named-models', async (r) => namedModelsHandler(r.req, r.res), {}],
+    ['daily', async (r) => dailyHandler(r.req, r.res), {}],
+    ['memory', async (r) => memoryHandler(r.req, r.res), {}],
+    ['episodes [id]', async (r) => episodeHandler(r.req, r.res), { id: 'abc' }],
+  ])('%s: a malformed percent-sequence is a 401, not a throw', async (_label, invoke, query) => {
     const bad = mockReqRes({
       method: 'GET',
       query,

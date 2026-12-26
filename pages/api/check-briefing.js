@@ -77,33 +77,6 @@ function renderBriefingText(briefing) {
         .join('\n')}`
     );
   }
-  if (Array.isArray(briefing?.papers) && briefing.papers.length > 0) {
-    parts.push(
-      `PAPERS:\n${briefing.papers
-        .map(
-          (p) =>
-            `  - ${p.arxivId} "${p.title ?? ''}"\n     onelinePitch: ${p.onelinePitch ?? ''}\n     whyMatters: ${p.whyMatters ?? ''}`
-        )
-        .join('\n')}`
-    );
-  }
-  if (Array.isArray(briefing?.debates) && briefing.debates.length > 0) {
-    parts.push(
-      `DEBATES:\n${briefing.debates
-        .map(
-          (d, i) =>
-            `  ${i + 1}. ${d.title ?? ''}\n     paperIds: [${(d.paperIds ?? []).join(', ')}]\n     summary: ${d.summary ?? ''}`
-        )
-        .join('\n')}`
-    );
-  }
-  if (Array.isArray(briefing?.longitudinal) && briefing.longitudinal.length > 0) {
-    parts.push(
-      `LONGITUDINAL:\n${briefing.longitudinal
-        .map((l, i) => `  ${i + 1}. ${l.summary ?? JSON.stringify(l)}`)
-        .join('\n')}`
-    );
-  }
   return parts.join('\n\n');
 }
 
@@ -182,8 +155,8 @@ export default async function handler(req, res) {
   try {
     const templatePath = path.resolve(process.cwd(), 'prompts', 'check-briefing.md');
     const template = await fs.readFile(templatePath, 'utf8');
-    // Same corpus the writer saw: untruncated full reports, scoring
-    // justifications and the user's engagement (see checkCorpus.js).
+    // Same corpus the writer saw: untruncated full reports and the user's
+    // engagement (see checkCorpus.js).
     const fullPrompt = renderTemplate(template, {
       briefing: renderBriefingText(briefing),
       papers: renderCheckCorpus(papers),

@@ -1,22 +1,15 @@
 // components/shell/Sidebar.jsx
-// Full left sidebar: logo, + New Briefing, briefing list, config entries, theme toggle.
+// The left sidebar: logo, the three pages, and the theme.
 
 import { useEffect, useRef } from 'react';
 import { useTheme } from '../../hooks/useTheme.js';
-import Button from '../ui/Button.jsx';
-import SidebarBriefingList from './SidebarBriefingList.jsx';
 import Wordmark from './Wordmark.jsx';
 
-const sectionLabel = {
-  fontFamily: 'var(--aparture-font-sans)',
-  fontSize: '12px',
-  fontWeight: 600,
-  letterSpacing: '0.06em',
-  textTransform: 'uppercase',
-  color: 'var(--aparture-mute)',
-  padding: '0 var(--aparture-space-3)',
-  marginBottom: 'var(--aparture-space-1)',
-};
+const PAGES = [
+  ['daily', 'Daily briefing'],
+  ['profile', 'Profile'],
+  ['settings', 'Settings'],
+];
 
 function NavEntry({ label, isActive, onClick }) {
   return (
@@ -105,15 +98,8 @@ function ThemeToggle() {
 }
 
 export default function Sidebar({
-  briefingHistory,
-  feedbackEvents,
   activeView,
   onSelectView,
-  onNewBriefing,
-  newBriefingDisabled = false,
-  feedbackCount,
-  onDeleteBriefing,
-  onToggleArchive,
   // Mobile off-canvas drawer state (< 768px). On desktop the modifier class
   // has no effect — shell.css only styles it inside the mobile media query.
   mobileOpen = false,
@@ -121,8 +107,7 @@ export default function Sidebar({
 }) {
   const navRef = useRef(null);
 
-  // The open drawer takes the focus and gives it back when it closes. The
-  // focus goes to the drawer itself, because its first button starts a run.
+  // The open drawer takes the focus and gives it back when it closes.
   useEffect(() => {
     if (!mobileOpen) return undefined;
     const opener = document.activeElement;
@@ -156,67 +141,14 @@ export default function Sidebar({
         <Wordmark height={50} />
       </div>
 
-      {/* + New Briefing button */}
-      <div
-        style={{
-          padding: '0 var(--aparture-space-3)',
-          marginBottom: 'var(--aparture-space-4)',
-        }}
-      >
-        <Button
-          variant="primary"
-          onClick={onNewBriefing}
-          disabled={newBriefingDisabled}
-          style={{ width: '100%' }}
-        >
-          + New Briefing
-        </Button>
-      </div>
-
-      {/* BRIEFINGS section */}
-      <div style={{ ...sectionLabel, marginBottom: 'var(--aparture-space-2)' }}>Briefings</div>
-
-      <SidebarBriefingList
-        briefingHistory={briefingHistory}
-        feedbackEvents={feedbackEvents}
-        activeView={activeView}
-        onSelectView={onSelectView}
-        onDeleteBriefing={onDeleteBriefing}
-        onToggleArchive={onToggleArchive}
-      />
-
-      {/* Separator */}
-      <div
-        style={{
-          borderTop: '1px solid var(--aparture-hairline)',
-          margin: 'var(--aparture-space-3) var(--aparture-space-3)',
-        }}
-      />
-
-      <NavEntry
-        label="Daily briefing"
-        isActive={activeView === 'daily'}
-        onClick={() => onSelectView('daily')}
-      />
-
-      {/* CONFIGURATION section */}
-      <div style={{ ...sectionLabel, marginBottom: 'var(--aparture-space-1)' }}>Configuration</div>
-
-      <NavEntry
-        label="Profile"
-        isActive={activeView === 'profile'}
-        onClick={() => onSelectView('profile')}
-      />
-      <NavEntry
-        label="Settings"
-        isActive={activeView === 'settings'}
-        onClick={() => onSelectView('settings')}
-      />
-      <NavEntry
-        label="Pipeline"
-        isActive={activeView === 'pipeline'}
-        onClick={() => onSelectView('pipeline')}
-      />
+      {PAGES.map(([view, label]) => (
+        <NavEntry
+          key={view}
+          label={label}
+          isActive={activeView === view}
+          onClick={() => onSelectView(view)}
+        />
+      ))}
 
       {/* Spacer */}
       <div style={{ flex: 1 }} />
@@ -228,18 +160,9 @@ export default function Sidebar({
           borderTop: '1px solid var(--aparture-hairline)',
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'space-between',
+          justifyContent: 'flex-end',
         }}
       >
-        <span
-          style={{
-            fontFamily: 'var(--aparture-font-sans)',
-            fontSize: 'var(--aparture-text-xs)',
-            color: 'var(--aparture-mute)',
-          }}
-        >
-          {feedbackCount != null && feedbackCount > 0 ? `${feedbackCount} feedback` : ''}
-        </span>
         <ThemeToggle />
       </div>
     </nav>

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import DailyView from '../../components/daily/DailyView.jsx';
-import { initialState, useAnalyzerStore } from '../../stores/analyzerStore.js';
+import { initialState, useAppStore } from '../../stores/appStore.js';
 
 const FINISHED = {
   name: '2026-12-24',
@@ -11,19 +11,29 @@ const FINISHED = {
   headline: 'Streams are wider',
   spent: 1.234,
 };
+const BRIEFING = { run: '2026-12-23', headline: 'Streams are wider', screened: 214, spent: 1.234 };
 const PAPERS = [
   { id: '2612.00001', title: 'First', fit: 8, strength: 6, reason: 'Core topic', isChosen: true },
   { id: '2612.00002', title: 'Second', fit: 7, strength: 6, reason: 'Close', isChosen: false },
 ];
+const PODCAST = {
+  date: '2026-12-23',
+  briefing: { executiveSummary: '', themes: [], papers: [{ arxivId: '2612.00001' }] },
+  papers: [],
+  profile: '',
+  podcastNotes: [],
+};
 
 let runs;
-let isReady;
+let briefings;
+let missing;
+let edit;
 let sent;
 let refusal;
 
 beforeEach(() => {
-  useAnalyzerStore.setState({ password: 'pw' });
-  [runs, isReady, sent, refusal] = [[], true, [], null];
+  useAppStore.setState({ password: 'pw' });
+  [runs, briefings, missing, edit, sent, refusal] = [[], [], null, null, [], null];
   vi.spyOn(global, 'fetch').mockImplementation(async (url, options) => {
     const answer = (body, ok = true) => ({ ok, status: ok ? 200 : 409, json: async () => body });
     if (options.method === 'POST') {
@@ -31,26 +41,37 @@ beforeEach(() => {
       sent.push(body);
       if (refusal) return answer({ error: refusal }, false);
       return answer(
-        body.action === 'react' ? { added: 2, notNew: 1, unread: [] } : { runs, isReady }
+        body.action === 'react' ? { added: 2, notNew: 1, unread: [], edit } : { runs, missing }
       );
     }
     const query = new URL(url, 'http://localhost').searchParams;
     if (query.get('view') === 'choice') return answer({ papers: PAPERS });
-    if (query.get('view') === 'page') return answer({ html: '<p>The page</p>' });
-    return answer({ runs, isReady });
+    if (query.get('view') === 'page')
+      return answer({ html: '<p>The page</p>', file: '/reports/page.html' });
+    if (query.get('view') === 'podcast') return answer({ id: query.get('run'), ...PODCAST });
+    if (query.get('view') === 'briefings') return answer({ briefings });
+    if (query.get('view') === 'runs') return answer({ runs, missing });
+    return answer({ episode: null, held: null });
   });
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
-  useAnalyzerStore.setState(initialState());
+  useAppStore.setState(initialState());
   localStorage.clear();
 });
 
 const press = (name) => userEvent.click(screen.getByRole('button', { name }));
-const show = async (onOpenSettings) => {
-  render(<DailyView onOpenSettings={onOpenSettings} />);
+const show = async (onOpenView) => {
+  render(<DailyView onOpenView={onOpenView} />);
   await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+};
+
+const openBriefing = async () => {
+  briefings = [BRIEFING];
+  await show();
+  await userEvent.click(await screen.findByRole('button', { name: 'Streams are wider' }));
+  return screen.findByTitle('Briefing of 2026-12-23');
 };
 
 describe('DailyView', () => {
@@ -67,13 +88,29 @@ describe('DailyView', () => {
     expect(screen.getByRole('button', { name: 'Start a run' })).toBeDisabled();
   });
 
-  it('sends a reader without a profile in the folder to Settings', async () => {
-    isReady = false;
-    const onOpenSettings = vi.fn();
-    await show(onOpenSettings);
-    await userEvent.click(await screen.findByRole('button', { name: 'Memory folder in Settings' }));
-    expect(onOpenSettings).toHaveBeenCalled();
+  it.each([
+    ['profile', 'Open Profile', 'profile'],
+    ['profile', 'copy your data in Settings', 'settings'],
+    ['categories', 'Open Settings', 'settings'],
+  ])('sends a reader without %s through “%s” to %s', async (what, link, page) => {
+    missing = what;
+    const onOpenView = vi.fn();
+    await show(onOpenView);
+    await userEvent.click(await screen.findByRole('button', { name: link }));
+    expect(onOpenView).toHaveBeenCalledWith(page);
     expect(screen.getByRole('button', { name: 'Start a run' })).toBeDisabled();
+  });
+
+  it('lists every briefing with what is known of it, and again when a run finishes', async () => {
+    briefings = [{ run: '2026-06-02', headline: 'An old report', screened: null, spent: null }];
+    runs = [{ name: '2026-12-24', state: 'running', lines: [] }];
+    await show();
+    const [old] = await screen.findAllByRole('listitem');
+    expect(old).toHaveTextContent(/^An old report2026-06-02$/);
+    briefings = [BRIEFING, ...briefings];
+    runs = [FINISHED];
+    await press('Stop');
+    expect(await screen.findByText('2026-12-23, 214 papers screened, $1.23')).toBeVisible();
   });
 
   it('follows a run and stops it', async () => {
@@ -139,21 +176,16 @@ describe('DailyView', () => {
   });
 
   it('says so when a page cannot save reactions here', async () => {
-    runs = [{ ...FINISHED, file: '/reports/page.html' }];
-    await show();
-    await userEvent.click(await screen.findByRole('button', { name: 'Streams are wider' }));
+    const frame = await openBriefing();
     vi.useFakeTimers();
-    fireEvent.load(screen.getByTitle('Briefing of 2026-12-23'));
+    fireEvent.load(frame);
     act(() => vi.advanceTimersByTime(2000));
     vi.useRealTimers();
-    expect(screen.getByRole('status')).toHaveTextContent('/reports/page.html');
+    expect(screen.getByText(/cannot save your reactions/)).toHaveTextContent('/reports/page.html');
   });
 
   it('shows a finished page in a closed frame, and saves its reactions', async () => {
-    runs = [FINISHED];
-    await show();
-    await userEvent.click(await screen.findByRole('button', { name: 'Streams are wider' }));
-    const frame = await screen.findByTitle('Briefing of 2026-12-23');
+    const frame = await openBriefing();
     expect(frame.getAttribute('sandbox')).not.toContain('allow-same-origin');
     const page = frame.contentWindow;
     const told = vi.spyOn(page, 'postMessage').mockImplementation(() => {});
@@ -178,6 +210,14 @@ describe('DailyView', () => {
       )
     );
     expect(sent).toEqual([{ password: 'pw', action: 'react', text: 'star 1' }]);
+    edit = 'Changed your profile.';
+    say({ aparture: 'reactions', text: 'accept the profile edit' });
+    await waitFor(() =>
+      expect(told).toHaveBeenLastCalledWith(
+        { aparture: 'app', saved: true, words: 'Changed your profile. Saved 2.' },
+        '*'
+      )
+    );
     refusal = 'No such run.';
     say({ aparture: 'reactions', text: 'star 1' });
     await waitFor(() =>
@@ -186,5 +226,35 @@ describe('DailyView', () => {
         '*'
       )
     );
+  });
+
+  it('saves a comment on the whole briefing, and keeps its text when that fails', async () => {
+    await openBriefing();
+    const input = screen.getByLabelText('Comment on this briefing');
+    refusal = 'No such run.';
+    await userEvent.type(input, ' Shorter,  please ');
+    await press('Save');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No such run.');
+    expect(input).toHaveValue(' Shorter,  please ');
+    refusal = null;
+    await press('Save');
+    expect(await screen.findByText('Saved.')).toBeVisible();
+    expect(input).toHaveValue('');
+    expect(sent.at(-1).text).toBe(
+      'My reactions to the aparture briefing of 2026-12-23, run 2026-12-23:\nnote: Shorter, please'
+    );
+  });
+
+  it('shows the podcast of the briefing, and keeps the page as it was', async () => {
+    const frame = await openBriefing();
+    await press('Podcast');
+    expect(await screen.findByRole('heading', { name: 'Podcast' })).toBeVisible();
+    expect(frame).not.toBeVisible();
+    await press('Podcast');
+    expect(screen.queryByRole('heading', { name: 'Podcast' })).toBeNull();
+    expect(screen.getByTitle('Briefing of 2026-12-23')).toBe(frame);
+    expect(frame).toBeVisible();
+    await press('All briefings');
+    expect(await screen.findByRole('heading', { name: 'Briefings' })).toBeVisible();
   });
 });

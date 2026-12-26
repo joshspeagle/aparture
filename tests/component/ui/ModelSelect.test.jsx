@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import ModelSelect from '../../../components/ui/ModelSelect.jsx';
-import { useAnalyzerStore } from '../../../stores/analyzerStore.js';
+import { useAppStore } from '../../../stores/appStore.js';
 import { AVAILABLE_MODELS } from '../../../utils/models.js';
 
 const labels = () => screen.getAllByRole('option').map((o) => o.textContent);
@@ -25,10 +25,10 @@ describe('ModelSelect', () => {
   });
 
   it('adds the models named in .env.local', () => {
-    useAnalyzerStore.setState({ namedModels: ['own-server/qwen3.8:27b'] });
+    useAppStore.setState({ namedModels: ['own-server/qwen3.8:27b'] });
     render(<ModelSelect value="gemini-helium" onChange={() => {}} />);
     expect(labels().at(-1)).toBe('qwen3.8:27b (your server)');
-    useAnalyzerStore.setState({ namedModels: [] });
+    useAppStore.setState({ namedModels: [] });
   });
 
   it('keeps showing a chosen model that is no longer named there', () => {

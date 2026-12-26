@@ -1,11 +1,13 @@
-// The docs state every model's id, role and price, and the models each stage
-// uses. These tests compare those tables with utils/models.js, so a registry
+// The docs state every model's id, role and price, and the model that each step
+// uses by default. These tests compare those tables with the code, so a registry
 // update cannot leave them behind.
 
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { AVAILABLE_MODELS, DEFAULT_STAGE_MODELS, STAGE_MODELS } from '../../utils/models.js';
+import { chooseModels } from '../../lib/daily/askModel.js';
+import { PROVIDERS } from '../../lib/llm/providers.js';
+import { AVAILABLE_MODELS, STAGE_MODELS } from '../../utils/models.js';
 
 const read = (file) => fs.readFileSync(path.resolve(process.cwd(), 'docs', file), 'utf8');
 const section = (text, from, to) => text.slice(text.indexOf(from), text.indexOf(to));
@@ -26,8 +28,14 @@ const tableRows = (text) =>
 // The same rows without headers: the ones whose first cell is an id.
 const idRows = (text) => tableRows(text).filter(([first]) => first.startsWith('`'));
 
-const lineup = (stages) =>
-  Object.fromEntries(Object.entries(stages).map(([slot, id]) => [slot, code(id)]));
+/** The model of each step when `provider` is the only one with a key. */
+function defaultsOf(provider) {
+  for (const { apiKeyEnv } of Object.values(PROVIDERS)) if (apiKeyEnv) vi.stubEnv(apiKeyEnv, '');
+  vi.stubEnv(PROVIDERS[provider.toLowerCase()].apiKeyEnv, 'key');
+  return Object.fromEntries(Object.entries(chooseModels()).map(([step, id]) => [step, code(id)]));
+}
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe('docs/concepts/model-selection.md', () => {
   const page = read('concepts/model-selection.md');
@@ -46,28 +54,26 @@ describe('docs/concepts/model-selection.md', () => {
     expect(listed.sort()).toEqual(registered.sort());
   });
 
-  it('shows the lineup of every provider', () => {
-    const text = section(page, '### Models by stage', '## Example configurations');
-    const providers = tableRows(text)[0].slice(1);
-    expect([...providers].sort()).toEqual(Object.keys(STAGE_MODELS).sort());
+  it("names every step's setting as config.json has it", () => {
+    const listed = tableRows(section(page, '## The steps', '## Current lineup'))
+      .map((cells) => cells.at(-1))
+      .filter((cell) => cell.startsWith('`') && cell !== '`config.json`');
+    expect(listed).toEqual(Object.keys(defaultsOf('Google')).map(code));
+  });
+
+  it('shows the default of every step for every provider', () => {
+    const [header, , ...rows] = tableRows(
+      section(page, '## Models by step and provider', '## What to consider')
+    );
+    const providers = header.slice(1);
+    // The run takes the first provider of this order that has a key.
+    expect(providers).toEqual(Object.keys(STAGE_MODELS));
     providers.forEach((provider, i) => {
       const listed = Object.fromEntries(
-        idRows(text).map((cells) => [cells[0].slice(1, -1), cells[i + 1]])
+        rows.map((cells) => [cells[0].toLowerCase(), cells[i + 1]])
       );
-      expect(listed, provider).toEqual(lineup(STAGE_MODELS[provider]));
+      expect(listed, provider).toEqual(defaultsOf(provider));
     });
-  });
-});
-
-describe('default models in the docs', () => {
-  it.each([
-    ['concepts/model-selection.md', '## The model slots', '## Current lineup'],
-    ['using/tuning-the-pipeline.md', '## Per-stage model slots', '### Spend on'],
-  ])('%s shows the default of every slot', (file, from, to) => {
-    const listed = Object.fromEntries(
-      idRows(section(read(file), from, to)).map((cells) => [cells[0].slice(1, -1), cells[2]])
-    );
-    expect(listed).toEqual(lineup(DEFAULT_STAGE_MODELS));
   });
 });
 
@@ -80,13 +86,14 @@ describe.each([
 ])('%s setup page', (provider, file) => {
   const page = read(file);
 
-  it('recommends the lineup in STAGE_MODELS', () => {
+  it('shows the default of every step, and a model of this provider for the podcast', () => {
+    const rows = tableRows(section(page, '. Recommended models', '. Cost estimate'));
     const listed = Object.fromEntries(
-      tableRows(section(page, '. Recommended models', '. Cost estimate'))
-        .map(([stage, model]) => [stage.match(/\(`(\w+)`\)/)?.[1], model])
-        .filter(([slot]) => slot)
+      rows.map(([step, model]) => [step.match(/\(`(\w+)`\)/)?.[1], model]).filter(([step]) => step)
     );
-    expect(listed).toEqual(lineup(STAGE_MODELS[provider]));
+    expect(listed).toEqual(defaultsOf(provider));
+    const podcast = rows.find(([step]) => step.startsWith('Podcast'));
+    expect(podcast[1]).toBe(code(STAGE_MODELS[provider].writing));
   });
 
   it('prices exactly the registered models', () => {

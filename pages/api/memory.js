@@ -1,44 +1,133 @@
 import { checkAccessPassword } from '../../lib/auth/checkAccessPassword.js';
 import { decodePasswordHeader } from '../../lib/auth/passwordHeader.js';
+import { chooseModels } from '../../lib/daily/askModel.js';
+import { checkCategories } from '../../lib/daily/fetchNew.js';
 import { copyFromApp } from '../../lib/memory/copyFromApp.js';
 import {
   MemoryFolderError,
-  describeFolder,
+  finishedRuns,
   getMemoryDir,
+  readConfig,
+  readReactions,
   withFolderLock,
 } from '../../lib/memory/folder.js';
+import { countPastBriefings } from '../../lib/memory/pastBriefings.js';
+import {
+  FULL_READS,
+  profileHistory,
+  readEarlierProfile,
+  readEditable,
+  saveEditable,
+  saveSettings,
+} from '../../lib/memory/reader.js';
+import { getModel } from '../../utils/models.js';
 
-// The feedback log holds at most what fits in localStorage.
+// What a browser kept is at most what fits in localStorage.
 export const config = { api: { bodyParser: { sizeLimit: '10mb' } } };
 
-// GET describes the memory folder. POST copies the browser's profile, notes and
-// feedback into it.
+/** The model that each step takes by default, and what keeps the chosen ones from working. */
+function describeModels(named) {
+  const attempt = (choose) => {
+    try {
+      return { models: choose() };
+    } catch (err) {
+      return { problem: err.message };
+    }
+  };
+  return {
+    defaults: attempt(() => chooseModels()).models ?? {},
+    modelProblem: attempt(() => chooseModels(named)).problem,
+  };
+}
+
+/** Everything that the Profile and Settings pages show. */
+async function describe(dir) {
+  const settings = await readConfig(dir);
+  const { categories = [], fullReads = FULL_READS, models = {} } = settings ?? {};
+  const [profile, learned, history, runs, reactions, pastBriefings] = await Promise.all([
+    readEditable(dir, 'profile.md'),
+    readEditable(dir, 'learned.md'),
+    profileHistory(dir),
+    finishedRuns(dir),
+    readReactions(dir),
+    countPastBriefings(dir),
+  ]);
+  return {
+    dir,
+    exists: settings !== null,
+    settings: { categories, fullReads, models },
+    ...describeModels(models),
+    profile,
+    learned,
+    history,
+    runs: runs.length,
+    newestRun: runs.at(-1) ?? null,
+    reactions: reactions.length,
+    pastBriefings,
+  };
+}
+
+const isTexts = (list) => Array.isArray(list) && list.every((item) => typeof item === 'string');
+
+/** A request that the form cannot send. */
+function need(isGood, what) {
+  if (!isGood) throw new MemoryFolderError(`The request needs ${what}.`);
+}
+
+const ACTIONS = {
+  async save(dir, { file, text, before }) {
+    need(typeof text === 'string' && typeof before === 'string', 'text and before');
+    await saveEditable(dir, file, text, before);
+  },
+  async settings(dir, { categories, fullReads, models }) {
+    if (categories !== undefined) {
+      need(isTexts(categories), 'categories');
+      if (categories.length > 0) checkCategories(categories);
+    }
+    if (fullReads !== undefined) need(Number.isInteger(fullReads) && fullReads > 0, 'a number');
+    if (models !== undefined) {
+      const isKnown = Object.values(models ?? {}).every((model) => model === '' || getModel(model));
+      need(isKnown, 'known models');
+    }
+    const change = { categories, fullReads, models };
+    const given = Object.entries(change).filter(([, value]) => value !== undefined);
+    await saveSettings(dir, Object.fromEntries(given));
+  },
+  async copy(dir, input) {
+    const { profile, notes, events, categories, unsaved } = input;
+    need(
+      typeof profile === 'string' && [notes, events, categories, unsaved].every(Array.isArray),
+      'profile, notes, events, categories and unsaved'
+    );
+    return { copied: await copyFromApp(dir, input) };
+  },
+};
+
+// GET describes the memory folder, and with ?profile=NAME returns an earlier profile.
+// POST saves the profile, the rules or the settings, or copies what an older version of
+// the app kept.
 export default async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
-  const isCopy = req.method === 'POST';
-  const { password, profile, notes, events, categories } = req.body ?? {};
-  const given = isCopy ? password : decodePasswordHeader(req.headers['x-aparture-password']);
-  if (!checkAccessPassword(given)) {
-    return res.status(401).json({ error: 'Invalid password' });
-  }
-  if (
-    isCopy &&
-    !(typeof profile === 'string' && [notes, events, categories].every(Array.isArray))
-  ) {
-    return res
-      .status(400)
-      .json({ error: 'The request needs profile, notes, events and categories' });
+  const isGet = req.method === 'GET';
+  const { password, action, ...input } = req.body ?? {};
+  const given = isGet ? decodePasswordHeader(req.headers['x-aparture-password']) : password;
+  if (!checkAccessPassword(given)) return res.status(401).json({ error: 'Invalid password' });
+  if (!isGet && !Object.hasOwn(ACTIONS, String(action))) {
+    return res.status(400).json({ error: 'Unknown request' });
   }
 
   const dir = getMemoryDir();
   try {
-    const copied = isCopy ? await withFolderLock(() => copyFromApp(dir, req.body)) : undefined;
-    return res.status(200).json({ folder: await describeFolder(dir), copied });
+    if (isGet && req.query?.profile) {
+      return res.status(200).json({ text: await readEarlierProfile(dir, req.query.profile) });
+    }
+    const done = isGet ? {} : await withFolderLock(() => ACTIONS[action](dir, input));
+    return res.status(200).json({ memory: await describe(dir), ...done });
   } catch (err) {
     if (err instanceof MemoryFolderError) return res.status(409).json({ error: err.message });
-    console.error(`[memory ${req.method}] failed:`, err);
+    console.error(`[memory ${action ?? 'GET'}] failed:`, err);
     return res.status(500).json({ error: err.message });
   }
 }

@@ -15,19 +15,11 @@ function costNote(cost, speechModel) {
 }
 
 // The controls for making a new episode of the briefing on screen.
-export default function EpisodeMaker({
-  podcast,
-  settings,
-  updateSettings,
-  length,
-  textModel,
-  paperCount,
-  disabled,
-}) {
+export default function EpisodeMaker({ podcast, settings, updateSettings, paperCount, disabled }) {
   const cost = estimateEpisodeCost({
-    length,
+    length: settings.length,
     paperCount,
-    textModel,
+    textModel: settings.textModel,
     speechModel: settings.speechModel,
   });
 
@@ -36,8 +28,8 @@ export default function EpisodeMaker({
   return (
     <div>
       <p className="podcast-note">
-        A two-host conversation about the day&apos;s papers, written from the briefing and the full
-        reports. The script is checked against the papers before the voices read it.{' '}
+        A two-host conversation about the day&apos;s papers, written from the briefing and the notes
+        on them. The script is checked against the papers before the voices read it.{' '}
         {costNote(cost, settings.speechModel)}
       </p>
       <div className="podcast-options">
@@ -73,7 +65,7 @@ export default function EpisodeMaker({
 
       {note && <p className="podcast-note">{note}</p>}
 
-      <Button disabled={disabled} onClick={() => podcast.makeEpisode(settings)}>
+      <Button disabled={disabled} onClick={podcast.makeEpisode}>
         <FileAudio className="w-4 h-4" />{' '}
         {podcast.episode ? 'Make the episode again' : 'Make episode'}
       </Button>

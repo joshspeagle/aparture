@@ -3,7 +3,7 @@ import { Download } from 'lucide-react';
 import { formatUsd } from '../../lib/analyzer/costEstimate.js';
 import { episodeCost } from '../../lib/podcast/cost.js';
 import { loadEpisodeAudio } from '../../lib/podcast/episodeClient.js';
-import { useAnalyzerStore } from '../../stores/analyzerStore.js';
+import { useAppStore } from '../../stores/appStore.js';
 import { OWN_SERVICE_ID } from '../../utils/speechModels.js';
 import ScriptText from './ScriptText.jsx';
 
@@ -20,7 +20,7 @@ export default function EpisodePlayer({ episode }) {
 }
 
 function Player({ episode }) {
-  const password = useAnalyzerStore((s) => s.password);
+  const password = useAppStore((s) => s.password);
   const [url, setUrl] = useState(null);
   const [failed, setFailed] = useState(false);
   const player = useRef(null);

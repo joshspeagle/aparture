@@ -256,7 +256,7 @@ describe('validateOpenAI', () => {
     const result = await validateOpenAI({ model: 'gpt-5.4', apiKey: 'sk-test', fetchImpl });
     expect(result.ok).toBe(true);
     expect(result.checks).toEqual({ key: true, model: true, requestShape: null });
-    expect(result.message).toContain('Minimal API Test');
+    expect(result.message).toContain('Only a real call tests the rest of the request.');
 
     const [url, init] = fetchImpl.mock.calls[0];
     expect(url).toBe('https://api.openai.com/v1/models/gpt-5.4');

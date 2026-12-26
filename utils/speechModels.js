@@ -1,5 +1,5 @@
 // The text-to-speech models for podcast episodes, kept apart from MODEL_REGISTRY
-// because they can't fill any of the pipeline's text-model slots. Each key but
+// because they can't fill any of the text-model slots. Each key but
 // OWN_SERVICE_ID is also the id the provider's API takes. Prices were checked
 // 2026-12-25 and are USD per million: tokens for Google
 // (aistudio.google.com/docs/pricing), in the shape effectivePricing() reads, and

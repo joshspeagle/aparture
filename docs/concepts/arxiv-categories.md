@@ -1,12 +1,14 @@
 # arXiv categories
 
-Your selected arXiv categories define the daily submission stream that Aparture harvests in Stage 1. The arXiv category taxonomy, cross-listing deduplication rules, and category-to-profile pairing determine how many papers enter your run each day.
+Your arXiv categories decide which new papers a run looks at. You choose them on the <span class="ui-action">Settings</span> page.
 
 ## What categories are
 
 arXiv organizes preprints into a two-level taxonomy consisting of top-level archives (such as `cs`, `math`, `stat`, and `astro-ph`) and subject subcategories within each archive (such as `cs.LG` for Machine Learning). Authors assign each submission one primary subcategory and may cross-list it into additional subcategories across the same or different archives.
 
-Aparture harvests papers by subcategory according to `config.selectedCategories`. A fresh installation defaults to `cs.LG` and `stat.ML`, and selecting a starter template on the Profile page replaces that list with the template's matched categories. You can add or remove subcategories at any time in the **Settings** view.
+Every new paper of your categories is graded. A new installation has no categories. Saving a starter template on the <span class="ui-action">Profile</span> page sets those of the template when you have chosen none.
+
+The list in <span class="ui-action">Settings</span> holds single categories, such as `stat.ME`. A whole archive, such as `stat`, is not one.
 
 ## Top-level divisions
 
@@ -128,7 +130,7 @@ The complete archive list (including `cond-mat.*`, `gr-qc`, and `quant-ph`) is d
 
 Authors routinely cross-list papers across multiple subcategories; for example, a statistical machine-learning paper filed with primary category `cs.LG` is often cross-listed in `stat.ML` and `cs.AI`, so it will be harvested whether you select `cs.LG` alone or `cs.LG` alongside `stat.ML`.
 
-Stage 1 deduplicates papers by `arxivId` across all selected subcategories so a cross-listed paper is processed and billed only once per run, while retaining its primary category metadata. Because the Stage 2 quick filter and your research profile screen out unrelated topics cheaply, including an adjacent subcategory where relevant work occasionally appears without cross-listing is almost always preferable to omitting it.
+A paper that is listed in several of your categories is graded once. Include an adjacent category when relevant work sometimes appears there without a cross-listing, because grading an abstract costs little.
 
 ## Selection patterns
 
@@ -144,7 +146,7 @@ astro-ph.GA
 astro-ph.CO
 ```
 
-This configuration typically yields 5 to 15 papers per day with high signal-to-noise, though methodological papers filed solely in `stat.ML` or `astro-ph.IM` without cross-listing into those three subcategories will not be fetched unless those subcategories are added.
+Papers that are filed only in `stat.ML` or `astro-ph.IM` are missed with this selection.
 
 ### Broad and exploratory
 
@@ -157,8 +159,6 @@ astro-ph.IM
 physics.data-an
 q-bio.QM
 ```
-
-This configuration typically yields 20 to 50 papers per day, relying on the Stage 2 quick filter to isolate transferable methods across domains.
 
 ### Domain-comprehensive
 
@@ -175,31 +175,18 @@ physics.comp-ph
 stat.AP
 ```
 
-This configuration typically yields 30 to 80 papers per day and pairs well with explicit profile exclusions and a calibrated **Papers to Analyze** cap (see [Tuning the pipeline](/using/tuning-the-pipeline)).
+A profile that says what to leave out matters most for such a selection, because a run grades many papers outside your topics.
 
 ## Categories and profile work together
 
-Category selection defines the outer funnel at Stage 1, while your research profile defines what scores high in Stages 2 through 5:
+The categories decide what is graded, and your [profile](/using/writing-a-profile) decides which of these papers get a high grade:
 
-- **Broad categories with a narrow profile**: Casts a wide net across multiple subcategories at fetch time and uses a tightly scoped profile to filter aggressively in Stage 2. This pairing captures cross-disciplinary hits without flooding the final briefing:
-
-```
-Categories: cs.AI, cs.LG, cs.CV, cs.CL
-Profile: heavily focused on "Bayesian deep learning"
-```
-
-- **Narrow categories with a broad profile**: Restricts the initial fetch to one or two subcategories and uses a permissive profile to survey major developments across that community:
-
-```
-Categories: cs.LG, stat.ML
-Profile: "Any machine learning advance"
-```
-
-The first pairing processes more abstracts in Stage 2 in exchange for broader cross-field discovery, whereas the second pairing minimizes Stage 2 volume when your work lives cleanly inside a small set of subcategories.
+- **Many categories and a narrow profile** find work from neighboring fields. A run grades more abstracts, and few of them reach the briefing.
+- **Few categories and a broad profile** follow one community. A run grades fewer abstracts, and work that was filed elsewhere is missed.
 
 ## Common starting configurations
 
-The following category combinations provide calibrated starting points across four research areas; adjust them after observing the volume of your first few runs.
+These combinations are starting points for four research areas. A briefing says how many papers were screened, so you can adjust them after a few runs.
 
 ### Machine learning researcher
 
@@ -208,16 +195,12 @@ Core: cs.LG, cs.AI, stat.ML
 Optional: cs.CV, cs.CL
 ```
 
-This selection typically harvests 20 to 40 papers per day.
-
 ### Computational astrophysicist
 
 ```
 Core: astro-ph.CO, astro-ph.GA, astro-ph.IM
 Optional: physics.comp-ph, physics.data-an, stat.AP
 ```
-
-This selection typically harvests 15 to 35 papers per day.
 
 ### Applied statistician
 
@@ -226,8 +209,6 @@ Core: stat.ME, stat.AP, stat.ML
 Optional: cs.LG, stat.CO
 ```
 
-This selection typically harvests 10 to 25 papers per day.
-
 ### Theoretical CS
 
 ```
@@ -235,21 +216,9 @@ Core: cs.CC, cs.DS, cs.LO
 Optional: math.CO, cs.CR
 ```
 
-This selection typically harvests 5 to 15 papers per day.
+## Requests to arXiv
 
-## Fetch behaviour and rate limits
-
-To comply with arXiv's rate-limiting guidelines, Aparture spaces consecutive metadata requests 3 to 5 seconds apart. On the primary OAI-PMH path, Aparture issues one request per top-level archive prefix (`cs`, `stat`, `physics`, `astro-ph`, and so on) and pages through the archive response, so selecting ten `cs.*` subcategories requires the same number of OAI-PMH requests as selecting one. When the Atom fallback path executes, Aparture queries one subcategory per request with a 300-paper per-request cap and splits a longer list into several requests (see [arXiv ingestion](/concepts/arxiv-ingestion)).
-
-Approximate Stage 1 harvest times scale with the number of distinct archives and subcategories:
-
-| Categories | Fetch time (approx.) |
-| ---------- | -------------------- |
-| 1–3        | ~1 minute            |
-| 5–10       | ~2–3 minutes         |
-| 20+        | ~5–10 minutes        |
-
-Because Stage 4 PDF analysis and Stage 5 synthesis dominate total run duration, adding subcategories within an already-queried top-level OAI-PMH archive adds negligible time to a run.
+Aparture asks for a whole archive in one request where it can, so more categories of the same archive add no requests. All physics archives, `astro-ph` included, count as one. [arXiv ingestion](/concepts/arxiv-ingestion) has the details.
 
 ## Taxonomy changes
 
@@ -257,10 +226,5 @@ arXiv occasionally expands or reorganizes its category taxonomy, including addin
 
 ## Next
 
-Continue to [The pipeline →](/concepts/pipeline) to trace how fetched papers move through filtering, scoring, PDF reading, and synthesis.
-
-Related guides:
-
-- [**Model selection**](/concepts/model-selection): Choose a `filterModel` and concurrency level matched to your daily category volume.
-- [**Tuning the pipeline**](/using/tuning-the-pipeline): Adjust batch sizes, candidate caps, and deduplication settings for high-volume category sets.
-- [**Your first briefing**](/using/first-briefing): End-to-end walkthrough of your first pipeline run.
+- [How a run works](/concepts/pipeline)
+- [Writing a good profile](/using/writing-a-profile)

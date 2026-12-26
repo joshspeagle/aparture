@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { heldReason, prepareEpisode, voiceEpisode } from '../../../lib/podcast/episodeClient.js';
-import { DEFAULT_MODEL_ID } from '../../../utils/models.js';
+import { STAGE_MODELS } from '../../../utils/models.js';
 
 const scriptOf = (title, { words = 800, text = 'Why?' } = {}) => ({
   title,
@@ -50,7 +50,7 @@ const prepare = () =>
     papers: [{ arxivId: '2612.00001', title: 'One', abstract: 'x' }],
     length: 'short',
     profile: 'I study priors.',
-    model: DEFAULT_MODEL_ID,
+    model: STAGE_MODELS.Google.writing,
     date: '2026-12-25',
     password: 'pw',
     onStatus: (status) => statuses.push(status),
@@ -162,6 +162,52 @@ describe('prepareEpisode', () => {
     const prepared = await prepare();
     expect(prepared.editError).toContain('overloaded');
     expect(heldReason(prepared)).toContain('could not be edited');
+  });
+
+  describe('when the claims check does not run', () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    async function prepareWith(...checks) {
+      serve(good, edited);
+      const answer = globalThis.fetch;
+      const asked = [];
+      vi.stubGlobal('fetch', async (url, init) => {
+        if (url !== '/api/check-briefing') return answer(url, init);
+        asked.push(JSON.parse(init.body));
+        return checks.shift()();
+      });
+      const preparing = prepare();
+      await vi.runAllTimersAsync();
+      return { prepared: await preparing, asked };
+    }
+    const crash = async () => new Response('<html>', { status: 500 });
+    const noJson = async () => new Response('not json');
+    const offline = async () => {
+      throw new Error('connection refused');
+    };
+
+    it.each([
+      ['the route answers without JSON', crash, 'HTTP 500: google request failed (500)'],
+      ['an OK reply is not JSON', noJson, 'network error: '],
+      ['the server is out of reach', offline, 'network error: connection refused'],
+    ])('asks once more, and keeps the script with the reason when %s', async (_, check, reason) => {
+      const { prepared, asked } = await prepareWith(check, check);
+      expect(asked).toHaveLength(2);
+      expect(prepared.script).toEqual(edited);
+      expect(prepared.check).toBeNull();
+      expect(prepared.checkError).toContain(reason);
+      expect(heldReason(prepared)).toContain('could not be checked');
+    });
+
+    it('does not mind one failure, and sends the papers as the writer had them', async () => {
+      const flagged = { verdict: 'YES', justification: 'j', flaggedClaims: [{ excerpt: 'x' }] };
+      const { prepared, asked } = await prepareWith(crash, async () => Response.json(flagged));
+      expect(prepared.check).toEqual(flagged);
+      expect(prepared.checkError).toBeNull();
+      expect(heldReason(prepared)).toContain('the papers do not support');
+      expect(asked[1].papers).toEqual(steps[1].papers);
+    });
   });
 
   it('stops when no version can be voiced', async () => {

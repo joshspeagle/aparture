@@ -55,17 +55,6 @@ describe('buildAnthropicRequest', () => {
     expect(req.body.tool_choice).toBeUndefined();
   });
 
-  it('passes effort through only for models with adaptive thinking', () => {
-    const opus = buildAnthropicRequest({ model: 'claude-opus-5-5', prompt: 'Hi.', effort: 'low' });
-    expect(opus.body.output_config).toEqual({ effort: 'low' });
-    const haiku45 = buildAnthropicRequest({
-      model: 'claude-haiku-4-5',
-      prompt: 'Hi.',
-      effort: 'low',
-    });
-    expect(haiku45.body.output_config).toBeUndefined();
-  });
-
   // Adaptive thinking is version-gated: only 4.6+ Opus/Sonnet (and the 5.x
   // line) get `thinking: {type: 'adaptive'}`. Pre-4.6 Opus/Sonnet require
   // the older `{type: 'enabled', budget_tokens}` shape and 400 on adaptive.
@@ -159,15 +148,6 @@ describe('buildAnthropicRequest', () => {
     expect(req.body.max_tokens).toBe(64000);
   });
 
-  it('respects a custom maxTokens override', () => {
-    const req = buildAnthropicRequest({
-      model: 'claude-opus-5-5',
-      prompt: 'Hi.',
-      maxTokens: 1024,
-    });
-    expect(req.body.max_tokens).toBe(1024);
-  });
-
   it('produces a plain-string content field when cacheable is omitted (backward compat)', () => {
     const req = buildAnthropicRequest({
       model: 'claude-opus-5-5',
@@ -191,43 +171,6 @@ describe('buildAnthropicRequest', () => {
           { type: 'text', text: 'Variable tail' },
         ],
       },
-    ]);
-  });
-
-  it('produces a two-block content array with document block when pdfBase64 is provided', () => {
-    const req = buildAnthropicRequest({
-      model: 'claude-opus-5-5',
-      prompt: 'Analyze this paper.',
-      pdfBase64: 'AAAA',
-    });
-    expect(req.body.messages[0].content).toEqual([
-      {
-        type: 'document',
-        source: { type: 'base64', media_type: 'application/pdf', data: 'AAAA' },
-      },
-      { type: 'text', text: 'Analyze this paper.' },
-    ]);
-  });
-
-  it('produces a three-block content array with cache_control then document then text when cacheable + pdfBase64', () => {
-    const req = buildAnthropicRequest({
-      model: 'claude-opus-5-5',
-      prompt: 'Analyze this paper.',
-      pdfBase64: 'AAAA',
-      cacheable: true,
-      cachePrefix: 'Static scoring rubric.',
-    });
-    expect(req.body.messages[0].content).toEqual([
-      {
-        type: 'text',
-        text: 'Static scoring rubric.',
-        cache_control: { type: 'ephemeral' },
-      },
-      {
-        type: 'document',
-        source: { type: 'base64', media_type: 'application/pdf', data: 'AAAA' },
-      },
-      { type: 'text', text: 'Analyze this paper.' },
     ]);
   });
 });

@@ -7,11 +7,8 @@ const guideSidebar = [
       { text: 'Your first briefing', link: '/using/first-briefing' },
       { text: 'Reading a briefing', link: '/using/reading-a-briefing' },
       { text: 'Giving feedback', link: '/using/giving-feedback' },
-      { text: 'Feedback in practice', link: '/using/feedback-in-practice' },
       { text: 'Writing a good profile', link: '/using/writing-a-profile' },
-      { text: 'Refining over time', link: '/using/refining-over-time' },
-      { text: 'Review gates', link: '/using/review-gates' },
-      { text: 'Tuning the pipeline', link: '/using/tuning-the-pipeline' },
+      { text: 'Changing the settings', link: '/using/tuning-the-pipeline' },
     ],
   },
   {
@@ -19,7 +16,7 @@ const guideSidebar = [
     items: [
       { text: 'Running as an agent skill', link: '/add-ons/agent-skill' },
       { text: 'Generating a podcast', link: '/add-ons/podcast' },
-      { text: 'The headless runner', link: '/add-ons/headless-runner' },
+      { text: 'The command line', link: '/add-ons/headless-runner' },
     ],
   },
 ];
@@ -30,7 +27,7 @@ const base = '/aparture/';
 export default defineConfig({
   title: 'Aparture',
   description:
-    "Aparture reads the day's arXiv against a research profile you write and produces one briefing, with every citation checked against the papers it was given.",
+    "Aparture reads the day's arXiv against a research profile you write and writes one briefing. Each briefing is checked against its sources.",
 
   base,
 
@@ -105,9 +102,8 @@ export default defineConfig({
           text: 'Under the Hood',
           items: [
             { text: 'Design principles', link: '/concepts/design-principles' },
-            { text: 'The pipeline', link: '/concepts/pipeline' },
+            { text: 'How a run works', link: '/concepts/pipeline' },
             { text: 'arXiv ingestion', link: '/concepts/arxiv-ingestion' },
-            { text: 'Briefing anatomy', link: '/concepts/briefing-anatomy' },
             { text: 'Model selection', link: '/concepts/model-selection' },
             { text: 'arXiv categories', link: '/concepts/arxiv-categories' },
           ],

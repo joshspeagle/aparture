@@ -2,7 +2,7 @@
 
 The agent skill writes an arXiv briefing inside a chat or coding product that you already use, such as Claude Code. It needs no provider API key, because the product's own model does the reading and writing under your subscription.
 
-The skill is the folder `.claude/skills/aparture/` in the repository. It holds instructions for the model, command-line scripts, and the briefing's page template. It runs apart from the web application, and each keeps its own record of the papers it has covered. The headless runner's [`brief` command](/add-ons/headless-runner#a-daily-briefing) follows the same rules with the provider you choose, and shares the skill's memory folder. You can [copy your profile and feedback](#copy-from-the-web-app) from the web application into the skill's memory. Both make podcasts from the same texts, which are in the skill's `podcast/` folder.
+The skill is the folder `.claude/skills/aparture/` in the repository. It holds instructions for the model, command-line scripts, and the briefing's page template. The [web app and the command line](/concepts/pipeline) follow the same rules with a provider that you choose. When all of them use one [memory folder](#the-memory-folder), they share your profile, your reactions, and the record of papers that were screened.
 
 ## What a run does
 
@@ -47,33 +47,36 @@ Installing `pdftotext` (from Poppler) is optional. It lets the scripts read a pa
 
 The folder is usually named `aparture-memory` and sits in your working folder or project. You can open, edit, and move every file in it.
 
-| File or folder     | What it holds                                                                  |
-| ------------------ | ------------------------------------------------------------------------------ |
-| `profile.md`       | What you work on, in your words                                                |
-| `learned.md`       | Your rules for choosing papers, for writing the briefing, and for podcasts     |
-| `config.json`      | Your arXiv `categories`, and `fullReads`, the number of papers to read in full |
-| `runs/`            | Every past run, with each paper's grades and reason                            |
-| `notes/`           | Notes on the papers read in full                                               |
-| `feedback.jsonl`   | Your reactions, one on each line                                               |
-| `profile-history/` | Earlier versions of your profile                                               |
+| File or folder     | What it holds                                                                                                         |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `profile.md`       | What you work on, in your words                                                                                       |
+| `learned.md`       | Your rules for choosing papers, for writing the briefing, and for podcasts                                            |
+| `config.json`      | Your arXiv `categories`, `fullReads`, the number of papers to read in full, and for the app the `models` of each step |
+| `runs/`            | Every past run, with each paper's grades and reason                                                                   |
+| `notes/`           | Notes on the papers read in full                                                                                      |
+| `feedback.jsonl`   | Your reactions, one on each line                                                                                      |
+| `profile-history/` | Earlier versions of your profile                                                                                      |
 
 [FORMAT.md](https://github.com/joshspeagle/aparture/blob/main/.claude/skills/aparture/FORMAT.md) describes each file. Keep the memory folder outside the skill's own folder, because an update replaces the skill. A product that keeps no files between chats gives you a ZIP of the folder at the end of a run, and you attach it to the next one.
 
 The folder shows what you read and what you thought of it, so keep it private. Git ignores `aparture-memory/` and the run folders at the root of this repository.
 
-## Copy your profile and feedback from the web application {#copy-from-the-web-app}
+## Share the folder with the web app {#copy-from-the-web-app}
 
-The web application keeps your profile, editorial notes, and feedback in the browser. To add them to the skill's memory folder, open **Settings → Memory folder** and click <span class="ui-action">Copy to the folder</span>.
+The web app uses `aparture-memory` in the repository, or the folder in [`APARTURE_MEMORY_DIR`](/reference/environment#aparture-memory-dir). Point the setting to the skill's folder, or let the skill use the app's folder, and both work from one profile. The app's <span class="ui-action">Settings</span> page shows which folder it uses.
 
-- **Which folder:** The application uses `aparture-memory` in the repository, or the folder in [`APARTURE_MEMORY_DIR`](/reference/environment#aparture-memory-dir). It makes the folder if there is none.
-- **Your profile:** The folder keeps its own profile when the two differ. Tick **Replace the profile in the folder** to use the browser's, and the earlier one moves to `profile-history/`. With several named profiles, the one in use is copied.
-- **Your editorial notes:** They become rules in `learned.md`, up to 12 under each heading.
-- **Your feedback:** The skill compares new papers with your stars, dismissals, comments, and filter corrections on papers that a run in the folder lists. Reactions to other papers are kept and have no effect yet, because past briefings are not copied.
-- **Copying again:** Only what is new is added, and a newer reaction in the folder wins. The copy never removes anything, so take back a star or change a rule in the folder too, for example by telling the skill.
+If you used the web app before December 2026, your profile, notes, and feedback are in the browser. Copy them into the folder under **From an earlier version** on the same page:
+
+- **Your profile:** The folder keeps its own profile when the two differ, unless you tick <span class="ui-action">Replace the profile with the one from this browser</span>. The earlier one moves to `profile-history/`.
+- **Your notes:** They become rules in `learned.md`, up to 12 under each heading.
+- **Your briefings:** Those in `reports/briefings`, and any that the browser could not save there, become runs in the folder.
+- **Your feedback:** Stars, dismissals, comments, and changed verdicts become reactions.
+
+Copying again adds only what is new, and the originals stay where they are.
 
 ## Customize it
 
-- **Rules:** Add a bullet under `## Selection`, `## Writing`, or `## Podcast` in `learned.md`, or tell the skill in the chat. Your rules take priority over the skill's own instructions, apart from the five commitments at the top of `SKILL.md`.
+- **Rules:** Add a bullet under `## Selection`, `## Writing`, or `## Podcast` in `learned.md`, or tell the skill in the chat. In the skill, your rules take priority over its own instructions, apart from the five commitments at the top of `SKILL.md`.
 - **Categories and length:** Edit `categories` and `fullReads` in `config.json`.
 - **The page:** Copy `page/template.html` into the memory folder, change the copy, and add `"pageTemplate": "my-page.html"` with its name to `config.json`. You can also ask the skill to make the change. An update of the skill leaves your copy alone.
 
@@ -85,19 +88,11 @@ It has not been run in another product, such as ChatGPT or Gemini, on Windows, o
 
 The podcast files were made from the briefing of one of these days. No Gemini Notebook audio has been made from them yet.
 
-## Moving from the earlier skill
+## A folder from before December 2026
 
-Before December 2026, the skill ran through `node bin/aparture.mjs` and kept its files in `aparture-state/`. The new skill leaves that folder as it is and makes a new one. Keep your `profile.md`, and ask the skill to copy it along with your categories and the rules in `learned.md`. Your old runs and reactions are not converted.
-
-A scheduled job that asks for "the aparture skill" now starts the new skill, which stops when it finds no memory folder of its own. To keep the earlier one running, make a second checkout from before the change, run `npm ci` there once, and start the job in that folder:
-
-```bash
-git worktree add ../aparture-earlier 8002faf
-```
-
-The [headless runner](/add-ons/headless-runner) still has the commands that the earlier skill used.
+A folder named `aparture-state/` belongs to an earlier version of the skill. The skill leaves it as it is and makes a new memory folder. Ask it to copy your `profile.md`, your categories, and the rules in `learned.md`. The old runs and reactions in that folder are not converted.
 
 ## Next
 
 - [Writing a good profile](/using/writing-a-profile): What to put in `profile.md`.
-- [The headless runner](/add-ons/headless-runner): The Node.js commands that the earlier skill used.
+- [The command line](/add-ons/headless-runner): Runs with a provider key, by hand or on a schedule.

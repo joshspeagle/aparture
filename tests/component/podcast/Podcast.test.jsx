@@ -2,30 +2,29 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import NotebookLMCard from '../../../components/notebooklm/NotebookLMCard.jsx';
 import EpisodePlayer from '../../../components/podcast/EpisodePlayer.jsx';
-import { useAnalyzerStore } from '../../../stores/analyzerStore.js';
-import { DEFAULT_MODEL_ID } from '../../../utils/models.js';
+import { useAppStore } from '../../../stores/appStore.js';
+import { STAGE_MODELS } from '../../../utils/models.js';
 
+const TEXT_MODEL = STAGE_MODELS.Google.writing;
+
+// What lib/daily/podcastInput.js returns.
 const entry = {
   id: 'briefing-1',
   date: '2026-12-25',
   briefing: { executiveSummary: 'x', themes: [], papers: [{ arxivId: '2612.00001' }] },
-  pipelineArchive: {
-    finalRanking: [
-      { id: '2612.00002', arxivId: '2612.00002', title: 'Left out of the briefing', finalScore: 9 },
-      {
-        id: '2612.00001',
-        arxivId: '2612.00001',
-        title: 'One',
-        finalScore: 9,
-        authors: ['A. Talts'],
-        deepAnalysis: {
-          summary: 'It works.',
-          relevanceAssessment: 'Up from the original score of 8.5/10.',
-          keyFigure: 'Figure 3',
-        },
-      },
-    ],
-  },
+  papers: [
+    {
+      arxivId: '2612.00001',
+      title: 'One',
+      authors: ['A. Talts'],
+      abstract: 'Text.',
+      readStatus: 'text only',
+      fullReport: 'It works.',
+      engagement: { starred: true, dismissed: false, comments: [] },
+    },
+  ],
+  profile: 'I study priors.',
+  podcastNotes: ['More on priors.'],
 };
 const words = ' word'.repeat(700);
 const script = {
@@ -47,7 +46,7 @@ const held = {
   script,
   date: '2026-12-25',
   lengthNote: null,
-  textModel: DEFAULT_MODEL_ID,
+  textModel: TEXT_MODEL,
   check: { verdict: 'NO', flaggedClaims: [] },
   checkError: null,
 };
@@ -60,14 +59,14 @@ const savedEpisode = {
   chapters: script.chapters.map((c, i) => ({ ...c, start: i * 62 })),
   speechModel: 'gemini-3.8-flash-tts',
   speechUsage: { tokensIn: 0, tokensOut: 0 },
-  textModel: DEFAULT_MODEL_ID,
+  textModel: TEXT_MODEL,
   textUsage: [{ tokensIn: 0, tokensOut: 0 }],
   check: { verdict: 'NO', flaggedClaims: [] },
 };
 
 let server;
 let requests;
-const initial = useAnalyzerStore.getState();
+const initial = useAppStore.getState();
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -115,17 +114,7 @@ beforeEach(() => {
   URL.createObjectURL = vi.fn(() => 'blob:episode');
   URL.revokeObjectURL = vi.fn();
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  useAnalyzerStore.setState({
-    ...initial,
-    password: 'pw',
-    results: {
-      ...initial.results,
-      finalRanking: [
-        { id: '2612.00001', arxivId: '2612.00001', title: 'One, in a newer run', finalScore: 2 },
-        { id: '2612.09999', arxivId: '2612.09999', title: 'From a newer run', finalScore: 9 },
-      ],
-    },
-  });
+  useAppStore.setState({ ...initial, password: 'pw' });
 });
 
 afterEach(() => {
@@ -135,24 +124,28 @@ afterEach(() => {
   delete URL.revokeObjectURL;
 });
 
-const card = (props) => (
-  <NotebookLMCard
-    podcastDuration="default"
-    setPodcastDuration={() => {}}
-    notebookLMModel={DEFAULT_MODEL_ID}
-    setNotebookLMModel={() => {}}
-    processing={{ isRunning: false }}
-    entry={entry}
-    {...props}
-  />
-);
+const card = (props) => <NotebookLMCard entry={entry} {...props} />;
 async function renderCard(props) {
   const view = render(card(props));
   await act(async () => {});
   return view;
 }
 const button = (name) => screen.getByRole('button', { name });
+const choose = (name, value) =>
+  fireEvent.change(screen.getByRole('combobox', { name }), { target: { value } });
 const sent = (url) => requests.filter((r) => r.url === url).map((r) => r.body);
+
+describe('the text model', () => {
+  it('is the one that writes the briefings, until the reader picks another', async () => {
+    await renderCard({ entry: { ...entry, textModel: 'claude-opus-5.6' } });
+    const model = () => screen.getByRole('combobox', { name: 'Model' });
+    expect(model()).toHaveValue('claude-opus-5.6');
+    fireEvent.change(model(), { target: { value: 'gpt-6.2-sol' } });
+    cleanup();
+    await renderCard({ entry: { ...entry, textModel: 'claude-opus-5.6' } });
+    expect(model()).toHaveValue('gpt-6.2-sol');
+  });
+});
 
 describe('the default route', () => {
   it('is the Gemini Notebook bundle, with Aparture’s own episode closed below it', async () => {
@@ -173,12 +166,34 @@ describe('the default route', () => {
   });
 });
 
+describe('the options', () => {
+  it('offers three lengths, names the notebook option to pick, and remembers the choice', async () => {
+    await renderCard();
+    const length = () => screen.getByRole('combobox', { name: 'Length' });
+    expect(Array.from(length().options).map((o) => o.value)).toEqual(['short', 'default', 'long']);
+    choose('Length', 'short');
+    expect(screen.getByText('Shorter')).toBeInTheDocument();
+    choose('Model', 'claude-opus-5.6');
+    cleanup();
+    await renderCard();
+    expect(length()).toHaveValue('short');
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveValue('claude-opus-5.6');
+  });
+
+  it('replaces saved choices that are not offered any more', async () => {
+    const saved = { length: 20, textModel: 'gone', speechModel: 'gone', A: 'Nobody' };
+    window.localStorage.setItem('aparture-podcast-voices', JSON.stringify(saved));
+    await renderCard();
+    expect(screen.getByRole('combobox', { name: 'Length' })).toHaveValue('default');
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveValue(TEXT_MODEL);
+    expect(screen.getByRole('combobox', { name: 'Voice A' })).not.toHaveValue('Nobody');
+  });
+});
+
 describe('making an episode', () => {
   it('writes, checks, and voices every chapter, then plays the result', async () => {
     await renderCard();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Voice B' }), {
-      target: { value: 'Puck' },
-    });
+    choose('Voice B', 'Puck');
     fireEvent.click(button('Make episode'));
     await screen.findByRole('heading', { name: 'One paper' });
 
@@ -203,9 +218,7 @@ describe('making an episode', () => {
 
   it('hands the voices to the reader’s own speech service', async () => {
     await renderCard();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Speech model' }), {
-      target: { value: 'own-service' },
-    });
+    choose('Speech model', 'own-service');
     // Its voices are named on the server, and its price is unknown.
     expect(screen.queryByRole('combobox', { name: /Voice/ })).toBeNull();
     expect(screen.getByText(/speech service may charge/)).toBeInTheDocument();
@@ -218,9 +231,7 @@ describe('making an episode', () => {
 
   it('offers ElevenLabs with its price, and leaves its voices to the server', async () => {
     await renderCard();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Speech model' }), {
-      target: { value: 'eleven_v3' },
-    });
+    choose('Speech model', 'eleven_v3');
     expect(screen.queryByRole('combobox', { name: /Voice/ })).toBeNull();
     expect(screen.getByText(/Both hosts are voiced together/)).toBeInTheDocument();
     expect(screen.queryByText(/one line at a time/)).toBeNull();
@@ -254,18 +265,6 @@ describe('making an episode', () => {
   });
 
   it('gives the writer the reader’s notes and feedback, and the check the script', async () => {
-    useAnalyzerStore.setState((s) => ({
-      reactContext: {
-        ...s.reactContext,
-        profile: {
-          content: 'I study priors.',
-          notes: [{ id: 'n1', scope: 'podcast', text: 'More on priors.' }],
-        },
-        feedback: {
-          events: [{ id: 'f1', type: 'star', arxivId: '2612.00001', timestamp: 1 }],
-        },
-      },
-    }));
     await renderCard();
     fireEvent.click(button('Make episode'));
     await screen.findByRole('heading', { name: 'One paper' });
@@ -277,9 +276,9 @@ describe('making an episode', () => {
   });
 
   it('takes a model that is named in .env.local, and estimates no cost for it', async () => {
-    const notebookLMModel = 'openrouter/lab/model';
-    useAnalyzerStore.getState().setNotebookLMModel(notebookLMModel);
-    await renderCard({ notebookLMModel });
+    useAppStore.setState({ namedModels: ['openrouter/lab/model'] });
+    await renderCard();
+    choose('Model', 'openrouter/lab/model');
     expect(screen.getByText(/There is no cost estimate/)).toBeInTheDocument();
     fireEvent.click(button('Make episode'));
     await screen.findByRole('heading', { name: 'One paper' });
@@ -304,10 +303,8 @@ describe('making an episode', () => {
   });
 
   it('holds a script of the wrong length', async () => {
-    useAnalyzerStore.setState((s) => ({
-      notebookLM: { ...s.notebookLM, podcastDuration: 'long' },
-    }));
     await renderCard();
+    choose('Length', 'long');
     fireEvent.click(button('Make episode'));
     await screen.findByText(/not the length you chose: the script has 14\d\d words/);
     expect(sent('/api/podcast-speech')).toHaveLength(0);
@@ -330,23 +327,12 @@ describe('making an episode', () => {
     expect(button('Voice this script')).toBeEnabled();
   });
 
-  it('is not offered for a dry run, or without all of the briefing’s papers', async () => {
-    const { unmount } = await renderCard({
-      entry: { ...entry, generationMetadata: { testMode: true } },
-    });
-    const refused = () => {
-      expect(screen.queryByRole('button', { name: 'Make episode' })).toBeNull();
-      expect(button('Send to Gemini Notebook')).toBeDisabled();
-      expect(button('Generate podcast bundle')).toBeDisabled();
-    };
-    expect(screen.getByText(/came from a dry run/)).toBeInTheDocument();
-    refused();
-    unmount();
-
-    // The session still holds a run with this paper, but not the briefing's own.
-    await renderCard({ entry: { ...entry, pipelineArchive: undefined } });
-    expect(screen.getByText(/saved without all of its papers/)).toBeInTheDocument();
-    refused();
+  it('is not offered for a briefing that explains no paper', async () => {
+    await renderCard({ entry: { ...entry, briefing: { ...entry.briefing, papers: [] } } });
+    expect(screen.getByText(/explains no paper/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Make episode' })).toBeNull();
+    expect(button('Send to Gemini Notebook')).toBeDisabled();
+    expect(button('Generate podcast bundle')).toBeDisabled();
   });
 });
 
@@ -410,7 +396,7 @@ describe('a saved episode', () => {
   });
 
   it('keeps one briefing’s error and progress off another', async () => {
-    useAnalyzerStore.setState((s) => ({
+    useAppStore.setState((s) => ({
       podcast: {
         ...s.podcast,
         busyId: 'briefing-2',
@@ -454,14 +440,7 @@ describe('sending to Gemini Notebook', () => {
     expect(screen.getByText('Talk about it.')).toBeInTheDocument();
   });
 
-  it('sends and downloads the briefing’s own papers, with the reader’s stars and profile', async () => {
-    useAnalyzerStore.setState((s) => ({
-      reactContext: {
-        ...s.reactContext,
-        profile: { content: 'I study priors.' },
-        feedback: { events: [{ id: 'f1', type: 'star', arxivId: '2612.00001', timestamp: 1 }] },
-      },
-    }));
+  it('sends and downloads the papers, with the reader’s stars and profile', async () => {
     let download;
     vi.spyOn(window.HTMLAnchorElement.prototype, 'click').mockImplementation(function click() {
       download = this.download;
@@ -475,17 +454,8 @@ describe('sending to Gemini Notebook', () => {
     await waitFor(() => expect(sent('/api/send-to-notebook')).toHaveLength(1));
     const [body] = sent('/api/send-to-notebook');
     expect(sent('/api/generate-notebooklm')).toEqual([body]);
-    // The session's newer run has the same paper with another analysis.
-    expect(body.papers).toEqual([
-      expect.objectContaining({
-        arxivId: '2612.00001',
-        title: 'One',
-        authors: ['A. Talts'],
-        engagement: { starred: true, dismissed: false },
-        // Without the paragraph that gives the score.
-        fullReport: '## Summary\n\nIt works.',
-      }),
-    ]);
+    expect(body.papers).toEqual(entry.papers);
+    expect(body.podcastNotes).toEqual(entry.podcastNotes);
     expect(body.profile).toBe('I study priors.');
     await act(async () => {});
   });

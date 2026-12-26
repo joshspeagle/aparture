@@ -1,0 +1,252 @@
+import { ChevronDown, ChevronRight } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ARXIV_CATEGORIES, getCategoryDisplayName } from '../../utils/arxivCategories.js';
+import Button from '../ui/Button.jsx';
+
+/** The chosen arXiv categories, with a menu of all of them. */
+export default function CategoriesPicker({ value, onChange, disabled }) {
+  const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
+  const [expandedCategory, setExpandedCategory] = useState(null);
+  const dropdownRef = useRef(null);
+
+  useEffect(() => {
+    if (!showCategoryDropdown) return undefined;
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setShowCategoryDropdown(false);
+        setExpandedCategory(null);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showCategoryDropdown]);
+
+  const add = (codes) => onChange([...new Set([...value, ...codes])]);
+  const remove = (code) => onChange(value.filter((other) => other !== code));
+
+  return (
+    <div>
+      <div
+        style={{
+          minHeight: '2.5rem',
+          padding: 'var(--aparture-space-3)',
+          background: 'var(--aparture-bg)',
+          border: '1px solid var(--aparture-hairline)',
+          borderRadius: '4px',
+          marginBottom: 'var(--aparture-space-2)',
+        }}
+      >
+        {value.length > 0 ? (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--aparture-space-2)' }}>
+            {value.map((category) => (
+              <span
+                key={category}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  padding: '4px 8px',
+                  background: 'color-mix(in srgb, var(--aparture-accent) 15%, transparent)',
+                  color: 'var(--aparture-accent-text)',
+                  borderRadius: '4px',
+                  fontFamily: 'var(--aparture-font-sans)',
+                  fontSize: 'var(--aparture-text-xs)',
+                  border: '1px solid color-mix(in srgb, var(--aparture-accent) 25%, transparent)',
+                }}
+              >
+                {category}
+                <button
+                  onClick={() => remove(category)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'inherit',
+                    cursor: 'pointer',
+                    padding: 0,
+                    fontSize: 'inherit',
+                    lineHeight: 1,
+                  }}
+                  disabled={disabled}
+                  title={getCategoryDisplayName(category)}
+                  aria-label={`Remove ${category}`}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : (
+          <span
+            style={{
+              fontFamily: 'var(--aparture-font-sans)',
+              fontSize: 'var(--aparture-text-sm)',
+              color: 'var(--aparture-mute)',
+            }}
+          >
+            No categories selected
+          </span>
+        )}
+      </div>
+
+      <div style={{ position: 'relative' }} ref={dropdownRef}>
+        <Button
+          onClick={() => setShowCategoryDropdown(!showCategoryDropdown)}
+          disabled={disabled}
+          style={{
+            width: '100%',
+            justifyContent: 'space-between',
+            textAlign: 'left',
+          }}
+        >
+          <span>Add categories</span>
+          <ChevronDown
+            style={{
+              width: '16px',
+              height: '16px',
+              transition: 'transform 150ms ease',
+              transform: showCategoryDropdown ? 'rotate(180deg)' : 'none',
+            }}
+          />
+        </Button>
+
+        {showCategoryDropdown && (
+          <div
+            style={{
+              position: 'absolute',
+              zIndex: 50,
+              width: '100%',
+              marginTop: '4px',
+              background: 'var(--aparture-surface)',
+              border: '1px solid var(--aparture-hairline)',
+              borderRadius: '4px',
+              boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
+              maxHeight: '384px',
+              overflowY: 'auto',
+            }}
+          >
+            {Object.entries(ARXIV_CATEGORIES).map(([mainCategory, data]) => (
+              <div
+                key={mainCategory}
+                style={{
+                  borderBottom: '1px solid var(--aparture-hairline)',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <button
+                    onClick={() =>
+                      setExpandedCategory(expandedCategory === mainCategory ? null : mainCategory)
+                    }
+                    style={{
+                      flex: 1,
+                      padding: 'var(--aparture-space-3) var(--aparture-space-4)',
+                      textAlign: 'left',
+                      background: 'none',
+                      border: 'none',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 'var(--aparture-space-2)',
+                      color: 'var(--aparture-ink)',
+                      fontFamily: 'var(--aparture-font-sans)',
+                      fontSize: 'var(--aparture-text-sm)',
+                    }}
+                  >
+                    {expandedCategory === mainCategory ? (
+                      <ChevronDown style={{ width: '16px', height: '16px' }} />
+                    ) : (
+                      <ChevronRight style={{ width: '16px', height: '16px' }} />
+                    )}
+                    <span style={{ fontWeight: 500, color: 'var(--aparture-ink)' }}>
+                      {mainCategory}
+                    </span>
+                    <span
+                      style={{
+                        fontFamily: 'var(--aparture-font-sans)',
+                        fontSize: 'var(--aparture-text-xs)',
+                        color: 'var(--aparture-mute)',
+                      }}
+                    >
+                      ({Object.keys(data.subcategories).length} categories)
+                    </span>
+                  </button>
+                  <Button
+                    onClick={() => add(Object.values(data.subcategories).map(({ code }) => code))}
+                    variant="ghost"
+                    style={{
+                      marginRight: 'var(--aparture-space-2)',
+                      fontSize: 'var(--aparture-text-xs)',
+                      padding: '4px 12px',
+                      color: 'var(--aparture-accent-text)',
+                    }}
+                    aria-label={`Add all ${mainCategory} categories`}
+                    disabled={disabled}
+                  >
+                    Add all
+                  </Button>
+                </div>
+
+                {expandedCategory === mainCategory && (
+                  <div style={{ background: 'var(--aparture-bg)' }}>
+                    {Object.entries(data.subcategories).map(([_subKey, subData]) => (
+                      <button
+                        key={subData.code}
+                        onClick={() => {
+                          add([subData.code]);
+                          setShowCategoryDropdown(false);
+                        }}
+                        style={{
+                          width: '100%',
+                          padding: 'var(--aparture-space-2) var(--aparture-space-8)',
+                          textAlign: 'left',
+                          background: 'none',
+                          border: 'none',
+                          cursor: 'pointer',
+                          fontFamily: 'var(--aparture-font-sans)',
+                          fontSize: 'var(--aparture-text-sm)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          color: 'var(--aparture-ink)',
+                          opacity: value.includes(subData.code) ? 0.5 : 1,
+                        }}
+                        disabled={disabled || value.includes(subData.code)}
+                      >
+                        <div style={{ display: 'flex', flexDirection: 'column' }}>
+                          <span style={{ color: 'var(--aparture-ink)' }}>{subData.code}</span>
+                          <span
+                            style={{
+                              fontSize: 'var(--aparture-text-xs)',
+                              color: 'var(--aparture-mute)',
+                            }}
+                          >
+                            {subData.name}
+                          </span>
+                        </div>
+                        {value.includes(subData.code) && (
+                          <span
+                            style={{
+                              fontSize: 'var(--aparture-text-xs)',
+                              color: 'var(--aparture-accent-text)',
+                            }}
+                          >
+                            ✓ Selected
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

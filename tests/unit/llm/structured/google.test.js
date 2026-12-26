@@ -98,7 +98,7 @@ describe('buildGoogleRequest', () => {
     expect(schema.properties.plain).toEqual({ type: 'string' });
   });
 
-  it('produces a single text part when no pdfBase64', () => {
+  it('sends the prompt as a single text part', () => {
     const req = buildGoogleRequest({
       model: 'gemini-3.8-flash',
       prompt: 'Hello.',
@@ -107,55 +107,18 @@ describe('buildGoogleRequest', () => {
     expect(req.body.contents[0].parts).toEqual([{ text: 'Hello.' }]);
   });
 
-  it('appends an inlineData part after the text part when pdfBase64 is provided', () => {
-    const req = buildGoogleRequest({
-      model: 'gemini-3.8-flash',
-      prompt: 'Analyze this.',
-      apiKey: 'KEY',
-      pdfBase64: 'BBBB',
-    });
-    expect(req.body.contents[0].parts).toEqual([
-      { text: 'Analyze this.' },
-      { inlineData: { mimeType: 'application/pdf', data: 'BBBB' } },
-    ]);
-    expect(req.body.cacheControl).toBeUndefined();
-  });
-
-  it('on Gemini 4 models turns off paid cache writes and asks for the PDF text layer', () => {
+  it('turns off paid cache writes on Gemini 4 models, and names no cache for others', () => {
+    const cacheControl = (model) =>
+      buildGoogleRequest({ model, prompt: 'P', apiKey: 'KEY' }).body.cacheControl;
     for (const model of [
       'gemini-helium',
       'gemini-4-neon',
       'gemini-4-carbon',
       'gemini-4-hydrogen',
     ]) {
-      const req = buildGoogleRequest({ model, prompt: 'P', apiKey: 'KEY', pdfBase64: 'BBBB' });
-      expect(req.body.cacheControl, model).toEqual({ mode: 'OFF' });
-      expect(req.body.contents[0].parts[1], model).toEqual({
-        inlineData: { mimeType: 'application/pdf', data: 'BBBB' },
-        documentMetadata: { contentLayers: ['PAGE_IMAGE', 'PAGE_TEXT'] },
-      });
+      expect(cacheControl(model), model).toEqual({ mode: 'OFF' });
     }
-  });
-});
-
-describe('buildGoogleRequest thinking level', () => {
-  const thinkingFor = (input) =>
-    buildGoogleRequest({ prompt: 'P', apiKey: 'KEY', ...input }).body.generationConfig
-      .thinkingConfig;
-
-  it("asks for each model's lowest level when the call needs little reasoning", () => {
-    expect(thinkingFor({ model: 'gemini-helium', lightThinking: true })).toEqual({
-      thinkingLevel: 'minimal',
-    });
-    // The other Gemini 4 models reject 'minimal'.
-    for (const model of ['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen']) {
-      expect(thinkingFor({ model, lightThinking: true }), model).toEqual({ thinkingLevel: 'low' });
-    }
-  });
-
-  it('otherwise leaves the level to the model, and sends none to an unregistered one', () => {
-    expect(thinkingFor({ model: 'gemini-helium' })).toBeUndefined();
-    expect(thinkingFor({ model: 'gemini-99', lightThinking: true })).toBeUndefined();
+    expect(cacheControl('gemini-3.8-flash')).toBeUndefined();
   });
 });
 

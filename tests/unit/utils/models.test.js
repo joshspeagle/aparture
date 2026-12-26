@@ -1,19 +1,15 @@
 // Checks the model table in utils/models.js: the fields every entry needs,
-// the per-provider stage table, and that ids removed from the registry have a
-// replacement for saved configs.
+// and the per-provider stage table.
 
 import { describe, it, expect } from 'vitest';
 import {
   MODEL_REGISTRY,
   AVAILABLE_MODELS,
-  DEFAULT_MODEL_ID,
-  DEFAULT_STAGE_MODELS,
   STAGE_MODELS,
   effectivePricing,
   getModel,
   supportsAdaptiveThinkingByApiId,
 } from '../../../utils/models.js';
-import { RETIRED_MODEL_REMAP } from '../../../hooks/useAnalyzerPersistence.js';
 
 describe('utils/models.js — model table', () => {
   it('has no duplicate ids or API ids', () => {
@@ -25,10 +21,10 @@ describe('utils/models.js — model table', () => {
 });
 
 describe('utils/models.js — STAGE_MODELS', () => {
-  it("fills the same slots for every provider, with that provider's own models", () => {
-    const slots = Object.keys(DEFAULT_STAGE_MODELS).sort();
+  it("names a model for every step and provider, each the provider's own", () => {
+    const steps = ['checking', 'grading', 'ranking', 'reading', 'writing'];
     for (const [provider, stages] of Object.entries(STAGE_MODELS)) {
-      expect(Object.keys(stages).sort(), provider).toEqual(slots);
+      expect(Object.keys(stages).sort(), provider).toEqual(steps);
       for (const [slot, id] of Object.entries(stages)) {
         expect(MODEL_REGISTRY[id]?.provider, `${provider} ${slot}`).toBe(provider);
         expect(MODEL_REGISTRY[id].role, `${provider} ${slot}`).not.toBe('backup');
@@ -83,17 +79,12 @@ describe('utils/models.js — per-entry required fields', () => {
     }
   });
 
-  it('every Google registry entry declares its Gemini request flags; other providers omit them', () => {
-    // A missing gemini4 would send a Gemini 4 model through Google's defaults:
-    // paid cache writes, and no PDF text layer on Helium. A missing
-    // minThinkingLevel would leave the filter at the model's full thinking.
+  it('every Google registry entry declares its Gemini request flag; other providers omit it', () => {
+    // A missing gemini4 would send a Gemini 4 model through Google's default of
+    // paid cache writes.
     for (const [id, entry] of Object.entries(MODEL_REGISTRY)) {
       const expected = entry.provider === 'Google';
       expect(typeof entry.gemini4 === 'boolean', `gemini4 for "${id}"`).toBe(expected);
-      expect(
-        ['minimal', 'low'].includes(entry.minThinkingLevel),
-        `minThinkingLevel for "${id}"`
-      ).toBe(expected);
     }
   });
 
@@ -108,10 +99,9 @@ describe('utils/models.js — per-entry required fields', () => {
     }
   });
 
-  it('every entry carries what Settings shows: a name, a description and a known role', () => {
+  it('every entry has a name and a known role', () => {
     for (const model of AVAILABLE_MODELS) {
       expect(model.name, model.id).toEqual(expect.any(String));
-      expect(model.description, model.id).toEqual(expect.any(String));
       expect(['flagship', 'main', 'small', 'backup'], model.id).toContain(model.role);
     }
   });
@@ -136,12 +126,6 @@ describe('utils/models.js — supportsAdaptiveThinkingByApiId', () => {
     expect(supportsAdaptiveThinkingByApiId('gpt-5.6-sol')).toBeUndefined();
     expect(supportsAdaptiveThinkingByApiId('')).toBeUndefined();
     expect(supportsAdaptiveThinkingByApiId(undefined)).toBeUndefined();
-  });
-});
-
-describe('utils/models.js — DEFAULT_MODEL_ID', () => {
-  it('is a registered model', () => {
-    expect(MODEL_REGISTRY[DEFAULT_MODEL_ID]).toBeDefined();
   });
 });
 
@@ -173,18 +157,6 @@ describe('utils/models.js — promo pricing', () => {
     });
     expect(effectivePricing({ inputPerMTok: null, outputPerMTok: 1 })).toBeNull();
     expect(effectivePricing(undefined)).toBeNull();
-  });
-});
-
-describe('RETIRED_MODEL_REMAP', () => {
-  it('maps only unregistered ids, and only to registered ones', () => {
-    for (const [from, to] of Object.entries(RETIRED_MODEL_REMAP)) {
-      expect(
-        MODEL_REGISTRY[from],
-        `"${from}" is still registered; drop it from the remap`
-      ).toBeUndefined();
-      expect(MODEL_REGISTRY[to], `"${from}" maps to unregistered "${to}"`).toBeDefined();
-    }
   });
 });
 
