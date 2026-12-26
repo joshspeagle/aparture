@@ -3,7 +3,7 @@
 // them so each test can drive App's real handlers directly.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, act } from '@testing-library/react';
+import { render, act, waitFor } from '@testing-library/react';
 import { useAnalyzerStore, initialState } from '../../../stores/analyzerStore.js';
 import { localDateStr } from '../../../lib/dates.js';
 
@@ -205,10 +205,16 @@ describe('App — comments on briefing cards (P1-9)', () => {
     );
   }
 
-  it("records the card's pitch and why-it-matters with the comment", () => {
+  const renderBriefing = async () => {
+    render(<App />);
+    act(() => captured.mainArea.onNavigate('briefing:b1'));
+    await waitFor(() => expect(captured.mainArea.selectedEntry).toBeTruthy());
+  };
+
+  it("records the card's pitch and why-it-matters with the comment", async () => {
     seedCurrentBriefing({ testMode: false });
     seedStore();
-    render(<App />);
+    await renderBriefing();
     act(() => {
       captured.mainArea.onAddComment('2610.00042', 'Compare with the 2024 emulator.');
     });
@@ -224,10 +230,10 @@ describe('App — comments on briefing cards (P1-9)', () => {
     expect(event.testMode).toBeUndefined();
   });
 
-  it('tags a comment on a TEST MODE briefing as test feedback', () => {
+  it('tags a comment on a TEST MODE briefing as test feedback', async () => {
     seedCurrentBriefing({ testMode: true });
     seedStore();
-    render(<App />);
+    await renderBriefing();
     act(() => {
       captured.mainArea.onAddComment('2610.00042', 'trying the dry run');
     });

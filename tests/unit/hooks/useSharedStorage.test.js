@@ -89,9 +89,9 @@ describe('two tabs', () => {
     const a = openTab(() => useAutoProposals());
     const b = openTab(() => useAutoProposals());
     act(() => a.current.recordRound({ pending: { response: { changes: [{}] } } }));
-    act(() => b.current.recordRound({ pending: null, evaluatedIds: ['e1'] }));
+    act(() => b.current.recordRound({ pending: null, evaluatedIds: ['e1'], pendingIds: ['e1'] }));
     expect(stored('aparture-auto-proposals')).toMatchObject({
-      pending: { response: { changes: [{}] } },
+      pending: [{ response: { changes: [{}] } }],
       evaluatedIds: ['e1'],
     });
   });

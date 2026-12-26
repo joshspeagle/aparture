@@ -6,6 +6,7 @@ import MigrationNotice from './MigrationNotice.jsx';
 import HistoryDropdown from './HistoryDropdown.jsx';
 import ProfileSwitcher from './ProfileSwitcher.jsx';
 import EditorialNotes from './EditorialNotes.jsx';
+import { historyOf } from '../../lib/profile/history.js';
 
 export default function YourProfile({
   profile,
@@ -59,9 +60,10 @@ export default function YourProfile({
       else if (e.type === 'paper-comment' || e.type === 'general-comment') acc.comments++;
       else if (e.type === 'filter-override') acc.overrides++;
       else if (e.type === 'scoped-feedback') acc.scopedNotes++;
+      else if (e.type === 'answer') acc.answers++;
       return acc;
     },
-    { stars: 0, dismisses: 0, comments: 0, overrides: 0, scopedNotes: 0 }
+    { stars: 0, dismisses: 0, comments: 0, overrides: 0, scopedNotes: 0, answers: 0 }
   );
   const totalNew = (newFeedback ?? []).length;
 
@@ -274,7 +276,8 @@ export default function YourProfile({
                 feedbackCounts.dismisses > 0 ||
                 feedbackCounts.comments > 0 ||
                 feedbackCounts.overrides > 0 ||
-                feedbackCounts.scopedNotes > 0
+                feedbackCounts.scopedNotes > 0 ||
+                feedbackCounts.answers > 0
                   ? ': '
                   : '.'}
                 {[
@@ -288,6 +291,8 @@ export default function YourProfile({
                     `${feedbackCounts.overrides} filter override${feedbackCounts.overrides === 1 ? '' : 's'}`,
                   feedbackCounts.scopedNotes > 0 &&
                     `${feedbackCounts.scopedNotes} scoped note${feedbackCounts.scopedNotes === 1 ? '' : 's'}`,
+                  feedbackCounts.answers > 0 &&
+                    `${feedbackCounts.answers} answer${feedbackCounts.answers === 1 ? '' : 's'}`,
                 ]
                   .filter(Boolean)
                   .join(', ')}
@@ -348,7 +353,8 @@ export default function YourProfile({
           </Card>
 
           <HistoryDropdown
-            revisions={profile?.revisions ?? []}
+            revisions={historyOf(profile?.revisions, activeProfileName, profiles)}
+            activeProfileName={activeProfileName}
             currentContent={profile?.content ?? ''}
             currentNotes={profile?.notes ?? []}
             onRevert={revertToRevision}

@@ -109,4 +109,62 @@ describe('DiffPreview (per-hunk)', () => {
     render(<DiffPreview currentProfile={baseProfile} changes={deleteChanges} onApply={() => {}} />);
     expect(screen.getByTestId('cumulative-preview')).toHaveTextContent('astrophysics.');
   });
+
+  const noteChange = (id, note, noteId = null) => ({
+    id,
+    rationale: `Reason ${id}`,
+    noteId,
+    note,
+    source: { ...note, noteId },
+  });
+
+  test('a change whose text occurs twice in the profile is off', () => {
+    render(
+      <DiffPreview
+        currentProfile={`${baseProfile} More astrophysics.`}
+        changes={changes}
+        onApply={() => {}}
+      />
+    );
+    const [c1, c2] = screen.getAllByRole('checkbox');
+    expect(c1).toBeChecked();
+    expect(c2).toBeDisabled();
+    expect(screen.getByText(/occurs more than once in your profile/)).toBeInTheDocument();
+  });
+
+  test('a note over the length limit is shown as it will be saved, with a warning', () => {
+    const text = `${'word '.repeat(60)}END`;
+    render(
+      <DiffPreview
+        currentProfile={baseProfile}
+        noteChanges={[noteChange('n1', { action: 'add', scope: 'writing', text })]}
+        onApply={() => {}}
+      />
+    );
+    expect(screen.getByText(/longer than the limit of 280 characters/)).toBeInTheDocument();
+    expect(screen.queryByText(/END/)).not.toBeInTheDocument();
+  });
+
+  test('a new note in a full section can be applied only together with a retirement', () => {
+    const notes = Array.from({ length: 12 }, (_, i) => ({
+      id: `n${i}`,
+      text: `Note ${i}`,
+      scope: 'writing',
+    }));
+    render(
+      <DiffPreview
+        currentProfile={baseProfile}
+        notes={notes}
+        noteChanges={[
+          noteChange('add', { action: 'add', scope: 'writing', text: 'New' }),
+          noteChange('retire', { action: 'retire' }, 'n0'),
+        ]}
+        onApply={() => {}}
+      />
+    );
+    expect(screen.getByRole('button', { name: 'Apply 2 of 2 changes' })).toBeEnabled();
+    fireEvent.click(screen.getAllByRole('checkbox')[1]);
+    expect(screen.getByRole('button', { name: 'Apply 0 of 1 changes' })).toBeDisabled();
+    expect(screen.getByText(/already holds 12 notes/)).toBeInTheDocument();
+  });
 });

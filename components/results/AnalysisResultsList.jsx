@@ -1,10 +1,10 @@
 import { FileText } from 'lucide-react';
 import Card from '../ui/Card.jsx';
 import TestModeBadge from '../ui/TestModeBadge.jsx';
+import { isTestResults } from '../../lib/analyzer/runInfo.js';
 
 export default function AnalysisResultsList({
   results,
-  testState,
   processing,
   abstractOnlyPapers,
   renderPaperCard,
@@ -42,7 +42,7 @@ export default function AnalysisResultsList({
         >
           {results.finalRanking.length > 0 ? 'Analysis Results' : 'Scored Papers'}
         </h2>
-        {testState.dryRunInProgress && <TestModeBadge label="TEST DATA" />}
+        {isTestResults(results) && <TestModeBadge label="TEST DATA" />}
       </div>
 
       {showTwoSections ? (

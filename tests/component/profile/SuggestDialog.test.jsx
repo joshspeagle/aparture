@@ -116,12 +116,12 @@ describe('SuggestDialog — selection state', () => {
       briefingDate: '2026-04-10',
     }));
     render(<SuggestDialog {...defaultProps} newFeedback={manyComments} />);
-    expect(screen.getByText(/older comments will not be included/i)).toBeInTheDocument();
+    expect(screen.getByText(/older feedback events will not be included/i)).toBeInTheDocument();
   });
 
   it('does not show cap notice when nothing would be trimmed', () => {
     render(<SuggestDialog {...defaultProps} />);
-    expect(screen.queryByText(/older comments will not be included/i)).toBeNull();
+    expect(screen.queryByText(/older feedback events will not be included/i)).toBeNull();
   });
 });
 
@@ -248,14 +248,14 @@ describe('SuggestDialog — loading and result states', () => {
 });
 
 // Regression: the comment cap must actually trim the POST body, not just the
-// displayed "N older comments will not be included" notice. Previously the
+// displayed "N older feedback events will not be included" notice. Previously the
 // notice was display-only and the dropped comments were still sent.
 describe('SuggestDialog — comment cap is applied to the POST body, not display-only', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('sends only the most-recent `cap` comments while retaining all high-signal events', async () => {
+  it('sends only the most-recent `cap` comments and every other event', async () => {
     const cap = { commentCap: 10 };
 
     // 40 paper-comments (cap will keep the newest 10) ...
@@ -278,7 +278,7 @@ describe('SuggestDialog — comment cap is applied to the POST body, not display
       timestamp: 1_700_000_100_000 + i,
       briefingDate: '2026-04-11',
     }));
-    // ... plus high-signal events that must NEVER be capped.
+    // ... plus events that the comment cap leaves alone.
     const stars = Array.from({ length: 15 }, (_, i) => ({
       id: `star${i}`,
       type: 'star',
@@ -353,7 +353,7 @@ describe('SuggestDialog — comment cap is applied to the POST body, not display
 
     // The notice should advertise exactly the count we expect to be dropped:
     // (40 - 10) paper + (25 - 10) general = 45 comments not included.
-    expect(screen.getByText(/45 older comments will not be included/i)).toBeInTheDocument();
+    expect(screen.getByText(/45 older feedback events will not be included/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /generate suggestion/i }));
     await screen.findByText(/no profile changes suggested|proposed changes/i);
@@ -370,7 +370,7 @@ describe('SuggestDialog — comment cap is applied to the POST body, not display
       .sort();
     expect(keptPaperIds).toEqual(Array.from({ length: 10 }, (_, i) => `pc${30 + i}`).sort());
 
-    // High-signal events are retained uncapped.
+    // The other events are all sent.
     expect(byType('star')).toHaveLength(15);
     expect(byType('dismiss')).toHaveLength(12);
     expect(byType('scoped-feedback')).toHaveLength(1);
@@ -505,17 +505,19 @@ describe('SuggestDialog — accept/reject/dismiss', () => {
     return fetchMock;
   };
 
-  // c1 cites the star; c2 cites the dismiss.
+  // c1 rests on the star; c2 rests on the dismiss and the general comment.
   const twoChanges = {
     changes: [
       {
         id: 'c1',
         rationale: 'Based on the star on 2504.01234, added the bullet.',
+        eventIds: ['e1'],
         edit: { type: 'insert', anchor: 'profile text', content: ' with added bullet' },
       },
       {
         id: 'c2',
         rationale: 'The dismiss on 2504.02345 suggests dropping "original".',
+        eventIds: ['e2', 'e3'],
         edit: { type: 'delete', anchor: 'original ', content: '' },
       },
     ],
@@ -544,10 +546,9 @@ describe('SuggestDialog — accept/reject/dismiss', () => {
     expect(outcome.rationale).toContain('star on 2504.01234');
     expect(outcome.accepted.map((c) => c.id)).toEqual(['c1']);
     expect(outcome.rejected.map((c) => c.id)).toEqual(['c2']);
-    // The star motivated the accepted change; the dismiss sits behind the
-    // REJECTED change and stays pending. The general comment informed a
-    // revision the user accepted and no rejected rationale quotes it.
-    expect(outcome.incorporatedEventIds.sort()).toEqual(['e1', 'e3']);
+    // The star motivated the accepted change. The dismiss and the comment sit
+    // behind the REJECTED change and stay pending.
+    expect(outcome.incorporatedEventIds).toEqual(['e1']);
     expect(typeof outcome.appliedAt).toBe('number');
     expect(onClose).toHaveBeenCalled();
   });
@@ -567,7 +568,7 @@ describe('SuggestDialog — accept/reject/dismiss', () => {
     ]);
     fireEvent.click(screen.getByRole('button', { name: /apply 2 of 2/i }));
     const outcome = onAccept.mock.calls[0][0];
-    // c1 still cites 2504.01234, but that event wasn't sent this time.
+    // c1 still names e1, but that event wasn't sent this time.
     expect(outcome.incorporatedEventIds).not.toContain('e1');
     expect(outcome.incorporatedEventIds.sort()).toEqual(['e2', 'e3']);
   });

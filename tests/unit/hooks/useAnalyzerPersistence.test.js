@@ -373,6 +373,61 @@ describe('useAnalyzerPersistence — load effect', () => {
   });
 });
 
+describe('useAnalyzerPersistence — a hot tier and a session file from different runs', () => {
+  const run = (runId, fromDryRun) => ({ runId, runDate: '2026-12-24', fromDryRun });
+
+  /** Loads both tiers and returns the results and filter verdicts on screen. */
+  async function reload(hotResults, coldResults) {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ sessionId: 's1', password: 'pw', results: hotResults })
+    );
+    global.fetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ results: coldResults, filterResults: { total: 1, yes: [{ id: 'c' }] } }),
+    });
+    let results = { allPapers: [], scoredPapers: [], finalRanking: [] };
+    let filterResults = {};
+    const props = makeProps({
+      setResults: (next) => {
+        results = typeof next === 'function' ? next(results) : { ...results, ...next };
+      },
+      setFilterResults: (next) => {
+        filterResults = typeof next === 'function' ? next(filterResults) : next;
+      },
+    });
+    renderHook(() => useAnalyzerPersistence(props));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 600));
+    });
+    return { results, filterResults };
+  }
+  const sessionPosts = () => global.fetch.mock.calls.filter(([, init]) => init?.method === 'POST');
+
+  it('a ranking from the session file brings its own run, so a dry run stays one', async () => {
+    const { results } = await reload(
+      { ...run('real', false), finalRanking: [] },
+      { ...run('dry', true), scoredPapers: [{ id: 'c' }], finalRanking: [{ id: 'c' }] }
+    );
+    expect(results).toMatchObject({ ...run('dry', true), finalRanking: [{ id: 'c' }] });
+  });
+
+  it('a ranking from the hot tier takes nothing from another run, whose file stays', async () => {
+    const { results, filterResults } = await reload(
+      { ...run('real', false), finalRanking: [{ id: 'h' }] },
+      { ...run('dry', true), scoredPapers: [{ id: 'c' }], finalRanking: [{ id: 'c' }] }
+    );
+    expect(results).toMatchObject({
+      ...run('real', false),
+      scoredPapers: [],
+      finalRanking: [{ id: 'h' }],
+    });
+    expect(filterResults.yes ?? []).toEqual([]);
+    expect(sessionPosts()).toEqual([]);
+  });
+});
+
 describe('useAnalyzerPersistence — load effect notebookLM model repair (C4)', () => {
   // notebookLM.model persists OUTSIDE config (hotEntry.notebookLM.model), so
   // the v8→v9 config migration never touches it. The load effect must apply

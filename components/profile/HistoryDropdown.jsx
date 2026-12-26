@@ -142,9 +142,6 @@ function FullText({ content }) {
   );
 }
 
-// Each revision holds the text from before its change, so the change is the
-// diff from that text to the next newer one: the revision above it in the
-// list, or the current profile for the newest.
 // What a change did to the editorial notes: notes added, removed, and
 // reworded (same id, new text). Null when either side predates notes.
 export function diffNotes(before, after) {
@@ -167,19 +164,28 @@ function describeNotes({ added, removed, edited }) {
   return parts.join(', ');
 }
 
-function useChanges(revisions, currentContent, currentNotes) {
+// Each revision holds the text from before its change, so the change is the
+// diff from that text to the next newer text of the same named profile: a
+// revision above it in the list, or the current profile. The newest revision
+// of a deleted profile has none.
+function useChanges(revisions, currentContent, currentNotes, activeProfileName) {
   return useMemo(
     () =>
       revisions.map((rev, idx) => {
-        const after = idx === 0 ? currentContent : revisions[idx - 1].content;
+        const { profileName: name } = rev;
+        const newer = revisions
+          .slice(0, idx)
+          .findLast((r) => !name || !r.profileName || r.profileName === name);
+        const isActive = !name || name === activeProfileName;
+        const { content: after, notes: afterNotes } =
+          newer ?? (isActive ? { content: currentContent, notes: currentNotes } : {});
         const lines = typeof after === 'string' ? diffLines(rev.content, after) : null;
         const counts = lines ? countChanges(lines) : null;
-        const afterNotes = idx === 0 ? currentNotes : revisions[idx - 1].notes;
         const notes = diffNotes(rev.notes, afterNotes);
         const textChanged = !counts || counts.added > 0 || counts.removed > 0;
         return { lines: textChanged || !notes ? lines : null, counts, notes, textChanged };
       }),
-    [revisions, currentContent, currentNotes]
+    [revisions, currentContent, currentNotes, activeProfileName]
   );
 }
 
@@ -209,9 +215,16 @@ function NoteDiff({ notes }) {
   );
 }
 
-function RevisionList({ revisions, currentContent, currentNotes, onRevert, revertDisabled }) {
+function RevisionList({
+  revisions,
+  currentContent,
+  currentNotes,
+  activeProfileName,
+  onRevert,
+  revertDisabled,
+}) {
   const [expandedId, setExpandedId] = useState(null);
-  const changes = useChanges(revisions, currentContent, currentNotes);
+  const changes = useChanges(revisions, currentContent, currentNotes, activeProfileName);
 
   const toggleExpanded = (createdAt) => {
     setExpandedId((current) => (current === createdAt ? null : createdAt));
@@ -274,6 +287,11 @@ function RevisionList({ revisions, currentContent, currentNotes, onRevert, rever
                   </span>
                   <span style={{ color: 'var(--aparture-ink)' }}>{formatDate(rev.createdAt)}</span>
                   <SourceBadge source={rev.source} />
+                  {rev.profileName && rev.profileName !== activeProfileName && (
+                    <span style={{ color: 'var(--aparture-mute)' }}>
+                      from the deleted profile &ldquo;{rev.profileName}&rdquo;
+                    </span>
+                  )}
                   {Number.isFinite(rev.acceptedCount) && (
                     <span style={{ color: 'var(--aparture-mute)' }}>
                       {rev.acceptedCount} of {rev.acceptedCount + (rev.rejectedCount ?? 0)} changes
@@ -374,6 +392,8 @@ export default function HistoryDropdown({
   revisions,
   currentContent,
   currentNotes = [],
+  // Revisions of another name belong to deleted profiles (lib/profile/history.js).
+  activeProfileName,
   onRevert,
   // True while the editor holds unsaved text, which a revert would replace.
   revertDisabled = false,
@@ -387,7 +407,7 @@ export default function HistoryDropdown({
       typeof window === 'undefined'
         ? true
         : window.confirm(
-            'Clear profile revision history? This removes all past revisions but does not change your current profile content. Cannot be undone.'
+            'Clear the revision history of this profile? This removes every revision in the list but does not change your current profile content. Cannot be undone.'
           );
     if (confirmed) onClearHistory();
   };
@@ -484,6 +504,7 @@ export default function HistoryDropdown({
               revisions={revisions}
               currentContent={currentContent}
               currentNotes={currentNotes}
+              activeProfileName={activeProfileName}
               onRevert={onRevert}
               revertDisabled={revertDisabled}
             />

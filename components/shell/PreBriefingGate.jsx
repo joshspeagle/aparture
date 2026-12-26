@@ -13,6 +13,7 @@ import { GateDrafts } from '../run/GateDrafts.jsx';
 import GeneralCommentInput from '../feedback/GeneralCommentInput.jsx';
 import AnalyzedExpander from './AnalyzedExpander.jsx';
 import { estimateRunCost, formatUsd } from '../../lib/analyzer/costEstimate.js';
+import { MAX_READER_NOTES, normalizeReaderNotes } from '../../lib/synthesis/readerNotes.js';
 
 const PRE_BRIEFING_PLACEHOLDER =
   "e.g., \"Anything to flag about this lineup before we synthesize? — 'Lead with the diffusion-models cluster.' Or: 'These all look strong but I want more methodology depth in the writeup.'\"";
@@ -92,10 +93,10 @@ export default function PreBriefingGate({
           )}
           {/* Per-round free-text feedback lives inside the banner, matching the
               score-review gate's scoped-feedback placement. The note is tagged
-              origin 'pre-briefing': briefingClient sends today's notes to the
+              origin 'pre-briefing': briefingClient sends this run's notes to the
               briefing writer as editorial instructions (it used to be saved as
               a plain general comment the synthesizer never saw), and they
-              still feed Suggest like any general comment. */}
+              still feed Suggest, listed as instructions for one day. */}
           <GeneralCommentInput onSave={handleSaveNote} placeholder={PRE_BRIEFING_PLACEHOLDER} />
           {savedNotes.length > 0 && (
             <div
@@ -107,9 +108,12 @@ export default function PreBriefingGate({
                 color: 'var(--aparture-mute)',
               }}
             >
-              <div>Sent to the briefing writer with this run:</div>
+              <div>
+                Sent to the briefing writer with this run
+                {savedNotes.length > MAX_READER_NOTES && ` (the latest ${MAX_READER_NOTES} notes)`}:
+              </div>
               <ul style={{ margin: '4px 0 0 0', paddingLeft: '18px' }}>
-                {savedNotes.map((note, i) => (
+                {normalizeReaderNotes(savedNotes).map((note, i) => (
                   <li key={i} style={{ fontStyle: 'italic' }}>
                     &ldquo;{note}&rdquo;
                   </li>

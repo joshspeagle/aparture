@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { openModelRequest } from '../../lib/llm/modelRequest.js';
 import { checkRoutePassword, resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
 import {
+  citedEventIds,
   renderSuggestPrompt,
   validateNonOverlappingChanges,
 } from '../../lib/profile/suggestPrompt.js';
@@ -21,9 +22,14 @@ import {
 // "null"]` and the model returns null when not applicable. Downstream usages
 // already null-coerce (DiffPreview uses `edit.content ?? ''`, SuggestDialog
 // uses `response.noChangeReason && ...`).
+// `evidence` holds the handles of the feedback events behind a change
+// (citedEventIds). Older fixtures have none.
+const EvidenceSchema = z.array(z.string()).default([]);
+
 const SuggestProfileChangeSchema = z.object({
   id: z.string().min(1),
   rationale: z.string().min(1),
+  evidence: EvidenceSchema,
   edit: z.object({
     type: z.enum(['replace', 'insert', 'delete']),
     anchor: z.string().min(1),
@@ -39,6 +45,7 @@ const SuggestProfileChangeSchema = z.object({
 const NoteChangeSchema = z.object({
   id: z.string().min(1),
   rationale: z.string().min(1),
+  evidence: EvidenceSchema,
   action: z.enum(['add', 'revise', 'retire']),
   noteId: z.union([z.string(), z.null()]).default(null),
   scope: z.union([z.enum(NOTE_SCOPES), z.null()]).default(null),
@@ -66,6 +73,7 @@ const SuggestedProfileSchema = z.object({
 // support truly optional fields — the model must always emit the key, but
 // can return null when not applicable.
 export function suggestedProfileJsonSchema() {
+  const evidence = { type: 'array', items: { type: 'string' } };
   return {
     type: 'object',
     required: ['changes', 'noteChanges', 'noChangeReason'],
@@ -75,11 +83,12 @@ export function suggestedProfileJsonSchema() {
         type: 'array',
         items: {
           type: 'object',
-          required: ['id', 'rationale', 'edit'],
+          required: ['id', 'rationale', 'evidence', 'edit'],
           additionalProperties: false,
           properties: {
             id: { type: 'string' },
             rationale: { type: 'string' },
+            evidence,
             edit: {
               type: 'object',
               required: ['type', 'anchor', 'content'],
@@ -97,11 +106,12 @@ export function suggestedProfileJsonSchema() {
         type: 'array',
         items: {
           type: 'object',
-          required: ['id', 'rationale', 'action', 'noteId', 'scope', 'text'],
+          required: ['id', 'rationale', 'evidence', 'action', 'noteId', 'scope', 'text'],
           additionalProperties: false,
           properties: {
             id: { type: 'string' },
             rationale: { type: 'string' },
+            evidence,
             action: { type: 'string', enum: ['add', 'revise', 'retire'] },
             noteId: { type: ['string', 'null'] },
             scope: { type: ['string', 'null'] },
@@ -115,12 +125,14 @@ export function suggestedProfileJsonSchema() {
 }
 
 // Keep the note changes that can apply to the reader's notes: a revise or
-// retire must name an existing note, an add needs a scope with room. The
-// rest are dropped rather than failing the whole suggestion.
+// retire must name an existing note, an add needs a scope with room, counting
+// the notes that this suggestion retires. The rest are dropped rather than
+// failing the whole suggestion.
 export function validateNoteChanges(noteChanges, notes) {
   const ids = new Set(notes.map((n) => n.id));
+  const retired = new Set((noteChanges ?? []).map((c) => c.action === 'retire' && c.noteId));
   const counts = Object.fromEntries(
-    NOTE_SCOPES.map((s) => [s, notes.filter((n) => n.scope === s).length])
+    NOTE_SCOPES.map((s) => [s, notes.filter((n) => n.scope === s && !retired.has(n.id)).length])
   );
   const kept = [];
   let dropped = 0;
@@ -144,7 +156,7 @@ export function validateNoteChanges(noteChanges, notes) {
 // Hint appended to the prompt on overlap retry. Kept as a module-level constant
 // so integration tests can construct the same retry prompt to seed fixtures.
 export const OVERLAP_RETRY_HINT =
-  '\n\nYour previous response had overlapping or unanchored changes. Produce strictly non-overlapping atomic changes whose anchors appear verbatim in the current profile.';
+  '\n\nYour previous response had overlapping or unanchored changes. Produce strictly non-overlapping atomic changes whose anchors appear verbatim and exactly once in the current profile.';
 
 function buildRepairPrompt({ originalSuggestion, errors }) {
   return [
@@ -156,7 +168,7 @@ function buildRepairPrompt({ originalSuggestion, errors }) {
     'The following validation errors were detected:',
     errors.map((e) => `- ${e}`).join('\n'),
     '',
-    'Please emit a corrected suggestion that (a) conforms to the schema {changes: [{id, rationale, edit: {type, anchor, content}}], noteChanges: [{id, rationale, action, noteId, scope, text}], noChangeReason?: string}, (b) preserves the original intent and content as much as possible while fixing the errors, (c) does not invent new feedback events. Respond with the corrected structured suggestion.',
+    'Please emit a corrected suggestion that (a) conforms to the schema {changes: [{id, rationale, evidence, edit: {type, anchor, content}}], noteChanges: [{id, rationale, evidence, action, noteId, scope, text}], noChangeReason?: string}, (b) preserves the original intent and content as much as possible while fixing the errors, (c) does not invent new feedback events. Respond with the corrected structured suggestion.',
   ].join('\n');
 }
 
@@ -164,6 +176,9 @@ function formatValidationDetails(details) {
   const parts = [];
   if (details.missingAnchors?.length) {
     parts.push(`missingAnchors=[${details.missingAnchors.join(', ')}]`);
+  }
+  if (details.repeatedAnchors?.length) {
+    parts.push(`repeatedAnchors=[${details.repeatedAnchors.join(', ')}]`);
   }
   if (details.overlappingIds?.length) {
     parts.push(`overlappingIds=[${details.overlappingIds.join(', ')}]`);
@@ -232,6 +247,11 @@ export default async function handler(req, res) {
     return;
   }
   const { apiKey, callMode } = auth;
+  const withEventIds = (changes) =>
+    changes.map(({ evidence, ...change }) => ({
+      ...change,
+      eventIds: citedEventIds(evidence, feedback),
+    }));
 
   // Resolve briefingModel (user-facing ID) → apiId. If briefingModel is already
   // an apiId or unknown, fall through to using the provided value directly so
@@ -418,8 +438,8 @@ export default async function handler(req, res) {
 
       const retryNotes = validateNoteChanges(retryData.noteChanges, notes);
       send(200, {
-        changes: retryData.changes,
-        noteChanges: retryNotes.kept,
+        changes: withEventIds(retryData.changes),
+        noteChanges: withEventIds(retryNotes.kept),
         ...(retryNotes.dropped ? { droppedNoteChanges: retryNotes.dropped } : {}),
         noChangeReason: retryData.noChangeReason,
         repaired,
@@ -432,8 +452,8 @@ export default async function handler(req, res) {
     // First response (possibly repaired) passed both schema and overlap checks.
     const checkedNotes = validateNoteChanges(data.noteChanges, notes);
     send(200, {
-      changes: data.changes,
-      noteChanges: checkedNotes.kept,
+      changes: withEventIds(data.changes),
+      noteChanges: withEventIds(checkedNotes.kept),
       ...(checkedNotes.dropped ? { droppedNoteChanges: checkedNotes.dropped } : {}),
       noChangeReason: data.noChangeReason,
       repaired,

@@ -65,6 +65,8 @@ export default function BriefingView({
   // { from, to } announcement dates, or null for older briefings.
   coverage = null,
   testMode = false,
+  // The test run used the fixed sample papers instead of mock model output.
+  samplePapers = false,
   // { kind, text } from summarizeAudit(generationMetadata), or null.
   audit = null,
   // Opens the claims check's result below the briefing.
@@ -106,7 +108,6 @@ export default function BriefingView({
           paper={paper}
           starred={isStarred(paper.arxivId)}
           dismissed={isDismissed(paper.arxivId)}
-          briefingDate={briefingDate}
           feedbackEvents={feedbackEvents}
           testMode={testMode}
           readStatus={paper.readStatus ?? (noReport ? 'abstract only' : undefined)}
@@ -139,6 +140,7 @@ export default function BriefingView({
         coverage={coverage}
         readingTimeMinutes={readingTimeMinutes}
         testMode={testMode}
+        samplePapers={samplePapers}
         audit={audit}
         onShowAudit={onShowAudit}
       />

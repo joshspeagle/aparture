@@ -9,6 +9,7 @@ const response = normalizeSuggestionResponse({
     {
       id: 'c1',
       rationale: 'Your answer on 2610.00001.',
+      eventIds: ['e1'],
       edit: { type: 'insert', anchor: 'flows', content: ' and diffusion models' },
     },
   ],

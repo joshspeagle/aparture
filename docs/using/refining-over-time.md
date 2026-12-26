@@ -53,20 +53,21 @@ When you click <span class="ui-action">Generate suggestion</span>, the refinemen
 - **Current profile text and editorial notes**: Your active research profile and scoped editorial notes serve as the baseline document.
 - **Starred and dismissed papers**: The current toggle state per `arxivId` (so starring and later unstarring a paper leaves no star signal).
 - **Filter overrides**: Each overridden paper's current verdict and directional scope signal (too narrow or too broad). When a paper has both a filter override and a paper comment from the same run, the prompt combines them into a single block (_"overrode NO → YES, with comment: [your rationale]"_) so the model sees the action and explanation together.
-- **Recent paper comments**: Up to the 30 most recent paper comments. When more than 30 pending paper comments exist, the dialog displays an amber notice reporting how many older comments were omitted.
-- **Recent general comments**: Up to the 30 most recent general comments, each paired with the executive summary, theme titles, theme arguments, and paper pitches of the briefing where it was written so that comparative comments have full context.
-- **Scoped feedback notes**: Bucket-level, score-review, and run-level observations grouped by `briefingDate` under three dedicated prompt sections (`BUCKET-LEVEL OBSERVATIONS`, `SCORE-REVIEW NOTES`, and `RUN-LEVEL OBSERVATIONS`). Both filter overrides and scoped notes pass through uncapped because they use latest-wins replacement per key.
-- **Answers to editor questions**: All pending answers in a dedicated `ANSWERS TO THE EDITOR'S QUESTIONS` section, each paired with the question text and the cited papers that prompted it.
+- **Recent paper comments**: Up to the 30 most recent paper comments. When more events are pending than one request sends, the dialog displays an amber notice reporting how many older events were omitted.
+- **Recent general comments**: Up to the 30 most recent general comments, each paired with the executive summary, theme titles, theme arguments, and paper pitches of the briefing where it was written (for the 10 most recent of these briefings) so that comparative comments have full context.
+- **Scoped feedback notes**: Bucket-level, score-review, and run-level observations grouped by `briefingDate` under three dedicated prompt sections (`BUCKET-LEVEL OBSERVATIONS`, `SCORE-REVIEW NOTES`, and `RUN-LEVEL OBSERVATIONS`). One request sends at most the 100 most recent events of each kind other than comments.
+- **Instructions for one day's briefing**: Your Gate 3 notes, in their own section, with the instruction to treat them as a lasting preference only when several days ask for the same thing.
+- **Answers to editor questions**: Your pending answers in a dedicated `ANSWERS TO THE EDITOR'S QUESTIONS` section, each paired with the question text and the cited papers that prompted it.
 - **Recently rejected diffs**: Up to the 10 most recent changes you rejected in earlier refinement rounds, accompanied by an instruction not to propose them again unless newer feedback justifies reconsidering them.
 - **Per-call guidance**: Any one-time steering instruction you enter at the top of the dialog.
 
-Proposed changes are kept until you apply or reject them. If you close the dialog first, the <span class="ui-action">Suggest improvements →</span> button and the notification card under the latest briefing open the same proposals again at no cost. To ask the model again, click <span class="ui-action">New suggestion</span> in the dialog. A proposal whose text has since left your profile is shown but cannot be selected, and the feedback behind it stays pending.
+Proposed changes are kept until you apply or reject them. If you close the dialog first, the <span class="ui-action">Suggest improvements →</span> button and the notification card under the latest briefing open the same proposals again at no cost. To ask the model again, click <span class="ui-action">New suggestion</span> in the dialog. A proposal whose text has since left your profile, or now occurs there more than once, is shown but cannot be selected, and the feedback behind it stays pending. Each proposal belongs to the named profile it was made for and appears only while that profile is active.
 
 ## Automatic proposals
 
 In addition to manual refinement calls, Aparture checks after every completed production briefing (excluding Dry Runs and Minimal API Tests) whether your unweighed pending feedback has reached the threshold for a background proposal round. When the threshold is met, Aparture calls the `briefingModel` in the background; if the model returns candidate edits, a notification card appears beneath the briefing with a <span class="ui-action">Review proposals</span> button that opens the standard review dialog.
 
-The threshold weights pending events by specificity: each star, dismissal, or filter override counts as 1 point, each comment or scoped note counts as 2 points, and each answer to an editor question counts as 4 points. An automatic round triggers whenever unweighed feedback reaches at least 4 points across at least two distinct briefings, or whenever you record an answer to an editor question (which carries 4 points and resolves an explicit profile gap immediately). Requiring at least two briefings for non-answer signals prevents a single atypical submission day from driving profile edits. No new background round runs while existing proposals await your review, and a round that returns `"no clear change"` marks those events as weighed so it does not repeatedly query the model on the same set.
+The threshold weights pending events by specificity: each star, dismissal, or filter override counts as 1 point, each comment or scoped note counts as 2 points, and each answer to an editor question counts as 4 points. An automatic round triggers whenever unweighed feedback reaches at least 4 points across at least two distinct briefings, or whenever you record an answer to an editor question (which carries 4 points and resolves an explicit profile gap immediately). Requiring at least two briefings for non-answer signals prevents a single atypical submission day from driving profile edits. A round that triggers also sends feedback that an earlier round weighed, so that a pattern spread over several weeks is seen as a whole. When more feedback is pending than [one request sends](#what-the-flow-sees), events that no round has weighed go first, so the ones left out get their turn in a later round. No new background round runs while existing proposals await your review, and a round that returns `"no clear change"` marks those events as weighed so it does not repeatedly query the model on the same set.
 
 Each automatic proposal round makes one call to `briefingModel`. You can disable automatic proposals under **Settings → Review & confirmation** by unchecking _"Propose profile changes after a briefing…"_ (`autoProposals`).
 
@@ -87,11 +88,12 @@ The refinement endpoint returns a structured array of atomic, non-overlapping di
 | Field         | What it holds                                                                                  |
 | ------------- | ---------------------------------------------------------------------------------------------- |
 | **Edit type** | `replace`, `insert`, or `delete`                                                               |
-| **Anchor**    | The exact substring in your current profile targeted by the edit                               |
+| **Anchor**    | The exact substring in your current profile targeted by the edit, which must occur there once  |
 | **Content**   | The replacement or inserted text (`replace` and `insert`), or an empty string (`delete`)       |
 | **Rationale** | A brief explanation justifying the edit and citing the supporting feedback events by `arxivId` |
+| **Evidence**  | The feedback events behind the edit, which are marked as used when you accept it               |
 
-Because candidate edits are constrained to be non-overlapping (if two edits touch adjacent text, the model merges them into one diff), you can accept any combination of checkboxes and produce a valid profile document. The server validates non-overlap deterministically and retries once if the model returns overlapping anchors.
+Because candidate edits are constrained to be non-overlapping (if two edits touch adjacent text, the model merges them into one diff), you can accept any combination of checkboxes and produce a valid profile document. The server validates non-overlap deterministically and retries once if the model returns overlapping anchors, or an anchor that does not occur exactly once.
 
 ## The review dialog
 
@@ -103,7 +105,7 @@ Each proposed profile diff renders as an individual card with a checkbox (checke
 
 The inline diff highlights anchor text being removed or replaced in red with a strikethrough and new text in green. For `insert` operations, the anchor substring renders in neutral grey as _"after: …"_ context because the inserted clause is placed immediately following the anchor without deleting it.
 
-Proposed changes to your [editorial notes](/using/writing-a-profile#editorial-notes) render alongside profile diffs as dedicated cards labelled _Add a writing note_, _Revise a note_ (showing the previous note struck through above the replacement), or _Retire a note_. Examine the rationale on every card and uncheck any proposal whose reasoning overgeneralizes from a single paper.
+Proposed changes to your [editorial notes](/using/writing-a-profile#editorial-notes) render alongside profile diffs as dedicated cards labelled _Add a writing note_, _Revise a note_ (showing the previous note struck through above the replacement), or _Retire a note_. A suggested note longer than 280 characters is shown as it would be saved, with a warning that its end is cut. Examine the rationale on every card and uncheck any proposal whose reasoning overgeneralizes from a single paper.
 
 ### Cumulative preview
 
@@ -123,13 +125,9 @@ The Suggest improvements card on the Profile page tracks your cumulative accepta
 
 ## Which feedback counts as used
 
-When you apply a set of diffs, Aparture transitions only the feedback events that backed your _accepted_ changes from **pending** to **incorporated**:
+When you apply a set of diffs, Aparture transitions only the feedback events that backed your _accepted_ changes from **pending** to **incorporated**. Each proposed diff names the events it rests on, and accepting it marks exactly those events, whatever their type.
 
-- A **star**, **dismissal**, **paper comment**, or **filter override** is marked incorporated when an accepted diff's rationale cites that paper by `arxivId` or full title.
-- A **general comment** or **scoped note** is marked incorporated when an accepted diff's rationale quotes it, or when you accept at least one change and no rejected change quoted that note.
-- An **answer** to an editor question is marked incorporated whenever you accept at least one change in that round.
-
-All other feedback events (items you unchecked prior to generation, items cited only by rejected diffs, and all items from a _"no clear change"_ round) remain **pending** so that future refinement calls can combine them with newer signals.
+All other feedback events (items you unchecked prior to generation, items behind rejected diffs alone, and all items from a _"no clear change"_ round) remain **pending** so that future refinement calls can combine them with newer signals.
 
 ## "No clear change": when feedback is ambiguous
 
@@ -145,7 +143,7 @@ Close the dialog and allow additional feedback to accumulate; all pending events
 
 Every accepted suggestion round records a `suggested` entry in your profile history containing the prior profile text, prior editorial notes, timestamp, line-diff counts, and combined rationale (such as _"3 of 5 changes accepted"_).
 
-To inspect or roll back a refinement pass, open the <span class="ui-action">Profile</span> view and expand <span class="ui-action">History</span> beneath the editor. Clicking any entry reveals its line-by-line diff and full prior text, and clicking <span class="ui-action">Revert</span> restores that snapshot. Save or discard unsaved text in the editor before you revert. Reverting archives your current profile before restoring the earlier text and automatically resets any feedback events incorporated by the reverted revisions back to **pending** status. The history retains up to 20 revisions, and <span class="ui-action">Clear history</span> purges old snapshots without altering your active profile (see [Writing a good profile → Versioned history and rollback](/using/writing-a-profile#versioned-history-and-rollback)).
+To inspect or roll back a refinement pass, open the <span class="ui-action">Profile</span> view and expand <span class="ui-action">History</span> beneath the editor. Clicking any entry reveals its line-by-line diff and full prior text, and clicking <span class="ui-action">Revert</span> restores that snapshot. Save or discard unsaved text in the editor before you revert. Reverting archives your current profile before restoring the earlier text and automatically resets any feedback events incorporated by the reverted revisions back to **pending** status. Undoing the revert marks them as incorporated again. The history retains up to 20 revisions, and <span class="ui-action">Clear history</span> purges old snapshots without altering your active profile (see [Writing a good profile → Versioned history and rollback](/using/writing-a-profile#versioned-history-and-rollback)).
 
 ## When to run it
 

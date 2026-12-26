@@ -2,6 +2,7 @@
 // Scrollable list of briefing entries for the sidebar.
 
 import { useMemo, useState } from 'react';
+import { isTestRunEntry } from '../../lib/briefing/buildIndexEntry.js';
 import { filterBriefings } from '../../lib/briefing/filterBriefings.js';
 import { localDateStr } from '../../lib/dates.js';
 import Input from '../ui/Input.jsx';
@@ -84,11 +85,8 @@ export default function SidebarBriefingList({
       id: entry.id,
       date: entry.date,
       label: formatBriefingLabel(entry.date, entry.timestamp, dateCounts[entry.date] > 1),
-      starCount: countStars(
-        entry.briefing,
-        feedbackEvents,
-        Boolean(entry.testRun ?? entry.generationMetadata?.testMode)
-      ),
+      testRun: isTestRunEntry(entry),
+      starCount: countStars(entry.briefing, feedbackEvents, isTestRunEntry(entry)),
       viewId: `briefing:${entry.id}`,
       archived: entry.archived ?? false,
     }));
@@ -219,7 +217,7 @@ export default function SidebarBriefingList({
             style={labelBtnStyle}
           >
             {entry.label}
-            {entry.archived && (
+            {(entry.testRun || entry.archived) && (
               <span
                 style={{
                   fontSize: 'var(--aparture-text-xs)',
@@ -227,7 +225,7 @@ export default function SidebarBriefingList({
                   marginLeft: '4px',
                 }}
               >
-                (archived)
+                {entry.testRun && '(test run)'} {entry.archived && '(archived)'}
               </span>
             )}
           </button>

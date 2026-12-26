@@ -181,11 +181,23 @@ describe('validateBriefingV2', () => {
             rationale: 'x',
             evidence: ['comment 2026-10-15'],
           },
+          {
+            id: 'p3',
+            target: 'learned',
+            edit: { type: 'delete', anchor: '- Same note', content: '' },
+            rationale: 'x',
+            evidence: ['comment 2026-10-15'],
+          },
         ],
       },
     });
-    const r = validateBriefingV2(b, ctx());
-    expect(r.errors).toEqual(['notes.proposals[p2]: anchor not found verbatim in profile']);
+    const { targets, ...rest } = ctx();
+    const learned = '- Same note\n- Same note\n';
+    const r = validateBriefingV2(b, { ...rest, targets: { ...targets, learned } });
+    expect(r.errors).toEqual([
+      'notes.proposals[p2]: anchor not found verbatim in profile',
+      'notes.proposals[p3]: anchor occurs more than once in learned',
+    ]);
   });
 });
 
@@ -202,8 +214,9 @@ describe('applyProposalEdit', () => {
       'I like A.'
     );
   });
-  it('returns null when the anchor no longer matches', () => {
+  it('returns null when the anchor no longer matches, or matches twice', () => {
     expect(applyProposalEdit(text, { type: 'replace', anchor: 'Z', content: 'y' })).toBeNull();
+    expect(applyProposalEdit(text, { type: 'replace', anchor: 'I like', content: 'y' })).toBeNull();
   });
 });
 
