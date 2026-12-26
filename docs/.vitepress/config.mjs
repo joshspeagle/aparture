@@ -88,6 +88,7 @@ export default defineConfig({
                 { text: 'Anthropic', link: '/getting-started/api-keys-anthropic' },
                 { text: 'Google AI', link: '/getting-started/api-keys-google' },
                 { text: 'OpenAI', link: '/getting-started/api-keys-openai' },
+                { text: 'xAI (Grok)', link: '/getting-started/api-keys-xai' },
               ],
             },
             { text: 'Verify your setup', link: '/getting-started/verify-setup' },

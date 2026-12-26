@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Minimal live smoke test for every LLM-backed API route across all 3 providers.
+// Minimal live smoke test for every LLM-backed API route for every provider.
 //
 // Usage:
 //   node scripts/smoke-llm-routes.mjs [flags...]
@@ -10,6 +10,7 @@
 //   --model-anthropic=<user-facing-id>   override batch + briefing model for Anthropic
 //   --model-google=<user-facing-id>      override batch + briefing model for Google
 //   --model-openai=<user-facing-id>      override batch + briefing model for OpenAI
+//   --model-xai=<user-facing-id>         override batch + briefing model for xAI
 //   --batch-model-<provider>=<id>     override only the batch model for <provider>
 //   --briefing-model-<provider>=<id>  override only the briefing model for <provider>
 //
@@ -118,6 +119,13 @@ const PROVIDERS = [
     batchModel: resolveModel('openai', 'batch', 'gpt-6-luna'),
     briefingProvider: 'openai',
     briefingModel: resolveModel('openai', 'briefing', 'gpt-6-luna'),
+  },
+  {
+    name: 'xai',
+    envKey: 'XAI_API_KEY',
+    batchModel: resolveModel('xai', 'batch', 'grok-4.3'),
+    briefingProvider: 'xai',
+    briefingModel: resolveModel('xai', 'briefing', 'grok-4.3'),
   },
 ];
 

@@ -61,7 +61,7 @@ Parallelism settings control how many API calls fire concurrently at each batch-
 
 **Parallel Filter Calls** (`filterConcurrency`, default 3, range 1–20) sets how many `/api/quick-filter` batches execute concurrently. Because Stage 2 screens every fetched paper, increasing `filterConcurrency` yields the largest wall-clock speedup on high-volume category sets: filtering 250 papers at `filterBatchSize: 3` requires roughly 84 batches, so raising concurrency from 1 to 5 reduces Stage 2 duration by roughly a factor of five.
 
-On Anthropic models, the worker pool runs a single-flight cache warmup where the first batch completes alone to populate the ephemeral prompt-cache prefix before sibling workers launch. Google and OpenAI workers start concurrently without a warmup barrier.
+On Anthropic models, the worker pool runs a single-flight cache warmup where the first batch completes alone to populate the ephemeral prompt-cache prefix before sibling workers launch. Workers for other providers start concurrently without a warmup barrier.
 
 ### Parallel scoring calls
 
@@ -76,7 +76,7 @@ On Anthropic models, the worker pool runs a single-flight cache warmup where the
 **Papers to Analyze** (`maxDeepAnalysis`, default 30, range 1–100) caps the number of papers sent to Stage 4, while **Parallel PDF Calls** (`pdfAnalysisConcurrency`, default 3, range 1–20) sets how many PDF LLM analyses run in parallel. Server-side PDF downloads from arXiv are serialized with a 15-second spacing to honor the crawl delay specified in arXiv's `robots.txt` (with a Playwright reCAPTCHA fallback consuming two spacing slots: one for the abstract page and one for the PDF). Because downloads are spaced 15 seconds apart, downloading 30 PDFs takes more than 7 minutes regardless of LLM concurrency; once each PDF is downloaded, the LLM analysis workers run in parallel:
 
 - **Anthropic**: The first worker completes its call alone so the shared prompt-cache prefix is written once before remaining workers read from it.
-- **Google and OpenAI**: All workers start as soon as their PDF bytes are available.
+- **Other providers**: All workers start as soon as their PDF bytes are available.
 
 ### Parallel quick-summary calls
 
@@ -90,7 +90,7 @@ Aparture coordinates rate-limit recovery across workers automatically. Whenever 
 
 ### When a provider declines on content grounds
 
-Provider safety-classifier refusals arrive as HTTP 200 responses whose payload declines to generate content (`stop_reason: "refusal"` on Anthropic, `content_filter` or a `refusal` field on OpenAI, and `blockReason` or a safety `finishReason` on Google).
+Provider safety-classifier refusals usually arrive as HTTP 200 responses whose payload declines to generate content (`stop_reason: "refusal"` on Anthropic, `content_filter` or a `refusal` field on OpenAI, and `blockReason` or a safety `finishReason` on Google). xAI also returns a `refusal` block. When xAI declines a prompt before generation, it returns HTTP 403, and Aparture identifies the refusal from the error text.
 
 Because safety-classifier refusals are deterministic for a given prompt and model, retrying the identical call would waste `maxRetries` attempts and bill input tokens each time for the same refusal. Aparture bypasses the retry ladder on safety refusals and applies the policy selected under **Settings → Advanced Options → Query Options → On Safety Refusal**:
 

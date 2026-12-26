@@ -24,13 +24,14 @@ Clicking **Check API Setup** probes every provider configured in your active mod
 - **Anthropic:** Sends a complete Messages payload built by the production adapter (including the structured-output schema and adaptive-thinking configuration) to Anthropic's free `count_tokens` endpoint, which validates your API key, model ID, and request syntax without billing tokens.
 - **Google:** Sends the adapter's formatted message payload to the Gemini API's free `countTokens` endpoint, verifying your API key, model ID, and message syntax.
 - **OpenAI:** Queries the OpenAI model metadata endpoint to verify your API key and model ID (because OpenAI does not expose a free count-tokens endpoint, full request syntax is verified during the Minimal API Test).
+- **xAI:** Queries the Grok API's model endpoint to verify your API key and model ID. The Minimal API Test verifies the request syntax.
 
-Each slot's result row reports **Key**, **Model**, and **Syntax** status alongside the provider's error message if a check fails; a dash in a column indicates that the free probe does not cover that check (such as OpenAI's Syntax column).
+Each slot's result row reports **Key**, **Model**, and **Syntax** status alongside the provider's error message if a check fails; a dash in a column indicates that the free probe does not cover that check (such as the Syntax column for OpenAI and xAI).
 
 ### What it does not validate
 
-- **OpenAI structured request shape:** Exercised by the Minimal API Test below.
-- **Prepaid billing balance and rate-limit quotas:** An API key can authenticate against the metadata probe and still fail a billed request with `429 insufficient_quota`, which the Minimal API Test catches.
+- **OpenAI and xAI structured request shape:** Exercised by the Minimal API Test below.
+- **Prepaid billing balance and rate-limit quotas:** An API key can authenticate against the metadata probe and still fail a billed request (OpenAI answers `429 insufficient_quota`, xAI answers `403`), which the Minimal API Test catches.
 - **Provider latency, PDF downloads, and response parsing:** Verified during the Minimal API Test.
 
 If any row fails in the API Setup Check, update the key in `.env.local` (and restart `npm run dev`) or change the model slot in Settings, then click **Check API Setup** again.
@@ -99,7 +100,7 @@ Once the Dry Run succeeds, the **Run API Test** button unlocks and runs the full
 - **Provider latency, rate limits, and retry backoff:** Exercises live round-trip requests and rate-limit recovery.
 - **Structured LLM output parsing:** Verifies that live responses from your configured models conform to Aparture's schemas (`output_config.format`, `responseSchema`, or `response_format`).
 - **Live arXiv PDF download and reCAPTCHA fallback:** Downloads the five benchmark PDFs directly from `arxiv.org` during Stage 4, exercising the Playwright fallback if arXiv serves a reCAPTCHA challenge.
-- **Prompt caching:** Logs cache write and read token counts in the terminal from the second request onward on Anthropic and OpenAI.
+- **Prompt caching:** Logs cache write and read token counts in the terminal from the second request onward on Anthropic, OpenAI, and xAI.
 
 ### What it does not validate
 
@@ -121,7 +122,7 @@ In the terminal running `npm run dev`, each LLM call logs a dispatch line:
 Sending request to Google: { model: 'gemini-helium', promptLength: 4821, structured: true }
 ```
 
-The log entry includes `cacheable: true` or `hasPdf: true` whenever those options apply, and Anthropic and OpenAI calls log `[anthropic cache] read=N create=N` or `[openai cache] read=N` lines where `read > 0` on subsequent calls confirms that prompt caching is active.
+The log entry includes `cacheable: true` or `hasPdf: true` whenever those options apply, and calls to Anthropic, OpenAI, and xAI log lines such as `[anthropic cache] read=N create=N` and `[openai cache] read=N` where `read > 0` on subsequent calls confirms that prompt caching is active.
 
 ### ⚠️ You may need to manually override the filter results
 

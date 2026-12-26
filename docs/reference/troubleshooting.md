@@ -227,8 +227,9 @@ Check that your key matches the expected variable name and prefix:
 | Anthropic | `CLAUDE_API_KEY`    | `sk-ant-api03-...`        |
 | OpenAI    | `OPENAI_API_KEY`    | `sk-proj-...` or `sk-...` |
 | Google    | `GOOGLE_AI_API_KEY` | `AIza...` (standard keys) |
+| xAI       | `XAI_API_KEY`       | `xai-...`                 |
 
-Pasting an OAuth token or organization ID instead of an API key causes a `401` error. For Google, note that auth keys issued by AI Studio since 2026-05-28 use a different format from legacy `AIza...` standard keys and work as issued, whereas legacy `AIza...` keys labeled **Unrestricted** in AI Studio must be restricted to the Gemini API ([Google setup](/getting-started/api-keys-google#_2-create-an-api-key)). See the provider setup guides for full details: [Anthropic](/getting-started/api-keys-anthropic), [OpenAI](/getting-started/api-keys-openai), and [Google](/getting-started/api-keys-google).
+Pasting an OAuth token or organization ID instead of an API key causes a `401` error (`400` from xAI). For Google, note that auth keys issued by AI Studio since 2026-05-28 use a different format from legacy `AIza...` standard keys and work as issued, whereas legacy `AIza...` keys labeled **Unrestricted** in AI Studio must be restricted to the Gemini API ([Google setup](/getting-started/api-keys-google#_2-create-an-api-key)). See the provider setup guides for full details: [Anthropic](/getting-started/api-keys-anthropic), [OpenAI](/getting-started/api-keys-openai), [Google](/getting-started/api-keys-google), and [xAI](/getting-started/api-keys-xai).
 
 Run the [API Setup Check](/getting-started/verify-setup#step-0-api-setup-check-free) and [Minimal API Test](/getting-started/verify-setup#minimal-api-test) to inspect the exact error message returned by the provider.
 
@@ -347,6 +348,7 @@ In the activity log, HTTP 429 responses appear as `<provider>: rate limited (429
   - _"Rate limit reached for requests":_ Handled automatically by the client retry loop and `Retry-After` backoff; lower concurrency in Settings if your account is on the initial usage tier.
   - _"You exceeded your current quota":_ Indicates a zero prepaid credit balance or reached monthly spend cap, which [stops the stage](#exhausted-quotas); check billing status at [platform.openai.com](https://platform.openai.com).
 - **Google 429** (`google: rate limited (429)` with `RESOURCE_EXHAUSTED`): The raw error body names the specific quota reached. Because Google enforces rate limits per Cloud project and per model (visible at [aistudio.google.com](https://aistudio.google.com/)), a free-tier project runs out of requests during a normal run (see [Google setup](/getting-started/api-keys-google#free-tier)). A daily limit [stops the stage](#exhausted-quotas); link a billing account, or wait for the limit to reset at midnight Pacific time. For a per-minute limit on a paid project, lower concurrency.
+- **xAI 429** (`xai: rate limited (429)`): The code `slow_down` means that usage rose too quickly. The retry loop handles it. Lower concurrency if the error repeats.
 - **HTTP 429 during Stage 4 (PDF analysis):** Stage 4 defaults to 3 concurrent workers (`pdfAnalysisConcurrency`). If 429 errors occur on PDF calls, lower **Settings → Parallel PDF Calls** to `2` or `1` (or raise it up to `20` on high-tier paid accounts).
 - **HTTP 429 during quick-summary fan-out:** Briefing preparation runs quick summaries at concurrency 5 (`quickSummaryConcurrency`). If 429 errors occur during quick summaries, lower **Parallel Quick-Summary Calls** under **Settings → Advanced Options → Briefing Options**.
 
@@ -356,7 +358,7 @@ In the activity log, HTTP 429 responses appear as `<provider>: rate limited (429
 Filtering stopped after 36 of 250 papers. The other 214 were not screened and return on your next run. Cause: google: You exceeded your current quota …
 ```
 
-A daily request quota, an empty prepaid balance, or a monthly spending limit does not recover during a run, so Aparture stops the stage on the first such reply and sends no further batches. It recognizes Google quotas whose identifier contains `PerDay`, OpenAI's `insufficient_quota`, Anthropic's `enforced_spend_limit_reached`, and any `Retry-After` longer than five minutes. A refused key or model (HTTP 401, 402, 403, or 404 from the provider) stops the stage in the same way. When a 429 gives no reason, the stage stops after three batches in a row have used up their retries. Three batches in a row without a reply [within 20 minutes](#replies-that-fail-once) also stop it.
+A daily request quota, an empty prepaid balance, or a monthly spending limit does not recover during a run, so Aparture stops the stage on the first such reply and sends no further batches. It recognizes Google quotas whose identifier contains `PerDay`, OpenAI's `insufficient_quota`, Anthropic's `enforced_spend_limit_reached`, xAI's message about used credits or the monthly spending limit, and any `Retry-After` longer than five minutes. A refused key or model (HTTP 401, 402, 403, or 404 from the provider, or xAI's `400` for a wrong key) stops the stage in the same way. An xAI `403` that names no key, team, access, or permission fails only that paper. When a 429 gives no reason, the stage stops after three batches in a row have used up their retries. Three batches in a row without a reply [within 20 minutes](#replies-that-fail-once) also stop it.
 
 The run continues with the results it has:
 
@@ -374,10 +376,10 @@ A call that gets no reply within 20 minutes, or whose reply is cut off at the mo
 
 Deterministic request errors fail immediately on the first attempt without retrying because repeating the identical request would fail again and waste tokens:
 
-- **HTTP 401, 402, or 403:** Missing, malformed, or revoked API key, lacked model access, or a billing problem ([API key format issues](#api-key-format-issues)).
+- **HTTP 401, 402, or 403:** Missing, malformed, or revoked API key, lacked model access, or a billing problem ([API key format issues](#api-key-format-issues)). xAI reports a wrong key with HTTP 400 and an empty credit balance with HTTP 403.
 - **HTTP 400 or 404:** Unrecognized model ID or malformed request payload; verify your model slots in Settings and run the [API Setup Check](/getting-started/verify-setup#step-0-api-setup-check-free).
 - **HTTP 413:** Request payload exceeds the provider's size limit; lower the stage's batch size or select a model with a larger context window.
-- **HTTP 422** (other than a content-safety refusal or reCAPTCHA fallback notice).
+- **HTTP 422** (other than a content-safety refusal or reCAPTCHA fallback notice). With a Grok model, `could not convert this PDF for Grok` means that the PDF is damaged or unreadable.
 
 When a batch fails with a non-retryable error, the stage logs the provider's error message and continues with the remaining batches. A refused key or model [stops the stage](#exhausted-quotas), because every other batch would fail in the same way.
 
@@ -420,6 +422,7 @@ Aparture displays projected stage costs at the score-review and pre-briefing gat
 - **Anthropic:** [console.anthropic.com](https://console.anthropic.com) → Usage.
 - **OpenAI:** [platform.openai.com/usage](https://platform.openai.com/usage).
 - **Google:** [aistudio.google.com](https://aistudio.google.com) (free tier) or `console.cloud.google.com` (paid billing accounts).
+- **xAI:** [console.x.ai](https://console.x.ai) → Usage explorer.
 
 Higher-than-expected token usage typically comes from one of three sources:
 
@@ -497,7 +500,7 @@ The terminal running `npm run dev` logs every backend LLM call and arXiv request
 - **LLM dispatch lines:**
   - `Sending request to Anthropic: { model, promptLength, structured, cacheable?, hasPdf? }` logs at the start of every LLM request.
   - `[anthropic cache] read=N create=N` reports Anthropic prompt-cache token counts (`read > 0` on call 2 and later confirms that the `cachePrefix` split is hitting the cache).
-  - `[openai cache] read=N` reports automatic OpenAI prefix-cache hits.
+  - `[openai cache] read=N` and `[xai cache] read=N` report automatic prefix-cache hits.
 - **Route and download lines:**
   - `Proxying OAI-PMH request: <url>` (and `Proxying arXiv request: <query>` on the Atom fallback) logs each metadata harvest page.
   - `OAI 429…` / `arXiv 429, Retry-After: X` logs upstream arXiv rate-limit responses and the wait that arXiv asked for.
@@ -549,4 +552,4 @@ Report bugs or unexpected behavior at [GitHub issues → joshspeagle/aparture](h
 
 ---
 
-_Snapshot taken 2026-04-19. Provider error codes reflect Anthropic, OpenAI, and Google API documentation as of that date._
+_Snapshot taken 2026-04-19. Provider error codes reflect Anthropic, OpenAI, and Google API documentation as of that date, and xAI documentation as of 2026-12-25._

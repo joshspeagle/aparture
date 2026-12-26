@@ -3,6 +3,7 @@ import {
   validateAnthropic,
   validateGoogle,
   validateOpenAI,
+  validateXai,
   validateProviderSetup,
 } from '../../../lib/llm/validateSetup.js';
 
@@ -288,6 +289,31 @@ describe('validateOpenAI', () => {
   });
 });
 
+describe('validateXai', () => {
+  const validate = (status, body) =>
+    validateXai({ model: 'grok-4.7', apiKey: 'xai-test', fetchImpl: mockFetch(status, body) });
+
+  it('looks the model up with the key', async () => {
+    const fetchImpl = mockFetch(200, { id: 'grok-4.7' });
+    const result = await validateXai({ model: 'grok-4.7', apiKey: 'xai-test', fetchImpl });
+    expect(result.checks).toEqual({ key: true, model: true, requestShape: null });
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toBe('https://api.grok.com/v1/models/grok-4.7');
+    expect(init.headers.Authorization).toBe('Bearer xai-test');
+  });
+
+  it('reads a wrong key, which xAI answers with 400 and a plain error string', async () => {
+    const result = await validate(400, { code: 'invalid', error: 'Incorrect API key provided.' });
+    expect(result.checks).toEqual({ key: false, model: null, requestShape: null });
+    expect(result.message).toBe('Incorrect API key provided.');
+  });
+
+  it('classifies 404 as a model failure', async () => {
+    const result = await validate(404, { error: 'The model does not exist.' });
+    expect(result.checks).toEqual({ key: true, model: false, requestShape: null });
+  });
+});
+
 describe('validateProviderSetup', () => {
   it('dispatches to the provider validator', async () => {
     const fetchImpl = mockFetch(200, { input_tokens: 7 });
@@ -303,7 +329,7 @@ describe('validateProviderSetup', () => {
 
   it('rejects unknown providers without a network call', async () => {
     const result = await validateProviderSetup({
-      provider: 'xai',
+      provider: 'bogus',
       model: 'grok-4',
       apiKey: 'xai-test',
     });

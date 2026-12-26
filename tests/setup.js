@@ -10,6 +10,7 @@ for (const name of [
   'CLAUDE_API_KEY',
   'GOOGLE_AI_API_KEY',
   'OPENAI_API_KEY',
+  'XAI_API_KEY',
   'ARXIV_CONTACT_EMAIL',
   'APARTURE_REPORTS_DIR',
 ]) {

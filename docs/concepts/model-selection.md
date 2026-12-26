@@ -16,13 +16,13 @@ Aparture provides six pipeline model slots plus one slot for the optional podcas
 | `quickSummaryModel`   | Per-paper ~300-word summary compression (text-only), executed immediately before synthesis                                                                  | `gemini-helium` |
 | `notebookLMModel`     | Discussion guide generation for the podcast bundle                                                                                                          | `gemini-helium` |
 
-Because `quickSummaryModel` compresses the text of each Stage 4 report rather than reading raw PDF bytes, a small model such as `claude-haiku-5.5` or `gpt-6-luna` is also well suited for that slot. If you run exclusively on Anthropic or OpenAI without a Google API key, set every slot to that provider's model from the [stage table](#models-by-stage-and-provider) below (a missing key on `quickSummaryModel` omits the inline quick-summary expansions without halting synthesis). For details on how `scoringModel` evaluates abstracts, see [Stage 3 scoring](/concepts/pipeline#stage-3-score-abstracts).
+Because `quickSummaryModel` compresses the text of each Stage 4 report rather than reading raw PDF bytes, a small model such as `claude-haiku-5.5` or `gpt-6-luna` is also well suited for that slot. If you run exclusively on Anthropic, OpenAI, or xAI without a Google API key, set every slot to that provider's model from the [stage table](#models-by-stage-and-provider) below (a missing key on `quickSummaryModel` omits the inline quick-summary expansions without halting synthesis). For details on how `scoringModel` evaluates abstracts, see [Stage 3 scoring](/concepts/pipeline#stage-3-score-abstracts).
 
 ## Current lineup
 
 The model table in `utils/models.js` holds the current models of each provider, and a few backups, with their price in US dollars per million tokens (MTok) as of the `2026-12-25` snapshot. The tables below give list prices. When a provider offers a time-limited promotional rate, the table stores the promotional price with its expiration date, and cost estimates use whichever rate applies on the date of the run.
 
-The role column says how Aparture uses each model. It follows the providers' own model-choice pages, read on 2026-12-25 ([Anthropic](https://platform.claude.com/docs/en/about-claude/models/choosing-a-model), [OpenAI](https://developers.openai.com/api/docs/models), and [Google](https://aistudio.google.com/docs/choosing-a-model)):
+The role column says how Aparture uses each model. It follows the providers' own model-choice pages, read on 2026-12-25 ([Anthropic](https://platform.claude.com/docs/en/about-claude/models/choosing-a-model), [OpenAI](https://developers.openai.com/api/docs/models), [Google](https://aistudio.google.com/docs/choosing-a-model), and [xAI](https://docs.grok.com/developers/models)):
 
 - **Flagship**: the strongest choice, for the stages that matter most.
 - **Main**: recommended for most work.
@@ -74,6 +74,17 @@ Gemini models use thinking tokens by default, which Google bills at the output t
 
 Aparture sets two more options on every Gemini request. It asks for the embedded text of each PDF together with the page images, because Helium reads only the images by default. It also turns off prompt-cache writes, which Google bills on these models from 2027-01-12 (see [Google setup](/getting-started/api-keys-google#per-model-pricing)).
 
+### xAI (Grok)
+
+| User-facing ID | API ID     | Role  | Input / Output | Cached input | Context |
+| -------------- | ---------- | ----- | -------------- | ------------ | ------- |
+| `grok-4.7`     | `grok-4.7` | Main  | $2 / $6        | $0.50        | 500K    |
+| `grok-4.3`     | `grok-4.3` | Small | $1.25 / $2.50  | $0.20        | 1M      |
+
+xAI recommends Grok 4.7 for all text work and offers no low-cost model. Grok 4.3 takes the small role because it costs less and reasons less by default. When a prompt reaches 200K tokens, both models bill the whole request at twice these rates. Reasoning cannot be turned off on Grok 4.7, and reasoning tokens bill as output.
+
+Aparture converts each PDF to page text and page images for Grok, because the Grok API only searches an attached PDF (see [xAI setup](/getting-started/api-keys-xai#how-grok-reads-a-paper)).
+
 ### Models removed from the registry
 
 | Removed                                                                  | Saved configs move to |
@@ -115,16 +126,16 @@ Each stage places different demands on throughput, calibration, and long-context
 
 This table is the lineup Aparture suggests when one provider runs every stage. The Google column is the default on a new install:
 
-| Slot                        | Google          | Anthropic           | OpenAI        |
-| --------------------------- | --------------- | ------------------- | ------------- |
-| `filterModel`               | `gemini-helium` | `claude-haiku-5.5`  | `gpt-6-luna`  |
-| `scoringModel`              | `gemini-helium` | `claude-sonnet-5.6` | `gpt-6.2-sol` |
-| `postProcessingModel`       | `gemini-helium` | `claude-sonnet-5.6` | `gpt-6.2-sol` |
-| `pdfModel`                  | `gemini-helium` | `claude-opus-5.6`   | `gpt-6.2-sol` |
-| `quickSummaryModel`         | `gemini-helium` | `claude-haiku-5.5`  | `gpt-6-luna`  |
-| `briefingModel`             | `gemini-helium` | `claude-opus-5.6`   | `gpt-6.2-sol` |
-| `notebookLMModel`           | `gemini-helium` | `claude-opus-5.6`   | `gpt-6.2-sol` |
-| **100-paper reference run** | **~$1.85**      | **~$3.96**          | **~$2.14**    |
+| Slot                        | Google          | Anthropic           | OpenAI        | xAI        |
+| --------------------------- | --------------- | ------------------- | ------------- | ---------- |
+| `filterModel`               | `gemini-helium` | `claude-haiku-5.5`  | `gpt-6-luna`  | `grok-4.3` |
+| `scoringModel`              | `gemini-helium` | `claude-sonnet-5.6` | `gpt-6.2-sol` | `grok-4.7` |
+| `postProcessingModel`       | `gemini-helium` | `claude-sonnet-5.6` | `gpt-6.2-sol` | `grok-4.7` |
+| `pdfModel`                  | `gemini-helium` | `claude-opus-5.6`   | `gpt-6.2-sol` | `grok-4.7` |
+| `quickSummaryModel`         | `gemini-helium` | `claude-haiku-5.5`  | `gpt-6-luna`  | `grok-4.3` |
+| `briefingModel`             | `gemini-helium` | `claude-opus-5.6`   | `gpt-6.2-sol` | `grok-4.7` |
+| `notebookLMModel`           | `gemini-helium` | `claude-opus-5.6`   | `gpt-6.2-sol` | `grok-4.7` |
+| **100-paper reference run** | **~$1.85**      | **~$3.96**          | **~$2.14**    | **~$2.05** |
 
 ## Example configurations
 
@@ -144,7 +155,7 @@ Moving `filterModel` and `quickSummaryModel` to `claude-haiku-5.5` or `gpt-6-lun
 
 ### Mixed providers
 
-Combining all three providers lets you assign each stage to a specialized tier (requiring valid API keys for Google, Anthropic, and OpenAI):
+Combining several providers lets you assign each stage to a specialized tier (requiring valid API keys for Google, Anthropic, and OpenAI):
 
 | Slot                  | Model               |
 | --------------------- | ------------------- |
@@ -155,7 +166,7 @@ Combining all three providers lets you assign each stage to a specialized tier (
 | `briefingModel`       | `gemini-helium`     |
 | `quickSummaryModel`   | `gpt-6-luna`        |
 
-The estimated cost for the 100-paper reference run is approximately `$2.03` at list pricing, with prompt caching reducing repeated prefix costs on the Anthropic and OpenAI stages. Single-provider lineups with per-stage cost tables are detailed on the [Google](/getting-started/api-keys-google#_5-recommended-models), [Anthropic](/getting-started/api-keys-anthropic#_5-recommended-models), and [OpenAI](/getting-started/api-keys-openai#_6-recommended-models) setup pages.
+The estimated cost for the 100-paper reference run is approximately `$2.03` at list pricing, with prompt caching reducing repeated prefix costs on the Anthropic and OpenAI stages. Single-provider lineups with per-stage cost tables are detailed on the [Google](/getting-started/api-keys-google#_5-recommended-models), [Anthropic](/getting-started/api-keys-anthropic#_5-recommended-models), [OpenAI](/getting-started/api-keys-openai#_6-recommended-models), and [xAI](/getting-started/api-keys-xai#_5-recommended-models) setup pages.
 
 ## Adaptive thinking on Anthropic
 
@@ -178,6 +189,7 @@ Whenever `utils/models.js` is refreshed, older models are retired and mapped aut
 - Anthropic: [platform.claude.com/docs/en/docs/about-claude/models](https://platform.claude.com/docs/en/docs/about-claude/models)
 - OpenAI: [developers.openai.com/api/docs/pricing](https://developers.openai.com/api/docs/pricing)
 - Google: [aistudio.google.com/docs/pricing](https://aistudio.google.com/docs/pricing)
+- xAI: [docs.grok.com/developers/pricing](https://docs.grok.com/developers/pricing)
 
 ## Next
 
@@ -185,6 +197,6 @@ Continue to [The pipeline →](/concepts/pipeline) to see how each stage process
 
 Related guides:
 
-- [**API keys**](/getting-started/api-keys): Configure API keys for Anthropic, Google, and OpenAI.
+- [**API keys**](/getting-started/api-keys): Configure API keys for Anthropic, Google, OpenAI, and xAI.
 - [**Tuning the pipeline**](/using/tuning-the-pipeline): Adjust concurrency, batch sizes, candidate counts, and review gates alongside model slots.
 - [**Reading a briefing**](/using/reading-a-briefing): Inspect what `briefingModel` produces and compare configurations via Generation details.
