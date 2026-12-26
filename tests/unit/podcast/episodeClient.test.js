@@ -133,6 +133,28 @@ describe('prepareEpisode', () => {
     }
   });
 
+  it('saves a paid script again when the first save fails', async () => {
+    vi.useFakeTimers();
+    try {
+      serve(good, edited);
+      const answer = globalThis.fetch;
+      const saves = [];
+      vi.stubGlobal('fetch', async (url, init) => {
+        if (init.method === 'PUT' && saves.push(url) === 1) {
+          return Response.json({ error: 'the disk is busy' }, { status: 500 });
+        }
+        return answer(url, init);
+      });
+      const preparing = prepare();
+      await vi.runAllTimersAsync();
+      expect((await preparing).script).toEqual(edited);
+      expect(saves).toHaveLength(2);
+      expect(steps).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('holds a script whose edit failed until the reader has seen it', async () => {
     serve(good, failure);
     const prepared = await prepare();

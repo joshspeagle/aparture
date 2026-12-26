@@ -3,6 +3,7 @@
 // joins them, saves the episode, and returns it. A chapter already on disk is
 // never voiced again, and neither is a finished episode.
 
+import { sleep } from '../../lib/analyzer/rateLimit.js';
 import { checkAccessPassword } from '../../lib/auth/checkAccessPassword.js';
 import { sendProviderErrorResponse } from '../../lib/llm/ProviderError.js';
 import { sendRefusalErrorResponse } from '../../lib/llm/RefusalError.js';
@@ -20,6 +21,27 @@ import {
 } from '../../lib/podcast/store.js';
 import { chapterKey, joinChapters, voiceChapter } from '../../lib/podcast/voiceChapter.js';
 import { DEFAULT_VOICES, SPEECH_MODELS, SPEECH_VOICES } from '../../utils/speechModels.js';
+
+const NOT_SAVED = 'NOT_SAVED';
+
+// A client that asks again after a failed write would pay for the audio again,
+// so the write is repeated here. A sync or virus scan can hold a file briefly.
+async function keepPaidAudio(save) {
+  for (const waitMs of [250, 1000, 4000]) {
+    try {
+      return await save();
+    } catch {
+      await sleep(waitMs);
+    }
+  }
+  try {
+    return await save();
+  } catch (err) {
+    throw Object.assign(new Error(`the audio could not be saved: ${err.message}`), {
+      code: NOT_SAVED,
+    });
+  }
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -57,7 +79,8 @@ export default async function handler(req, res) {
     // Another tab may have replaced the script with one its reader still has
     // to look at.
     if (saved.savedAt !== savedAt) {
-      return { status: 409, body: { error: 'the script was replaced; reload the page to see it' } };
+      const error = 'the script was replaced; reload the page to see it';
+      return { status: 409, body: { error, code: 'SCRIPT_REPLACED' } };
     }
     // An episode finishes in the voices it was started with, whatever the
     // card says by then: its finished chapters are paid for.
@@ -74,7 +97,7 @@ export default async function handler(req, res) {
 
     if (!(await readPartUsage(episodeId, keyOf(chapter)))) {
       const { wav, usage } = await voiceChapter(chapter, { ...sound, apiKey: auth.apiKey });
-      await savePart(episodeId, keyOf(chapter), wav, usage);
+      await keepPaidAudio(() => savePart(episodeId, keyOf(chapter), wav, usage));
       if (!saved.voices) await saveScript(episodeId, started);
     }
 
@@ -108,6 +131,7 @@ export default async function handler(req, res) {
     console.error('[podcast-speech] failed:', err);
     if (sendRefusalErrorResponse(res, err)) return undefined;
     if (sendProviderErrorResponse(res, err)) return undefined;
-    return res.status(500).json({ error: err.message ?? 'speech generation failed' });
+    const { message = 'speech generation failed', code } = err;
+    return res.status(500).json({ error: message, ...(code === NOT_SAVED && { code }) });
   }
 }

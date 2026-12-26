@@ -135,6 +135,18 @@ describe('parseRouteError — retry classification', () => {
     expect(err.message).toBe('unprocessable');
   });
 
+  it.each([
+    [409, 'SCRIPT_REPLACED'],
+    [500, 'NOT_SAVED'],
+  ])(
+    'fails fast on a %i with the code %s, which a retry would pay for again',
+    async (status, code) => {
+      const response = Response.json({ error: 'x', code }, { status });
+      const err = await parseRouteError(response, 'google').catch((e) => e);
+      expect(isNonRetryableError(err)).toBe(true);
+    }
+  );
+
   it("surfaces the provider's own message from a JSON error body", async () => {
     const err = await catchFrom(401, {
       error: 'anthropic request failed (401)',

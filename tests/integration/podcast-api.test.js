@@ -349,8 +349,31 @@ describe('/api/podcast-speech and /api/episodes/[id]', () => {
 
   it('does not voice a script that replaced the one the reader saw', async () => {
     await put({ savedAt: '2026-12-25T13:00:00.000Z' });
-    expect((await speak(0)).status).toBe(409);
+    expect(await speak(0)).toMatchObject({ status: 409, body: { code: 'SCRIPT_REPLACED' } });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('repeats a failed save itself, and never has the client pay for the audio again', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      await put();
+      const rename = vi.spyOn(fs, 'rename').mockRejectedValueOnce(new Error('EBUSY'));
+      const saved = speak(0);
+      await vi.waitFor(() => expect(rename).toHaveBeenCalled());
+      await vi.runAllTimersAsync();
+      expect((await saved).status).toBe(200);
+
+      rename.mockRejectedValue(new Error('ENOSPC'));
+      const lost = speak(1);
+      let reply;
+      lost.then((r) => (reply = r));
+      while (!reply) await vi.runAllTimersAsync();
+      expect(reply).toMatchObject({ status: 500, body: { code: 'NOT_SAVED' } });
+      expect(reply.body.error).toContain('ENOSPC');
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps a new script waiting until a chapter in progress is saved', async () => {

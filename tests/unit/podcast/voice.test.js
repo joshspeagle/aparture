@@ -141,6 +141,7 @@ describe('voiceChapter', () => {
 
   it.each([
     ['cut off', { finishReason: 'MAX_TOKENS' }, { code: 'OUTPUT_TRUNCATED' }],
+    ['stopped for no given reason', { finishReason: 'OTHER' }, { code: 'UNUSABLE_REPLY' }],
     ['blocked', { finishReason: 'SAFETY' }, { name: 'RefusalError' }],
     ['missing', { content: { parts: [] } }, { code: 'UNUSABLE_REPLY' }],
     ['shorter than its text', speechOf(0.5), { code: 'OUTPUT_TRUNCATED' }],

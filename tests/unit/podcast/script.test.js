@@ -69,6 +69,12 @@ describe('speakableId', () => {
   });
 });
 
+it('keeps the space before a decimal without a leading zero', () => {
+  expect(toReadableText('A scatter of .5 dex , they said .')).toBe(
+    'A scatter of .5 dex, they said.'
+  );
+});
+
 describe('findUnspeakable', () => {
   it.each([
     ['$\\sigma_8$', 'a symbol'],
