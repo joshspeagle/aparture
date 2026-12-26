@@ -56,25 +56,21 @@ const JSDOM_PROJECT_INCLUDE = [
   ...NODE_PROJECT_EXCEPTIONS,
 ];
 
-const shared = {
-  setupFiles: ['./tests/setup.js'],
-  globals: true,
-};
-
+// Both projects inherit everything set at the root (plugins, alias, setup
+// file, globals); each sets only what differs.
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    alias: {
+      '@': path.resolve(__dirname, '.'),
+    },
+  },
   test: {
-    ...shared,
+    setupFiles: ['./tests/setup.js'],
+    globals: true,
     projects: [
       {
-        plugins: [react()],
-        resolve: {
-          alias: {
-            '@': path.resolve(__dirname, '.'),
-          },
-        },
         test: {
-          ...shared,
           name: 'node',
           environment: 'node',
           include: NODE_PROJECT_INCLUDE,
@@ -82,24 +78,12 @@ export default defineConfig({
         },
       },
       {
-        plugins: [react()],
-        resolve: {
-          alias: {
-            '@': path.resolve(__dirname, '.'),
-          },
-        },
         test: {
-          ...shared,
           name: 'jsdom',
           environment: 'jsdom',
           include: JSDOM_PROJECT_INCLUDE,
         },
       },
     ],
-  },
-  resolve: {
-    alias: {
-      '@': path.resolve(__dirname, '.'),
-    },
   },
 });

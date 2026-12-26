@@ -8,6 +8,14 @@ updates:
       interval: weekly
     open-pull-requests-limit: 3
     groups:
+      # Each pair pins its partner's version, so `npm ci` fails when only one
+      # of them moves to a new major.
+      react-major:
+        patterns: [react, react-dom]
+        update-types: [major]
+      vitest-major:
+        patterns: [vitest, '@vitest/*']
+        update-types: [major]
       minor-and-patch:
         update-types: [minor, patch]
     ignore:
