@@ -23,13 +23,32 @@ const guideSidebar = [
   },
 ];
 
+// GitHub Pages deployment base path (set to '/' for custom domain)
+const base = '/aparture/';
+
 export default defineConfig({
   title: 'Aparture',
   description:
     "Aparture reads the day's arXiv against a research profile you write and produces one briefing, with every citation checked against the papers it was given.",
 
-  // GitHub Pages deployment base path (set to '/' for custom domain)
-  base: '/aparture/',
+  base,
+
+  // Tab icons and the preview card for shared links. VitePress does not
+  // prepend `base` to head tags, so the icon paths add it.
+  head: [
+    ['link', { rel: 'icon', href: `${base}favicon.ico`, sizes: '32x32' }],
+    ['link', { rel: 'icon', href: `${base}icon.svg`, type: 'image/svg+xml' }],
+    ['meta', { property: 'og:title', content: 'Aparture' }],
+    ['meta', { property: 'og:description', content: 'Bringing the arXiv into focus' }],
+    [
+      'meta',
+      {
+        property: 'og:image',
+        content: 'https://joshspeagle.github.io/aparture/social-card.png',
+      },
+    ],
+    ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
+  ],
 
   // Enable dark mode toggle
   appearance: 'dark',
@@ -69,6 +88,7 @@ export default defineConfig({
                 { text: 'Anthropic', link: '/getting-started/api-keys-anthropic' },
                 { text: 'Google AI', link: '/getting-started/api-keys-google' },
                 { text: 'OpenAI', link: '/getting-started/api-keys-openai' },
+                { text: 'xAI (Grok)', link: '/getting-started/api-keys-xai' },
               ],
             },
             { text: 'Verify your setup', link: '/getting-started/verify-setup' },

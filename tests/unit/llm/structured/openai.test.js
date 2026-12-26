@@ -180,7 +180,7 @@ describe('parseOpenAIResponsesResponse', () => {
       output: [{ type: 'message', content: [{ type: 'output_text', text: 'not json' }] }],
     };
     expect(() => parseOpenAIResponsesResponse(response, { expectStructured: true })).toThrow(
-      /failed to parse OpenAI Responses structured output/
+      /failed to parse openai Responses structured output/
     );
   });
 });

@@ -9,6 +9,7 @@ describe('isPlausibleApiKey', () => {
     expect(isPlausibleApiKey('google', `AIza${'d'.repeat(35)}`)).toBe(true);
     // AI Studio's newer auth keys do not start with AIza.
     expect(isPlausibleApiKey('google', `XY.Zb8${'e'.repeat(44)}_-`)).toBe(true);
+    expect(isPlausibleApiKey('xai', `xai-${'f'.repeat(80)}`)).toBe(true);
   });
 
   it('rejects junk, empty and non-string keys', () => {
@@ -20,9 +21,10 @@ describe('isPlausibleApiKey', () => {
   it('rejects a key shaped for a different provider', () => {
     expect(isPlausibleApiKey('anthropic', `AIza${'d'.repeat(35)}`)).toBe(false);
     expect(isPlausibleApiKey('google', `sk-ant-api03-${'a'.repeat(40)}`)).toBe(false);
+    expect(isPlausibleApiKey('google', `xai-${'f'.repeat(80)}`)).toBe(false);
   });
 
   it('rejects unknown providers', () => {
-    expect(isPlausibleApiKey('xai', `sk-${'a'.repeat(40)}`)).toBe(false);
+    expect(isPlausibleApiKey('bogus', `sk-${'a'.repeat(40)}`)).toBe(false);
   });
 });

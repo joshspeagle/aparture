@@ -75,6 +75,7 @@ describe.each([
   ['Anthropic', 'getting-started/api-keys-anthropic.md'],
   ['OpenAI', 'getting-started/api-keys-openai.md'],
   ['Google', 'getting-started/api-keys-google.md'],
+  ['xAI', 'getting-started/api-keys-xai.md'],
 ])('%s setup page', (provider, file) => {
   const page = read(file);
 

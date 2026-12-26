@@ -1,7 +1,7 @@
 // Fallback JSON extractor for LLM outputs that wrap the payload in prose or
 // markdown fences. Used only when the provider did not return native
 // structured output (`result.structured` is undefined). With provider-native
-// structured output + strict schemas, all three providers produce clean JSON,
+// structured output + strict schemas, every provider produces clean JSON,
 // so this path is a belt-and-suspenders safety net.
 //
 // The old implementation used `/(\[[\s\S]*\]|\{[\s\S]*\})/` which is greedy:
