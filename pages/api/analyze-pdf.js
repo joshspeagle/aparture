@@ -181,13 +181,8 @@ async function fetchDirect(pdfUrl) {
 // so they reach the client's retry ladder with their own status.
 async function downloadPDF(pdfUrl) {
   console.log('Downloading PDF from:', pdfUrl);
-  let result = await fetchDirect(pdfUrl);
-  if (result.retryAfterMs !== undefined) {
-    console.warn(
-      `arXiv ${result.status} on direct fetch (retry-after ${result.retryAfterMs}ms); waiting and retrying once...`
-    );
-    result = await fetchDirect(pdfUrl);
-  }
+  // The client decides whether to try again (callWithRetries).
+  const result = await fetchDirect(pdfUrl);
   if (!result.bytes) {
     throw downloadError(`Failed to download PDF: HTTP ${result.status}`, result);
   }
@@ -208,7 +203,7 @@ async function downloadPDF(pdfUrl) {
 }
 
 // JSON schema for the PDF analysis response. Portable subset only; value
-// constraints (minimum length, score range) enforced in validatePDFAnalysisResponse.
+// constraints (non-empty summary, score range) enforced in validatePDFAnalysisResponse.
 function pdfAnalysisJsonSchema() {
   return {
     type: 'object',
@@ -276,29 +271,22 @@ function validatePDFAnalysisResponse(parsed) {
     return { isValid: false, errors: ['Response is not a JSON object'] };
   }
 
+  // Short text is a valid answer ("None stated."), so no length is asked for.
+  // A second call would read the whole PDF again.
   const errors = [];
-  const requiredFields = [
-    'summary',
-    'keyFindings',
-    'methodology',
-    'limitations',
-    'relevanceAssessment',
-    'updatedScore',
-  ];
-
-  requiredFields.forEach((field) => {
-    if (!(field in parsed)) {
-      errors.push(`Missing required field: ${field}`);
-    } else if (field === 'updatedScore') {
-      if (typeof parsed[field] !== 'number' || parsed[field] < 0 || parsed[field] > 10) {
-        errors.push(`updatedScore must be a number between 0 and 10`);
-      }
-    } else {
-      if (typeof parsed[field] !== 'string' || parsed[field].length < 20) {
-        errors.push(`${field} must be a string with meaningful content`);
-      }
-    }
-  });
+  if (typeof parsed.summary !== 'string' || parsed.summary.trim() === '') {
+    errors.push('summary must be a non-empty string');
+  }
+  for (const field of ['keyFindings', 'methodology', 'limitations', 'relevanceAssessment']) {
+    if (typeof parsed[field] !== 'string') errors.push(`${field} must be a string`);
+  }
+  if (
+    typeof parsed.updatedScore !== 'number' ||
+    parsed.updatedScore < 0 ||
+    parsed.updatedScore > 10
+  ) {
+    errors.push('updatedScore must be a number between 0 and 10');
+  }
 
   return { isValid: errors.length === 0, errors };
 }
@@ -539,12 +527,12 @@ export default async function handler(req, res) {
       }
     }
 
-    // Final validation — fail hard so the client's makeRobustAPICall triggers
-    // its retry loop instead of silently accepting bad data.
+    // The corrective call above is the only retry an invalid reply gets.
     const finalValidation = validatePDFAnalysisResponse(parsed);
     if (!finalValidation.isValid) {
       return res.status(502).json({
         error: 'PDF analysis validation failed after correction',
+        code: 'VALIDATION_FAILED',
         errors: finalValidation.errors,
         rawResponse: responseText,
       });

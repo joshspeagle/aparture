@@ -38,6 +38,7 @@ function setupStore({ seenPapersIndex = {}, seenPapersReady = true, removeDuplic
       config: {
         selectedCategories: ['cs.AI'],
         useQuickFilter: false,
+        maxRetries: 0,
         pauseAfterFilter: false,
         pauseBeforeBriefing: false,
         enableScorePostProcessing: false,
