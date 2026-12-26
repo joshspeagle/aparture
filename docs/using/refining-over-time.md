@@ -42,7 +42,7 @@ Each run forms part of a closed-loop cycle in which your profile guides the dail
 
 ## What the flow sees
 
-The <span class="ui-action">Suggest improvements →</span> button appears both at the top of the Feedback panel beneath every briefing and inside its own card on the Profile page. Clicking either button opens the suggestion dialog, which lists all pending feedback events (every event not yet incorporated into your profile) with individual checkboxes enabled by default. Events recorded during test runs are excluded automatically.
+The <span class="ui-action">Suggest improvements →</span> button appears both at the top of the Feedback panel beneath every briefing and inside its own card on the Profile page. Clicking either button opens the suggestion dialog, which lists all pending feedback events (every event not yet incorporated into your profile) with individual checkboxes enabled by default. Events recorded during test runs are excluded automatically. Both buttons are disabled while the Profile page holds unsaved text, because accepting a change replaces the text in the editor.
 
 ![The Suggest profile improvements dialog displays a checklist of recent feedback events with checkboxes, an optional guidance text box, and Cancel and Generate suggestion buttons.](/screenshots/suggest-dialog.png)
 
@@ -59,6 +59,8 @@ When you click <span class="ui-action">Generate suggestion</span>, the refinemen
 - **Answers to editor questions**: All pending answers in a dedicated `ANSWERS TO THE EDITOR'S QUESTIONS` section, each paired with the question text and the cited papers that prompted it.
 - **Recently rejected diffs**: Up to the 10 most recent changes you rejected in earlier refinement rounds, accompanied by an instruction not to propose them again unless newer feedback justifies reconsidering them.
 - **Per-call guidance**: Any one-time steering instruction you enter at the top of the dialog.
+
+Proposed changes are kept until you apply or reject them. If you close the dialog first, the <span class="ui-action">Suggest improvements →</span> button and the notification card under the latest briefing open the same proposals again at no cost. To ask the model again, click <span class="ui-action">New suggestion</span> in the dialog. A proposal whose text has since left your profile is shown but cannot be selected, and the feedback behind it stays pending.
 
 ## Automatic proposals
 
@@ -143,7 +145,7 @@ Close the dialog and allow additional feedback to accumulate; all pending events
 
 Every accepted suggestion round records a `suggested` entry in your profile history containing the prior profile text, prior editorial notes, timestamp, line-diff counts, and combined rationale (such as _"3 of 5 changes accepted"_).
 
-To inspect or roll back a refinement pass, open the <span class="ui-action">Profile</span> view and expand <span class="ui-action">History</span> beneath the editor. Clicking any entry reveals its line-by-line diff and full prior text, and clicking <span class="ui-action">Revert</span> restores that snapshot. Reverting archives your current profile before restoring the earlier text and automatically resets any feedback events incorporated by the reverted revisions back to **pending** status. The history retains up to 20 revisions, and <span class="ui-action">Clear history</span> purges old snapshots without altering your active profile (see [Writing a good profile → Versioned history and rollback](/using/writing-a-profile#versioned-history-and-rollback)).
+To inspect or roll back a refinement pass, open the <span class="ui-action">Profile</span> view and expand <span class="ui-action">History</span> beneath the editor. Clicking any entry reveals its line-by-line diff and full prior text, and clicking <span class="ui-action">Revert</span> restores that snapshot. Save or discard unsaved text in the editor before you revert. Reverting archives your current profile before restoring the earlier text and automatically resets any feedback events incorporated by the reverted revisions back to **pending** status. The history retains up to 20 revisions, and <span class="ui-action">Clear history</span> purges old snapshots without altering your active profile (see [Writing a good profile → Versioned history and rollback](/using/writing-a-profile#versioned-history-and-rollback)).
 
 ## When to run it
 

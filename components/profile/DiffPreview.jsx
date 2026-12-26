@@ -36,6 +36,37 @@ export function applyAll(baseText, changes, acceptedIds) {
   return text;
 }
 
+/**
+ * Why a proposal can no longer be applied, or null when it can. Proposals are
+ * kept until the reader decides, and the profile can change before that.
+ */
+export function outdatedReason(change, currentProfile, notes) {
+  if (change.note) {
+    return change.note.action === 'add' || notes.some((n) => n.id === change.noteId)
+      ? null
+      : 'This change cannot be applied because the note no longer exists.';
+  }
+  return applyProposalEdit(currentProfile ?? '', change.edit) === null
+    ? 'This change cannot be applied because the text it refers to is no longer in your profile.'
+    : null;
+}
+
+function OutdatedNote({ children }) {
+  return (
+    <span
+      style={{
+        display: 'block',
+        marginTop: '4px',
+        fontFamily: 'var(--aparture-font-sans)',
+        fontSize: 'var(--aparture-text-xs)',
+        color: 'var(--aparture-warning-text)',
+      }}
+    >
+      {children}
+    </span>
+  );
+}
+
 function editTypeLabel(type) {
   if (type === 'replace') return 'Replace';
   if (type === 'insert') return 'Insert';
@@ -43,7 +74,7 @@ function editTypeLabel(type) {
   return type;
 }
 
-function ChangeCard({ change, checked, onToggle }) {
+function ChangeCard({ change, outdated, checked, onToggle }) {
   const { edit, rationale } = change;
   const showAnchor = edit.type !== 'insert';
   const showContent = edit.type !== 'delete' && edit.content;
@@ -58,13 +89,14 @@ function ChangeCard({ change, checked, onToggle }) {
         borderLeft: `3px solid ${checked ? 'var(--aparture-accent)' : 'var(--aparture-hairline)'}`,
         borderRadius: '4px',
         background: checked ? 'rgba(34, 197, 94, 0.04)' : 'var(--aparture-surface)',
-        cursor: 'pointer',
+        cursor: outdated ? 'default' : 'pointer',
         alignItems: 'flex-start',
       }}
     >
       <input
         type="checkbox"
         checked={checked}
+        disabled={Boolean(outdated)}
         onChange={onToggle}
         style={{ marginTop: '4px', accentColor: 'var(--aparture-accent)' }}
       />
@@ -140,6 +172,7 @@ function ChangeCard({ change, checked, onToggle }) {
         >
           {rationale}
         </div>
+        {outdated && <OutdatedNote>{outdated}</OutdatedNote>}
       </div>
     </label>
   );
@@ -152,7 +185,7 @@ const NOTE_ACTION_LABELS = {
 };
 
 // One proposed editorial-note change: what it adds, or what it replaces.
-function NoteChangeCard({ change, before, checked, onToggle }) {
+function NoteChangeCard({ change, before, outdated, checked, onToggle }) {
   const { action, scope, text } = change.note ?? {};
   const label = (NOTE_ACTION_LABELS[action] ?? (() => 'Change a note'))(scope);
   return (
@@ -166,12 +199,13 @@ function NoteChangeCard({ change, before, checked, onToggle }) {
         background: 'var(--aparture-surface)',
         border: '1px solid var(--aparture-hairline)',
         borderRadius: '4px',
-        cursor: 'pointer',
+        cursor: outdated ? 'default' : 'pointer',
       }}
     >
       <input
         type="checkbox"
         checked={checked}
+        disabled={Boolean(outdated)}
         onChange={onToggle}
         aria-label={label}
         style={{ marginTop: '4px', accentColor: 'var(--aparture-accent)' }}
@@ -197,6 +231,7 @@ function NoteChangeCard({ change, before, checked, onToggle }) {
         <span style={{ color: 'var(--aparture-mute)', fontStyle: 'italic' }}>
           {change.rationale}
         </span>
+        {outdated && <OutdatedNote>{outdated}</OutdatedNote>}
       </div>
     </label>
   );
@@ -227,9 +262,10 @@ export default function DiffPreview({
     () => (Array.isArray(noteChanges) ? noteChanges : []),
     [noteChanges]
   );
-  const [acceptedIds, setAcceptedIds] = useState(
-    () => new Set([...safeChanges, ...safeNoteChanges].map((c) => c.id))
-  );
+  const allChanges = [...safeChanges, ...safeNoteChanges];
+  const reasons = new Map(allChanges.map((c) => [c.id, outdatedReason(c, currentProfile, notes)]));
+  const applicable = allChanges.filter((c) => !reasons.get(c.id));
+  const [acceptedIds, setAcceptedIds] = useState(() => new Set(applicable.map((c) => c.id)));
 
   const cumulative = useMemo(
     () => applyAll(currentProfile ?? '', safeChanges, acceptedIds),
@@ -245,18 +281,17 @@ export default function DiffPreview({
     });
   };
 
-  const allChanges = [...safeChanges, ...safeNoteChanges];
-  const selectAll = () => setAcceptedIds(new Set(allChanges.map((c) => c.id)));
+  const selectAll = () => setAcceptedIds(new Set(applicable.map((c) => c.id)));
   const selectNone = () => setAcceptedIds(new Set());
 
   const count = acceptedIds.size;
-  const total = allChanges.length;
+  const total = applicable.length;
   const profileCount = safeChanges.filter((c) => acceptedIds.has(c.id)).length;
   const canApply = count > 0;
 
   const handleApply = () => {
     if (!onApply) return;
-    const orderedIds = allChanges.filter((c) => acceptedIds.has(c.id)).map((c) => c.id);
+    const orderedIds = applicable.filter((c) => acceptedIds.has(c.id)).map((c) => c.id);
     onApply({ acceptedIds: orderedIds, resultText: cumulative });
   };
 
@@ -294,6 +329,7 @@ export default function DiffPreview({
           <ChangeCard
             key={c.id}
             change={c}
+            outdated={reasons.get(c.id)}
             checked={acceptedIds.has(c.id)}
             onToggle={() => toggle(c.id)}
           />
@@ -303,6 +339,7 @@ export default function DiffPreview({
             key={c.id}
             change={c}
             before={notes.find((n) => n.id === c.noteId)?.text ?? null}
+            outdated={reasons.get(c.id)}
             checked={acceptedIds.has(c.id)}
             onToggle={() => toggle(c.id)}
           />
@@ -396,9 +433,11 @@ export default function DiffPreview({
               Cancel
             </Button>
           )}
-          {count === 0 && total > 0 && (
+          {count === 0 && allChanges.length > 0 && (
             <Button variant="secondary" onClick={handleRejectAll}>
-              Reject all {total} {total === 1 ? 'change' : 'changes'}
+              {total === 0
+                ? 'Discard proposals'
+                : `Reject all ${total} ${total === 1 ? 'change' : 'changes'}`}
             </Button>
           )}
           <Button variant="primary" onClick={handleApply} disabled={!canApply}>

@@ -238,11 +238,11 @@ Run the [API Setup Check](/getting-started/verify-setup#step-0-api-setup-check-f
 
 ### Briefing disk writes failing
 
-```
-[useBriefing] failed to persist briefing to disk: <reason>
-```
+> The briefing of 2026-12-25 is not saved to disk. The last attempt failed with "HTTP 500: …".
 
-Each completed briefing is written to `reports/briefings/<id>.json` via `POST /api/briefings`. Even if the disk write fails, the briefing remains in browser state for the current session; however, refreshing the page or loading the briefing from history later will show a placeholder if the file could not be written to disk.
+Each completed briefing is written to `reports/briefings/<id>.json` via `POST /api/briefings`, with up to three attempts of at most 30 seconds each. If every attempt fails, this notice stays above every page. The briefing remains readable from the sidebar because the browser keeps its own copy (`aparture-briefings-unsaved` in `localStorage`), and later briefings do not replace that copy. Aparture tries the save again when the page loads and when you click <span class="ui-action">Try again</span>.
+
+The papers of an unsaved briefing are not yet marked as seen, and its announcements do not count as covered, so a run started before the save succeeds can include them again.
 
 Check these common causes:
 
@@ -251,10 +251,16 @@ Check these common causes:
 - **Invalid `APARTURE_REPORTS_DIR`:** Unset `APARTURE_REPORTS_DIR` or verify that its target directory exists and is writable.
 - **`ACCESS_PASSWORD` mismatch:** If the server log shows `401 Invalid password` on `POST /api/briefings`, restart `npm run dev` and re-authenticate.
 
+### A briefing that does not open
+
+- **"This briefing could not be loaded."** The request failed for a reason that says nothing about the file, such as a stopped server or a locked file. The file is unchanged. Click <span class="ui-action">Try again</span>.
+- **"This briefing isn't on disk."** The sidebar lists a briefing whose file is missing. <span class="ui-action">Remove from list</span> takes it off the sidebar and deletes nothing from disk.
+- **"This page could not be displayed because of an error."** The file holds data in a form that the page cannot show. The other pages keep working, and the sidebar stays available.
+
 ### Session disk writes failing
 
 ```
-[useAnalyzerPersistence] failed to persist session to disk: <reason>
+[useAnalyzerPersistence] cold session POST failed (attempt 1/3): <reason>
 ```
 
 Full analyzer session state (`allPapers`, `scoredPapers`, and filter verdicts) is saved to `reports/sessions/<sessionId>.json` via `POST /api/sessions` on each debounced update, while browser `localStorage` (`arxivAnalyzerState`) stores a compact summary (`config`, the top-30 `finalRanking`, and filter counts) so the live UI continues operating even if disk writes fail. Restoring the full paper list after a browser refresh requires the disk file, so resolve any permission, disk-space, `APARTURE_REPORTS_DIR`, or `ACCESS_PASSWORD` issues using the steps above.
@@ -263,7 +269,7 @@ Full analyzer session state (`allPapers`, `scoredPapers`, and filter verdicts) i
 
 Exceeding the browser's `localStorage` quota never aborts a pipeline run because heavy fields live on disk, the hot `arxivAnalyzerState` summary stays under ~600 KB, and `safeSetItem` automatically trims older entries and logs a single `console.warn` if storage is full.
 
-If the warning persists across runs because of a legacy `arxivAnalyzerState` entry from an older version, clear it in the browser DevTools console by running `localStorage.removeItem('arxivAnalyzerState')` and refreshing the page.
+If the warning persists across runs because of a legacy `arxivAnalyzerState` entry from an older version, clear it in the browser DevTools console by running `localStorage.removeItem('arxivAnalyzerState')` and refreshing the page. This key also holds your Settings, which return to their defaults, so note your categories and model choices first.
 
 ### arXiv rate limits
 

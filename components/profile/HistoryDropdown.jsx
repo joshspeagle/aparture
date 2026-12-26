@@ -209,7 +209,7 @@ function NoteDiff({ notes }) {
   );
 }
 
-function RevisionList({ revisions, currentContent, currentNotes, onRevert }) {
+function RevisionList({ revisions, currentContent, currentNotes, onRevert, revertDisabled }) {
   const [expandedId, setExpandedId] = useState(null);
   const changes = useChanges(revisions, currentContent, currentNotes);
 
@@ -305,6 +305,7 @@ function RevisionList({ revisions, currentContent, currentNotes, onRevert }) {
               <Button
                 variant="secondary"
                 onClick={() => onRevert(rev.createdAt)}
+                disabled={revertDisabled}
                 aria-label="Revert to the text before this change"
                 title="Revert to the text before this change"
                 style={{
@@ -374,6 +375,8 @@ export default function HistoryDropdown({
   currentContent,
   currentNotes = [],
   onRevert,
+  // True while the editor holds unsaved text, which a revert would replace.
+  revertDisabled = false,
   onClearHistory,
 }) {
   const [open, setOpen] = useState(false);
@@ -472,11 +475,17 @@ export default function HistoryDropdown({
                 </button>
               )}
             </div>
+            {revertDisabled && (
+              <p style={{ fontSize: 'var(--aparture-text-xs)', color: 'var(--aparture-mute)' }}>
+                Save or discard your unsaved changes before you revert.
+              </p>
+            )}
             <RevisionList
               revisions={revisions}
               currentContent={currentContent}
               currentNotes={currentNotes}
               onRevert={onRevert}
+              revertDisabled={revertDisabled}
             />
           </>
         )}

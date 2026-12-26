@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import Button from '../ui/Button.jsx';
+import { useSaveGateDrafts } from './GateDrafts.jsx';
 
 // Visually hidden but read by screen readers.
 const srOnly = {
@@ -25,6 +26,12 @@ export default function ReviewGateBanner({
   onSkipRemaining,
   children,
 }) {
+  const saveDrafts = useSaveGateDrafts();
+  const leaveBy = (action) => () => {
+    saveDrafts();
+    action?.();
+  };
+
   // A gate appears below everything the run has produced so far, often
   // thousands of pixels down. Bring it into view once, when it appears, and
   // announce it, so the pause is noticed instead of looking like a stall.
@@ -94,7 +101,7 @@ export default function ReviewGateBanner({
           <button
             type="button"
             className="touch-target"
-            onClick={onSkipRemaining}
+            onClick={leaveBy(onSkipRemaining)}
             style={{
               background: 'transparent',
               border: 'none',
@@ -108,7 +115,7 @@ export default function ReviewGateBanner({
             Skip remaining gates this run
           </button>
         )}
-        <Button variant="primary" className="touch-target" onClick={onContinue}>
+        <Button variant="primary" className="touch-target" onClick={leaveBy(onContinue)}>
           {continueLabel}
         </Button>
       </div>

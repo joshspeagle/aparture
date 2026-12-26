@@ -203,6 +203,7 @@ Each named profile stores an independent snapshot of your profile text and [edit
 - <span class="ui-action">Save changes</span> writes edits (as well as accepted suggestions and reverts) directly into the currently active profile.
 - <span class="ui-action">Save as…</span> duplicates the current text and editorial notes under a new name and activates the new copy while leaving the original profile unchanged. Duplicate profile names are rejected to prevent accidental overwrites.
 - Selecting a different profile in the dropdown loads its text and editorial notes into the workspace while preserving your outgoing profile snapshot and logging the switch in revision history.
+- <span class="ui-action">Delete</span> removes the active profile after a confirmation and activates the next one. The deleted text stays in the revision history until 20 later changes replace it.
 
 Each pipeline run evaluates only the single currently active profile, and all named profiles share one unified feedback stream of stars, dismissals, and comments.
 

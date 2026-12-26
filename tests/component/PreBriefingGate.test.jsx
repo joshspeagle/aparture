@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import PreBriefingGate from '../../components/shell/PreBriefingGate.jsx';
+import RankedPaperCard from '../../components/results/RankedPaperCard.jsx';
 
 const mkPaper = (id) => ({ id, arxivId: id, title: `Paper ${id}` });
 const renderPaperCard = (p) => <div data-testid={`paper-${p.id}`}>{p.title}</div>;
@@ -43,6 +44,49 @@ describe('PreBriefingGate', () => {
     fireEvent.click(screen.getByRole('button', { name: /Skip remaining gates/i }));
     expect(onSkip).toHaveBeenCalled();
   });
+
+  it.each([/Continue to briefing/, /Skip remaining gates/])(
+    'typed text is saved before %s leaves the gate',
+    (name) => {
+      const calls = [];
+      const paper = {
+        id: 'a',
+        title: 'Paper a',
+        authors: ['A'],
+        published: '2026-12-24',
+        abstract: '',
+        relevanceScore: 5,
+      };
+      render(
+        <PreBriefingGate
+          {...base}
+          onAddGeneralComment={(text) => calls.push(text)}
+          onContinueAfterReview={() => calls.push('left')}
+          onSkipRemainingGates={() => calls.push('left')}
+          results={{ allAnalyzedPapers: [], finalRanking: [] }}
+        >
+          <RankedPaperCard
+            paper={{ ...paper, deepAnalysis: { summary: 's' } }}
+            idx={1}
+            showDeepAnalysis
+            onComment={(_, text) => calls.push(text)}
+          />
+        </PreBriefingGate>
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Add a comment/ }));
+      fireEvent.change(screen.getByLabelText('General comment'), {
+        target: { value: ' Lead with diffusion ' },
+      });
+      fireEvent.click(screen.getByTitle('Leave a comment on this paper'));
+      fireEvent.change(screen.getByLabelText('Comment on this paper'), {
+        target: { value: 'A sleeper' },
+      });
+      fireEvent.click(screen.getByRole('button', { name }));
+      expect(calls).toHaveLength(3);
+      expect(calls).toEqual(expect.arrayContaining(['Lead with diffusion', 'A sleeper']));
+      expect(calls.at(-1)).toBe('left');
+    }
+  );
 
   it('shows the expander only when there are cut papers', () => {
     const { rerender } = render(

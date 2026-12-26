@@ -199,6 +199,100 @@ describe('useBriefing', () => {
     expect(result.current.current.briefing.executiveSummary).toBe('B');
   });
 
+  it('deleting the last briefing is saved, so it does not return on reload', async () => {
+    const { result, unmount } = renderHook(() => useBriefing());
+    await act(async () => {
+      await result.current.saveBriefing('2026-04-16', makeBriefing('only'));
+    });
+    await act(async () => result.current.deleteBriefing(result.current.current.id));
+    unmount();
+    expect(renderHook(() => useBriefing()).result.current.history).toEqual([]);
+  });
+
+  describe('while the first save to disk is still under way', () => {
+    // Each POST waits for answer(ok); requests lists "METHOD body" of all.
+    let requests;
+    let answer;
+    const storedUnsaved = () => JSON.parse(localStorage.getItem('aparture-briefings-unsaved'));
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      requests = [];
+      vi.spyOn(global, 'fetch').mockImplementation(async (url, init = {}) => {
+        requests.push({ method: init.method ?? 'GET', body: init.body });
+        const ok =
+          init.method === 'POST' ? await new Promise((resolve) => (answer = resolve)) : true;
+        return { ok, status: ok ? 200 : 500, json: async () => ({}) };
+      });
+    });
+    afterEach(() => vi.useRealTimers());
+
+    const startSave = async () => {
+      const view = renderHook(() => useBriefing());
+      await act(async () => {
+        view.result.current.saveBriefing('2026-04-16', makeBriefing('text'));
+      });
+      return view;
+    };
+    const respond = (ok) =>
+      act(async () => {
+        answer(ok);
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+    const methods = () => requests.map((r) => r.method);
+
+    it('a closed tab keeps the briefing, and the reader hears of it on the next load', async () => {
+      const { result, unmount } = await startSave();
+      expect(result.current.unsaved).toEqual([]);
+      unmount();
+      const reopened = renderHook(() => useBriefing()).result;
+      expect(reopened.current.unsaved.map((b) => b.briefing.executiveSummary)).toEqual(['text']);
+    });
+
+    it('is announced once every attempt has failed', async () => {
+      const { result } = await startSave();
+      await respond(false);
+      await respond(false);
+      expect(result.current.unsaved).toEqual([]);
+      await respond(false);
+      expect(result.current.unsaved).toHaveLength(1);
+    });
+
+    it('archiving reaches the unsaved copy and the file', async () => {
+      const { result } = await startSave();
+      await act(async () => result.current.toggleArchive(result.current.current.id));
+      expect(storedUnsaved()[0].archived).toBe(true);
+      await respond(true);
+      expect(methods()).toEqual(['POST', 'PATCH', 'PATCH']);
+      expect(JSON.parse(requests[2].body).patch).toEqual({ archived: true });
+      expect(storedUnsaved()).toEqual([]);
+    });
+
+    it.each([
+      ['a failed attempt is not repeated', false, ['POST', 'DELETE']],
+      ['a file written after the deletion is deleted too', true, ['POST', 'DELETE', 'DELETE']],
+    ])('deleting leaves nothing behind: %s', async (_, ok, expected) => {
+      const { result } = await startSave();
+      await act(async () => result.current.deleteBriefing(result.current.current.id));
+      expect(storedUnsaved()).toEqual([]);
+      await respond(ok);
+      expect(methods()).toEqual(expected);
+      expect(storedUnsaved()).toEqual([]);
+    });
+
+    it('a briefing deleted while another is retried does not come back', async () => {
+      const entry = (id) => ({ id, date: '2026-04-16', timestamp: 1, archived: false });
+      localStorage.setItem('aparture-briefings-unsaved', JSON.stringify([entry('a'), entry('b')]));
+      const { result } = renderHook(() => useBriefing());
+      await act(async () => void result.current.retryUnsaved());
+      await act(async () => result.current.deleteBriefing('b'));
+      await respond(true);
+      expect(methods()).toEqual(['POST', 'DELETE']);
+      expect(storedUnsaved()).toEqual([]);
+    });
+  });
+
   it('deleteBriefing persists to localStorage', async () => {
     const { result } = renderHook(() => useBriefing());
     let id;
@@ -447,6 +541,34 @@ describe('useBriefing', () => {
       expect(callCount).toBeGreaterThan(2); // full attempt + stripped retry for both keys
     });
 
+    it('unsaved briefings lose their heavy fields oldest first, and only as many as needed', async () => {
+      vi.spyOn(global, 'fetch').mockResolvedValue({
+        ok: false,
+        status: 413,
+        json: async () => ({}),
+      });
+      setItemSpy.mockImplementation(function (key, value) {
+        if (key === 'aparture-briefings-unsaved' && value.split('fullReportsById').length > 3) {
+          throw new DOMException('full', 'QuotaExceededError');
+        }
+        return realSetItem.call(this, key, value);
+      });
+      const { result } = renderHook(() => useBriefing());
+      for (const day of ['14', '15', '16']) {
+        await act(async () => {
+          await result.current.saveBriefing(`2026-04-${day}`, makeBriefing(), null, {
+            fullReportsById: { a: 'report' },
+          });
+        });
+      }
+      const stored = JSON.parse(localStorage.getItem('aparture-briefings-unsaved'));
+      expect(stored.map((b) => [b.date, 'fullReportsById' in b])).toEqual([
+        ['2026-04-16', true],
+        ['2026-04-15', true],
+        ['2026-04-14', false],
+      ]);
+    });
+
     it('re-throws non-quota errors', async () => {
       setItemSpy.mockImplementation(() => {
         const err = new Error('permission denied');
@@ -640,14 +762,17 @@ describe('useBriefing', () => {
       expect(loaded).toBeNull();
     });
 
-    it('returns null on network error', async () => {
-      fetchSpy.mockRejectedValueOnce(new Error('network down'));
-      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // null means "no such file", after which the app offers removal.
+    it('throws on a network or server error, which says nothing about the file', async () => {
       const { result } = renderHook(() => useBriefing({ password: 'test-pw' }));
-      const loaded = await result.current.loadBriefing('any');
-      expect(loaded).toBeNull();
-      expect(warnSpy).toHaveBeenCalled();
-      warnSpy.mockRestore();
+      fetchSpy.mockRejectedValueOnce(new Error('network down'));
+      await expect(result.current.loadBriefing('any')).rejects.toThrow('network down');
+      fetchSpy.mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: async () => ({ error: 'EBUSY' }),
+      });
+      await expect(result.current.loadBriefing('any')).rejects.toThrow('HTTP 500: EBUSY');
     });
 
     it('skips the fast path and fetches from disk when current is _strippedFromHot', async () => {

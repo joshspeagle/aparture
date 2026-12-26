@@ -154,7 +154,7 @@ On your first run, skim the deep-analysis results and click <span class="ui-acti
 
 ## 9. Read what you got
 
-When synthesis and the hallucination audit finish, Aparture saves the briefing to the sidebar archive and switches the main workspace to the dedicated Briefing view. You can return to the stage-by-stage output at any time via the <span class="ui-action">Pipeline</span> navigation link.
+When synthesis and the hallucination audit finish, Aparture saves the briefing to the sidebar archive and switches from the Pipeline page to the dedicated Briefing view. If you are on another page, or a comment box still holds text, your page stays open and a notice at the top offers <span class="ui-action">Open briefing</span>. You can return to the stage-by-stage output at any time via the <span class="ui-action">Pipeline</span> navigation link.
 
 The Pipeline and Briefing views organize the run output into the Analysis Results list, the Download Report card, the Briefing reading surface, and the Podcast generator:
 
