@@ -995,6 +995,12 @@ describe('useBriefing', () => {
       fetchSpy.mockRestore();
     });
 
+    it('deletes the run copy that earlier versions left in localStorage', () => {
+      window.localStorage.setItem('aparture-last-analysis-run', '[]');
+      renderHook(() => useBriefing({ password: 'test-pw' }));
+      expect(window.localStorage.getItem('aparture-last-analysis-run')).toBeNull();
+    });
+
     it('POSTs each legacy entry and removes the legacy key when all succeed', async () => {
       const legacy = [
         {

@@ -109,9 +109,9 @@ Every paper card from Gate 2 onward includes <span class="ui-action">☆ star</s
 
 _The action row at the bottom of a briefing paper card (shown on dry-run output) pairs the cached quick-summary and full-report expansions with the star, dismiss, and comment feedback controls._
 
-Briefing paper cards also display a link row directly beneath the title (**abstract · PDF · HTML · alphaXiv**) that opens the arXiv abstract page, the PDF, arXiv's HTML rendering when available, and the paper's alphaXiv page. Gate 1 filter rows instead display the three verdict pills alongside a <span class="ui-action">💬 add comment</span> button, because star and dismiss actions apply only from Gate 2 onward.
+Briefing paper cards also display a link row directly beneath the title (**abstract · PDF · HTML · alphaXiv**) that opens the arXiv abstract page, the PDF, arXiv's HTML rendering when available, and the paper's alphaXiv page. Gate 1 filter rows and Gate 2 score rows link to the arXiv abstract page and hold the abstract itself. Gate 1 rows also display the three verdict pills alongside a <span class="ui-action">💬 add comment</span> button, because star and dismiss actions apply only from Gate 2 onward.
 
-Clicking a star toggles its state between <span class="ui-action">☆ star</span> and <span class="ui-action">★ starred</span>, and clicking a second time removes the star; the dismiss button toggles in the same way. Clicking <span class="ui-action">+ comment</span> opens an inline text box labelled _"Your thoughts on this paper…"_ with Save and Cancel buttons.
+Clicking a star fills it (<span class="ui-action">★</span>), and clicking a second time removes the star; the dismiss button toggles in the same way. Clicking <span class="ui-action">+ comment</span> opens an inline text box labelled _"Your thoughts on this paper…"_ with Save and Cancel buttons.
 
 ### The filter-review gate carries override buttons
 
@@ -153,7 +153,7 @@ The Feedback panel at the bottom of every briefing view combines pending-event c
 
 ### Counts and the Suggest button
 
-The header bar of the Feedback panel displays the count of _not yet incorporated_ events, the _total_ event count, and (when non-zero) the count of events _from test runs_. Alongside these counters sits the <span class="ui-action">Suggest improvements →</span> button, which displays **Suggest improvements (N new) →** whenever `N` pending events are waiting to be processed. The identical button and counter appear on the Profile page beside the profile editor.
+The header bar of the Feedback panel displays the count of _not yet incorporated_ events, the _total_ event count, and (when non-zero) the count of events _from test runs_. Alongside these counters sits the <span class="ui-action">Suggest improvements →</span> button, which displays **Suggest improvements (N new) →** whenever `N` pending events are waiting to be processed. The Profile page has the same button in its Suggest improvements card, where the text above it counts the pending events.
 
 ### The general comment input
 

@@ -19,7 +19,7 @@ describe('ProgressTimeline — review gates read as waiting, not running', () =>
     setStage('filter-review');
     render(<ProgressTimeline />);
     expect(screen.getByText('1 YES / 0 MAYBE / 0 NO')).toBeInTheDocument();
-    expect(screen.getByText(/Waiting for you: review the filter results/)).toBeInTheDocument();
+    expect(screen.getByText(/Waiting for you to review the filter results/)).toBeInTheDocument();
     expect(screen.queryByText('Filtering papers...')).not.toBeInTheDocument();
     expect(screen.queryByText('Progress')).not.toBeInTheDocument();
   });
@@ -27,12 +27,12 @@ describe('ProgressTimeline — review gates read as waiting, not running', () =>
   it('holds PDF analysis at the score gate and the briefing at the pre-briefing gate', () => {
     setStage('score-review');
     const { unmount } = render(<ProgressTimeline />);
-    expect(screen.getByText(/Waiting for you: review the scores/)).toBeInTheDocument();
+    expect(screen.getByText(/Waiting for you to review the scores/)).toBeInTheDocument();
     unmount();
 
     setStage('pre-briefing-review');
     render(<ProgressTimeline />);
-    expect(screen.getByText(/continue below to write the briefing/)).toBeInTheDocument();
+    expect(screen.getByText(/continue to the briefing below/)).toBeInTheDocument();
   });
 
   it('still shows a running stage and its progress outside the gates', () => {

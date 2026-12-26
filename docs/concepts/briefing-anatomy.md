@@ -11,7 +11,7 @@ Prompt templates, schema validators, and pipeline stages work together to constr
 Although a rendered briefing displays rich interactive panels, the `/api/synthesize` LLM call returns a compact JSON object with only three top-level fields: `executiveSummary`, `themes`, and `papers`. All surrounding elements on the page (the inline quick-summary expansions, the cropped key figures, the slide-over Stage 4 full reports, the **Notes from the editor** questions, the hallucination audit badge, the **Generation details** disclosure, and the interactive feedback footer) are populated from separate pipeline calls and deterministic state, keeping the synthesis model focused strictly on editorial writing:
 
 <div style="margin: 1.5rem 0; padding: 1.25rem; border: 1px solid var(--vp-c-divider); border-radius: 12px; background: var(--vp-c-bg-soft);">
-  <svg viewBox="0 0 720 490" style="width: 100%; height: auto; max-width: 720px; display: block; margin: 0 auto;" role="img" aria-label="Structural schematic of a rendered Aparture briefing showing Header, Audit Badge, Executive Summary, Thematic Sections with Full-Read Paper Cards and Key Figures, Papers Also Worth a Look, Notes from the Editor, and Interactive Feedback Footer">
+  <svg viewBox="0 0 720 490" style="width: 100%; height: auto; max-width: 720px; display: block; margin: 0 auto;" role="img" aria-label="Structural schematic of a rendered Aparture briefing showing Header, Audit Badge, Executive Summary, Thematic Sections with Full-Read Paper Cards and Key Figures, Other Papers, Notes from the Editor, and Interactive Feedback Footer">
     <rect x="28" y="14" width="664" height="86" rx="8" fill="var(--vp-c-brand-soft)" stroke="var(--vp-c-brand-1)" stroke-width="1.6" />
     <text x="48" y="38" font-family="var(--vp-font-family-mono)" font-size="13" font-weight="700" fill="var(--vp-c-brand-1)">1. Header + Audit Badge + Executive Summary</text>
     <text x="48" y="58" font-family="var(--vp-font-family-base)" font-size="12" fill="var(--vp-c-text-1)">Dateline, focus/screened counts, reading time, and claims-check audit badge</text>
@@ -25,8 +25,8 @@ Although a rendered briefing displays rich interactive panels, the `/api/synthes
     <text x="66" y="226" font-family="var(--vp-font-family-mono)" font-size="10.5" fill="var(--vp-c-text-2)">Cached expansions: [quick summary (~300w)] [full report (Stage 4)] + [star] [dismiss] [comment]</text>
     <text x="66" y="243" font-family="var(--vp-font-family-base)" font-size="11" fill="var(--vp-c-text-3)">Cross-listed theme references render as "Also in this theme (shown above)"</text>
     <rect x="28" y="276" width="664" height="52" rx="8" fill="var(--vp-c-bg)" stroke="var(--vp-c-divider)" stroke-width="1.4" />
-    <text x="48" y="300" font-family="var(--vp-font-family-mono)" font-size="13" font-weight="700" fill="var(--vp-c-text-1)">3. Papers Also Worth a Look / Other Papers Fallback</text>
-    <text x="48" y="318" font-family="var(--vp-font-family-base)" font-size="12" fill="var(--vp-c-text-2)">Secondary thematic clusters and deterministic fallback group ensuring zero omitted papers</text>
+    <text x="48" y="300" font-family="var(--vp-font-family-mono)" font-size="13" font-weight="700" fill="var(--vp-c-text-1)">3. Other Papers Fallback</text>
+    <text x="48" y="318" font-family="var(--vp-font-family-base)" font-size="12" fill="var(--vp-c-text-2)">Deterministic group for papers that the model placed in no theme</text>
     <rect x="28" y="338" width="664" height="56" rx="8" fill="var(--vp-c-bg)" stroke="var(--vp-c-divider)" stroke-width="1.4" />
     <text x="48" y="362" font-family="var(--vp-font-family-mono)" font-size="13" font-weight="700" fill="var(--vp-c-text-1)">4. Notes from the Editor (/api/editor-questions)</text>
     <text x="48" y="381" font-family="var(--vp-font-family-base)" font-size="12" fill="var(--vp-c-text-2)">Up to two single-tap multiple-choice questions resolving profile ambiguities exposed by the run</text>
@@ -71,7 +71,7 @@ In the briefing view, each theme renders as a numbered section in the priority o
 
 ## Section 3: papers
 
-The `papers` array contains one card object for each paper in the final round, pairing the paper's `arxivId`, `title`, and `score` with a one-line pitch (`onelinePitch`) and a profile-grounded paragraph explaining why it matters (`whyMatters`). While the synthesis LLM generates the prose fields, the interactive controls on each card (star, dismiss, comment, quick summary, and full report) bind to live React state, allowing cards in the briefing view and the Pipeline view's Analysis Results list to share the same component structure. From `prompts/synthesis.md`:
+The `papers` array contains one card object for each paper in the final round, pairing the paper's `arxivId`, `title`, and `score` with a one-line pitch (`onelinePitch`) and a profile-grounded paragraph explaining why it matters (`whyMatters`). While the synthesis LLM generates the prose fields, the interactive controls on each card (star, dismiss, comment, quick summary, and full report) bind to live React state. From `prompts/synthesis.md`:
 
 > Each paper card has:
 >
@@ -88,7 +88,7 @@ The `papers` array contains one card object for each paper in the final round, p
 
 Before rendering, Aparture overwrites `title` and `score` on every card with the ground-truth values from the pipeline input so that model transcription errors can never alter a paper's title or score.
 
-Each rendered card displays its color-coded relevance score badge (highlighted more brightly at 9.0+), the title linked to the arXiv abstract page, the direct resource links (**abstract · PDF · HTML · alphaXiv**), the italicized `onelinePitch`, the `whyMatters` paragraph, the cropped Stage 4 key figure and caption when available, and the action bar for quick summary, full report, star, dismiss, and comment.
+Each rendered card displays its color-coded relevance score badge (highlighted more brightly at 9.0+), the title, the arXiv ID linked to the abstract page, the direct resource links (**abstract · PDF · HTML · alphaXiv**), the italicized `onelinePitch`, the `whyMatters` paragraph, the cropped Stage 4 key figure and caption when available, and the action bar for quick summary, full report, star, dismiss, and comment.
 
 ## Everything else on the page
 
@@ -108,7 +108,7 @@ Clicking <span class="ui-action">→ full report</span> opens a slide-over drawe
 
 ### Notes from the editor
 
-After the hallucination audit finishes, `/api/editor-questions` (`prompts/editor-questions.md`) makes a compact call on `briefingModel` using your profile, the synthesized cards, the highest-scoring excluded papers, and recent feedback (including earlier answers). The validator in `lib/editorQuestions/questions.js` retains a question only if it ends with a question mark, provides two to four short answer options, and cites an `arxivId` from the input corpus. Validated questions are saved on the briefing as `editorQuestions`, and clicking an option records an `answer` feedback event.
+After the hallucination audit finishes, `/api/editor-questions` (`prompts/editor-questions.md`) makes a compact call on `briefingModel` using your profile, the synthesized cards, the highest-scoring excluded papers, and recent feedback (including your answers from the last 90 days). The validator in `lib/editorQuestions/questions.js` retains a question only if it ends with a question mark, provides two to four short answer options, and cites an `arxivId` from the input corpus. Validated questions are saved on the briefing as `editorQuestions`, and clicking an option records an `answer` feedback event.
 
 ### Generation metadata
 
@@ -117,7 +117,7 @@ Expanding <span class="ui-action">Generation details ▸</span> beneath the brie
 - **Profile snapshot**: The active profile prose at generation time.
 - **Stage model IDs**: `filterModel`, `scoringModel`, `pdfModel`, and `briefingModel`.
 - **Categories and filter counts**: Selected arXiv subcategories and Stage 2 <span class="verdict is-yes">YES</span>, <span class="verdict is-maybe">MAYBE</span>, and <span class="verdict is-no">NO</span> counts.
-- **Gate and retry flags**: `pauseAfterFilter`, `briefingRetryOnYes`, and `briefingRetryOnMaybe`.
+- **Gate and retry settings**: `pauseAfterFilter`, `briefingRetryOnYes`, and `briefingRetryOnMaybe`.
 - **Hallucination audit result**: Audit verdict (<span class="verdict is-yes">NO</span>, <span class="verdict is-maybe">MAYBE</span>, or <span class="verdict is-no">YES</span>), auditor justification, flagged claims list, and retry indicator.
 - **Timestamp**: ISO 8601 completion time.
 

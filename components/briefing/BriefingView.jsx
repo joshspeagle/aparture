@@ -112,6 +112,7 @@ export default function BriefingView({
           testMode={testMode}
           readStatus={paper.readStatus ?? (noReport ? 'abstract only' : undefined)}
           figure={figuresById[paper.arxivId] ?? null}
+          briefingDate={briefingDate}
           onStar={onStar}
           onDismiss={onDismiss}
           onAddComment={onAddComment}
@@ -123,8 +124,8 @@ export default function BriefingView({
           text={
             quickSummariesById[id] ??
             (noReport
-              ? 'No quick summary for this paper: its PDF was not analyzed in this run.'
-              : 'Quick summary not yet generated.')
+              ? 'This paper has no quick summary because its PDF was not analyzed in this run.'
+              : 'This paper has no quick summary because the request for it failed. The full report is not affected.')
           }
         />
       </div>
@@ -192,8 +193,9 @@ export default function BriefingView({
             ? ''
             : fullReportsById[openFullId] === ''
               ? // composeFullReport found no PDF analysis for this paper.
-                'No full report for this paper: its PDF was not analyzed in this run.'
-              : (fullReportsById[openFullId] ?? 'Full report not yet available.')
+                'This paper has no full report because its PDF was not analyzed in this run.'
+              : (fullReportsById[openFullId] ??
+                'This briefing was saved without the full report for this paper.')
         }
       />
     </BriefingProse>

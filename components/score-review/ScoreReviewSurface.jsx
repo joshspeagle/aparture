@@ -1,4 +1,6 @@
 import { memo, useMemo, useState } from 'react';
+import DuplicateBadge from '../ui/DuplicateBadge.jsx';
+import PaperDetails from '../ui/PaperDetails.jsx';
 import TextArea from '../ui/TextArea.jsx';
 import ActionPill, { ROW_TINT, SEMANTIC_COLORS } from '../ui/ActionPill.jsx';
 import ReviewGateBanner from '../run/ReviewGateBanner.jsx';
@@ -106,24 +108,40 @@ const ScoreRow = memo(function ScoreRow({
         borderTop: '1px solid var(--aparture-border-light)',
         borderLeft: isInTopN ? '3px solid #22c55e' : '3px solid transparent',
         background: rowBg,
-        opacity: isDismissed ? 0.7 : 1,
-        transition: 'background 150ms ease, opacity 150ms ease',
+        transition: 'background 150ms ease',
       }}
     >
       <div style={{ flex: 1, minWidth: 0, fontSize: 'var(--aparture-text-sm, 14px)' }}>
-        <div style={{ fontWeight: 500, marginBottom: '2px' }}>{paper.title}</div>
+        <div
+          style={{
+            fontWeight: 500,
+            marginBottom: '2px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <span>{paper.title}</span>
+          <DuplicateBadge isDuplicate={paper.isDuplicate} firstSeenDate={paper.firstSeenDate} />
+        </div>
         <div
           style={{
             fontFamily: 'var(--aparture-font-mono, monospace)',
             fontSize: 'var(--aparture-text-xs, 12px)',
-            opacity: 0.65,
+            color: 'var(--aparture-mute)',
           }}
         >
-          {paper.arxivId ?? paper.id} · score {paper.relevanceScore?.toFixed(1)}
+          score {paper.relevanceScore?.toFixed(1)}
         </div>
+        <PaperDetails paper={paper} />
         {paper.scoreJustification && (
           <div
-            style={{ fontSize: 'var(--aparture-text-xs, 12px)', opacity: 0.75, marginTop: '4px' }}
+            style={{
+              fontSize: 'var(--aparture-text-xs, 12px)',
+              color: 'var(--aparture-mute)',
+              marginTop: '4px',
+            }}
           >
             <em>Score:</em> {paper.scoreJustification.slice(0, 300)}
             {paper.scoreJustification.length > 300 ? '…' : ''}
@@ -251,7 +269,7 @@ export default function ScoreReviewSurface({
       modelId: pdfModel,
     });
     return pdfEstimate.cost != null
-      ? `${pdfSet.length} paper${pdfSet.length === 1 ? '' : 's'} will be deep-read — est. ` +
+      ? `${pdfSet.length} paper${pdfSet.length === 1 ? '' : 's'} will be read in full, est. ` +
           `${formatUsd(pdfEstimate.cost)} (${getModel(pdfModel)?.name ?? pdfModel})`
       : null;
   }, [availablePapers, maxDeepAnalysis, starredIds, dismissedIds, pdfModel]);
@@ -267,8 +285,8 @@ export default function ScoreReviewSurface({
         }}
       >
         <ReviewGateBanner
-          title={`Score review — ${availablePapers.length} papers`}
-          description="Review your scored papers before PDF analysis. Star to guarantee inclusion; dismiss to skip."
+          title={`Score review: ${availablePapers.length} papers`}
+          description="Review your scored papers before PDF analysis. Star a paper to guarantee that its PDF is read, or dismiss it to skip the PDF."
           continueLabel="Continue to PDF analysis →"
           onContinue={onContinue}
           onSkipRemaining={onSkipRemaining}
@@ -300,7 +318,7 @@ export default function ScoreReviewSurface({
           }}
         >
           <ScoreGroup
-            label="Will PDF (top-N)"
+            label="Top scores (PDFs will be read)"
             papers={topN}
             defaultExpanded={true}
             isInTopN={true}

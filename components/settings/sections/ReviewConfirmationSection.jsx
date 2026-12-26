@@ -30,8 +30,8 @@ export default function ReviewConfirmationSection({ config, setConfig, processin
           marginBottom: 'var(--aparture-space-4)',
         }}
       >
-        Each pause is where you steer the run: correct filter verdicts, pick which papers get a full
-        read, and leave notes for the briefing.
+        The run waits at each pause, where you can correct filter verdicts, pick which papers are
+        read in full, and leave notes for the briefing.
       </p>
       <div
         style={{
@@ -83,7 +83,7 @@ export default function ReviewConfirmationSection({ config, setConfig, processin
           disabled={processing.isRunning}
         />
         <Checkbox
-          label="Propose profile changes after a briefing when my recent feedback adds up (one call on the briefing model; nothing changes until I accept)"
+          label="Propose profile changes after a briefing when my recent feedback adds up (one call on the briefing model, and nothing changes until I accept)"
           checked={config.autoProposals ?? true}
           onChange={(e) => setConfig((prev) => ({ ...prev, autoProposals: e.target.checked }))}
           disabled={processing.isRunning}

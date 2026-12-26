@@ -174,6 +174,8 @@ const LEGACY_HISTORY_KEY = 'aparture-briefing-history';
 // disk file was missing.
 async function migrateLegacyHistoryIfNeeded({ password, addToIndex }) {
   if (typeof window === 'undefined') return;
+  // Earlier versions stored a copy of each run's reports here and never read it.
+  window.localStorage.removeItem('aparture-last-analysis-run');
   const raw = window.localStorage.getItem(LEGACY_HISTORY_KEY);
   if (!raw) return;
 

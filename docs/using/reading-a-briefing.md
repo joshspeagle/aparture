@@ -32,13 +32,13 @@ From top to bottom, the briefing view stacks the header, executive summary, them
     <text x="250" y="251" font-family="var(--vp-font-family-base)" font-size="12.5" fill="var(--vp-c-text-2)">Up to two tap-to-answer profile clarification questions</text>
     <rect x="30" y="274" width="620" height="72" rx="6" fill="var(--vp-c-bg)" stroke="var(--vp-c-divider)" stroke-width="1.2" />
     <text x="50" y="300" font-family="var(--vp-font-family-mono)" font-size="13" font-weight="700" fill="var(--vp-c-text-1)">Hallucination audit &amp; Generation details</text>
-    <text x="50" y="324" font-family="var(--vp-font-family-base)" font-size="12.5" fill="var(--vp-c-text-2)">Audit verdict badge, expandable flagged claims, and full run provenance</text>
+    <text x="50" y="324" font-family="var(--vp-font-family-base)" font-size="12.5" fill="var(--vp-c-text-2)">Expandable panel with the audit verdict, flagged claims, and run provenance</text>
   </svg>
 </div>
 
 ### Header
 
-Directly beneath the date, a single metadata line reports the number of papers in focus, the total number of papers screened, the estimated reading time, and the claims-check status (_claims checked_, _claims check flagged N claims_, or _claims check did not run_). When claims are flagged or the check did not run, the status renders in amber so that you see the audit state before reading the prose. Clicking it opens the flagged claims below the briefing.
+Directly beneath the date, a single metadata line reports the number of papers in focus, the total number of papers screened, the announcement dates covered, the estimated reading time, and the claims-check status (_claims checked_, _claims check flagged N claims_, or _claims check did not run_). When claims are flagged or the check did not run, the status renders in amber so that you see the audit state before reading the prose. Clicking it opens the flagged claims below the briefing.
 
 ### Executive summary
 
@@ -61,7 +61,7 @@ Each theme contains one or more paper cards summarizing individual papers with e
 | Part                 | What it shows                                                                                                                                                                                                           |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Score badge**      | A 0.0–10.0 relevance score (to one decimal place), highlighted more prominently at 9.0+ (see [how scoring works](/concepts/pipeline#stage-3-score-abstracts))                                                           |
-| **Title + arXiv ID** | Hyperlinked to the paper's arXiv abstract page. _abstract only_ or _text only_ after the links marks a paper that the pipeline did not read as a full PDF                                                               |
+| **Title + arXiv ID** | The arXiv ID links to the paper's arXiv abstract page. _abstract only_ or _text only_ after the links marks a paper that the pipeline did not read as a full PDF                                                        |
 | **Links**            | abstract · PDF · HTML · alphaXiv: direct links to the arXiv abstract page, the PDF, arXiv's HTML rendering (when available), and the alphaXiv discussion page                                                           |
 | **One-line pitch**   | A 15–25 word italic pitch stating the paper's core thesis or contribution in a single sentence                                                                                                                          |
 | **Why it matters**   | A 2–4 sentence paragraph connecting the paper to your research profile and any feedback signals you recorded during the run                                                                                             |
@@ -75,7 +75,7 @@ Before rendering a briefing, Aparture overwrites every card's title and score wi
 
 When the current run's papers expose an ambiguity in your profile (such as a high-scoring paper in an unmentioned subfield or several papers down-weighted for reasons your profile leaves implicit), the briefing ends with up to two questions under **Notes from the editor**. Each question cites the paper that prompted it and offers two to four short answer choices. Click an option to record your answer, or click the active option again to clear it.
 
-Recorded answers enter the feedback store and feed the next [profile suggestion](/using/refining-over-time) as explicit scope decisions, while leaving you in control of accepting or rejecting the resulting profile diffs. Subsequent editor questions incorporate your earlier answers so the same question is never repeated. Most runs require no clarification and omit this section. To disable editor questions, uncheck **Ask me up to two questions after each briefing…** under **Settings → Review & confirmation**.
+Recorded answers enter the feedback store and feed the next [profile suggestion](/using/refining-over-time) as explicit scope decisions, while leaving you in control of accepting or rejecting the resulting profile diffs. The next briefings' question prompts list your answers from the last 90 days and tell the model not to repeat them. Most runs require no clarification and omit this section. To disable editor questions, uncheck **Ask me up to two questions after each briefing…** under **Settings → Review & confirmation**.
 
 ### Proposed profile changes
 
@@ -87,15 +87,15 @@ Paper cards stay concise so that you can scan an entire briefing quickly. When a
 
 - **Quick summary**: Clicking <span class="ui-action">→ quick summary</span> expands an inline block beneath the card with a roughly 300-word synthesis of the paper's contribution, methodology, and quantitative findings. Quick summaries are generated in parallel via the `quickSummaryModel` slot (default `gemini-3.5-flash-lite`) immediately before synthesis for reader convenience; neither the briefing writer nor the hallucination auditor reads them. Click the button again to collapse the block.
 - **Key figure**: When the Stage 4 PDF analysis selects a representative figure and locates its caption in the PDF text layer, the card displays the cropped figure alongside the paper's verbatim caption. Purely theoretical papers or PDFs whose caption layout could not be matched simply omit the figure block.
-- **Full report**: Clicking <span class="ui-action">→ full report</span> opens a slide-over panel covering the right half of the viewport. This panel renders the complete Stage 4 technical report, including its multi-paragraph summary, key findings, methodology breakdown, limitations, and relevance justification. Close the panel with the `X` button or by clicking outside the drawer.
+- **Full report**: Clicking <span class="ui-action">→ full report</span> opens a slide-over panel covering the right half of the viewport. This panel renders the complete Stage 4 technical report, including its multi-paragraph summary, key findings, methodology breakdown, limitations, and relevance justification. Close the panel with the <span class="ui-action">Close</span> button, with Escape, or by clicking outside it.
 
 ::: tip Expansions are free at read time
 Both the quick summary and the full technical report are generated once during the pipeline run and cached locally with the briefing. Expanding either view requires zero additional API calls or latency.
 :::
 
-## Audit and provenance panels {#two-smaller-panels-underneath}
+## Audit and provenance panel {#two-smaller-panels-underneath}
 
-Below the briefing body sit the hallucination audit and the generation provenance panel.
+Below the briefing body sits the expandable <span class="ui-action">Generation details ▸</span> panel, which holds the result of the hallucination audit and the provenance of the briefing. A flagged status in the header opens it at the audit.
 
 ### Hallucination audit
 
@@ -119,17 +119,17 @@ A <span class="verdict is-no">YES</span> verdict attached to a headline claim in
 
 ### Generation provenance
 
-Below the hallucination audit sits the expandable <span class="ui-action">Generation details ▸</span> disclosure, which records the exact configuration that produced the briefing:
+The same panel records the exact configuration that produced the briefing:
 
-| Field                   | What it carries                                                                                                                                                    |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Profile snapshot**    | The exact profile text active when the briefing was generated (truncated at 200 characters with an inline expand toggle)                                           |
-| **Models**              | Model IDs assigned to the filter, scoring, PDF analysis, and briefing stages                                                                                       |
-| **Categories**          | The arXiv subcategories queried for the run, rendered as badges                                                                                                    |
-| **Filter verdicts**     | <span class="verdict is-yes">YES</span>, <span class="verdict is-maybe">MAYBE</span>, and <span class="verdict is-no">NO</span> counts from the quick-filter stage |
-| **Settings flags**      | The active state of the filter review gate (`pauseAfterFilter`) and the two hallucination retry flags                                                              |
-| **Hallucination audit** | Full audit verdict, flagged claims list, and the auditor's justification prose                                                                                     |
-| **Generated at**        | ISO 8601 generation timestamp                                                                                                                                      |
+| Field                | What it carries                                                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Profile snapshot** | The exact profile text active when the briefing was generated (truncated at 200 characters with an inline expand toggle)                                           |
+| **Models**           | Model IDs assigned to the filter, scoring, PDF analysis, and briefing stages                                                                                       |
+| **Categories**       | The arXiv subcategories queried for the run, rendered as badges                                                                                                    |
+| **Filter verdicts**  | <span class="verdict is-yes">YES</span>, <span class="verdict is-maybe">MAYBE</span>, and <span class="verdict is-no">NO</span> counts from the quick-filter stage |
+| **Settings**         | Whether the filter review gate and the two hallucination retries were on                                                                                           |
+| **Claims check**     | Full audit verdict, flagged claims list, and the auditor's justification prose                                                                                     |
+| **Generated at**     | Generation date and time in your local format                                                                                                                      |
 
 Generation provenance is particularly useful when comparing archived runs weeks later to check which `pdfModel` was active, how your profile was worded at the time, or whether a synthesis retry occurred.
 

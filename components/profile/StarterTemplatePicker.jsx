@@ -89,8 +89,8 @@ export default function StarterTemplatePicker({
           marginBottom: 'var(--aparture-space-4)',
         }}
       >
-        These are examples, not defaults. Pick the one closest to your field, then replace the text
-        with your own research once you&#8217;ve seen a run work. Choosing a template also sets your
+        These templates are examples. Pick the one closest to your field, then replace the text with
+        your own research once you&#8217;ve seen a run work. Choosing a template also sets your
         arXiv categories.
       </p>
 

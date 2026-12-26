@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import Checkbox from '../../ui/Checkbox.jsx';
 import Input from '../../ui/Input.jsx';
 import {
@@ -7,8 +8,23 @@ import {
   HELP_TEXT_STYLE,
 } from '../shared.js';
 
+// "3, 7, 14" as sorted day counts, or null when a part is not a day count.
+function parseLookback(text) {
+  const parts = text
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (!parts.every((s) => /^\d+$/.test(s) && s >= 1 && s <= 365)) return null;
+  return [...new Set(parts.map(Number))].sort((a, b) => a - b);
+}
+
 export default function ArxivFetchingSection({ config, setConfig, processing }) {
   const integerInputProps = integerInputPropsFor({ config, setConfig, processing });
+  const savedLookback = (config.lookbackExtensions ?? [3, 7, 14]).join(', ');
+  // What the reader has typed and the settings do not hold yet; null otherwise.
+  const [lookbackText, setLookbackText] = useState(null);
+  const lookbackDays = parseLookback(lookbackText ?? savedLookback);
+  const lookbackInvalid = lookbackDays === null;
   return (
     <div
       style={{
@@ -49,7 +65,7 @@ export default function ArxivFetchingSection({ config, setConfig, processing }) 
                 style={{
                   padding: '6px 12px',
                   background: selected ? 'var(--aparture-accent)' : 'var(--aparture-bg)',
-                  color: selected ? 'var(--aparture-bg)' : 'var(--aparture-ink)',
+                  color: selected ? '#fff' : 'var(--aparture-ink)',
                   border: 'none',
                   borderLeft: idx === 0 ? 'none' : '1px solid var(--aparture-hairline)',
                   cursor: processing.isRunning ? 'not-allowed' : 'pointer',
@@ -65,12 +81,13 @@ export default function ArxivFetchingSection({ config, setConfig, processing }) 
           })}
         </div>
         <p style={HELP_TEXT_STYLE}>
-          Auto tries OAI-PMH first, falls back to Atom on failure. Override only for debugging.
+          Auto fetches from arXiv&apos;s OAI-PMH service and falls back to its Atom API on failure.
+          The other options are for debugging.
         </p>
       </div>
       <div style={{ marginBottom: 'var(--aparture-space-3)' }}>
         <label id="setting-arxivWindowSemantics-label" style={FIELD_LABEL_STYLE}>
-          Window Semantics
+          Paper Versions
         </label>
         <div
           role="radiogroup"
@@ -98,7 +115,7 @@ export default function ArxivFetchingSection({ config, setConfig, processing }) 
                 style={{
                   padding: '6px 12px',
                   background: selected ? 'var(--aparture-accent)' : 'var(--aparture-bg)',
-                  color: selected ? 'var(--aparture-bg)' : 'var(--aparture-ink)',
+                  color: selected ? '#fff' : 'var(--aparture-ink)',
                   border: 'none',
                   borderLeft: idx === 0 ? 'none' : '1px solid var(--aparture-hairline)',
                   cursor: processing.isRunning ? 'not-allowed' : 'pointer',
@@ -127,7 +144,9 @@ export default function ArxivFetchingSection({ config, setConfig, processing }) 
             Min Papers Per Subcategory
           </label>
           <Input {...integerInputProps('minPapersPerSubcategory', 5, 0, 100)} />
-          <p style={HELP_TEXT_STYLE}>Floor before fill-ups trigger</p>
+          <p style={HELP_TEXT_STYLE}>
+            A category with fewer new papers is filled up with older ones
+          </p>
         </div>
         <div style={{ flex: 1 }}>
           <label htmlFor="setting-lookbackExtensions" style={FIELD_LABEL_STYLE}>
@@ -136,31 +155,39 @@ export default function ArxivFetchingSection({ config, setConfig, processing }) 
           <Input
             id="setting-lookbackExtensions"
             type="text"
-            defaultValue={(config.lookbackExtensions ?? [3, 7, 14]).join(', ')}
-            onBlur={(e) => {
-              const parsed = e.target.value
-                .split(',')
-                .map((s) => parseInt(s.trim(), 10))
-                .filter((n) => Number.isInteger(n) && n > 0 && n <= 365);
-              const sorted = [...new Set(parsed)].sort((a, b) => a - b);
-              setConfig((prev) => ({ ...prev, lookbackExtensions: sorted }));
+            value={lookbackText ?? savedLookback}
+            onChange={(e) => setLookbackText(e.target.value)}
+            onBlur={() => {
+              if (lookbackText === null || lookbackInvalid) return;
+              setConfig((prev) => ({ ...prev, lookbackExtensions: lookbackDays }));
+              setLookbackText(null);
             }}
+            aria-invalid={lookbackInvalid}
+            aria-describedby="setting-lookbackExtensions-help"
             disabled={processing.isRunning}
           />
-          <p style={HELP_TEXT_STYLE}>Comma-separated days for staged fill-ups</p>
+          <p id="setting-lookbackExtensions-help" style={HELP_TEXT_STYLE}>
+            Comma-separated days for staged fill-ups. Leave it empty to turn fill-ups off.
+          </p>
+          {lookbackInvalid && (
+            <p role="alert" style={{ ...HELP_TEXT_STYLE, color: 'var(--aparture-danger-text)' }}>
+              Enter whole numbers from 1 to 365, separated by commas. The saved value is{' '}
+              {savedLookback || 'empty'}.
+            </p>
+          )}
         </div>
         <div style={{ flex: 1 }}>
           <label htmlFor="setting-arxivCacheTtlMinutes" style={FIELD_LABEL_STYLE}>
             Cache TTL (minutes)
           </label>
           <Input {...integerInputProps('arxivCacheTtlMinutes', 60, 0, 4320)} />
-          <p style={HELP_TEXT_STYLE}>Reuse recent arXiv responses (0 disables)</p>
+          <p style={HELP_TEXT_STYLE}>How long arXiv responses are reused (0 turns the cache off)</p>
         </div>
       </div>
       <div style={{ marginTop: 'var(--aparture-space-3)' }}>
         <Checkbox
           label="Remove duplicate papers"
-          description="Skip papers that appeared in any run in the last 90 days. When off, duplicates are kept but visibly marked."
+          description="Skip papers from runs of the last 90 days whose briefing was saved. When off, duplicates are kept but visibly marked."
           checked={config.removeDuplicates ?? true}
           onChange={(e) => setConfig((prev) => ({ ...prev, removeDuplicates: e.target.checked }))}
           disabled={processing.isRunning}

@@ -12,6 +12,9 @@ import DiffPreview, { outdatedReasons } from './DiffPreview.jsx';
 import { applyNoteChanges } from '../../lib/profile/editorialNotes.js';
 import { hasProposals, requestSuggestion } from '../../lib/profile/requestSuggestion.js';
 
+// Above the mobile top bar (30), drawer scrim (40) and drawer (50).
+const LAYER = 60;
+
 // Pre-filled into the guidance field when the dialog opens with no feedback.
 // Editable — users can trim, replace, or augment before generating. Targets
 // the four dimensions that most hurt downstream pipeline stages: vague
@@ -31,7 +34,7 @@ function makeLabel(event) {
   if (event.type === 'answer') return `${event.question} \u2192 ${event.answer}`;
   if (event.type === 'scoped-feedback') {
     const excerpt = event.text.length > 60 ? event.text.slice(0, 60) + '\u2026' : event.text;
-    return `${scopeKindLabel(event.scope)} \u2014 ${excerpt}`;
+    return `${scopeKindLabel(event.scope)}: ${excerpt}`;
   }
   return `${event.arxivId ?? ''}${event.paperTitle ? ` \u00b7 ${event.paperTitle}` : ''}`;
 }
@@ -307,6 +310,7 @@ export default function SuggestDialog({
     position: 'fixed',
     inset: 0,
     background: 'rgba(0,0,0,0.5)',
+    zIndex: LAYER,
   };
 
   const contentStyle = {
@@ -324,6 +328,7 @@ export default function SuggestDialog({
     boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)',
     display: 'flex',
     flexDirection: 'column',
+    zIndex: LAYER,
   };
 
   return (
@@ -399,8 +404,8 @@ export default function SuggestDialog({
                       color: 'var(--aparture-warning-text)',
                     }}
                   >
-                    {droppedCount} older feedback events will not be included in this suggestion.
-                    Visit the Feedback panel to curate manually.
+                    {droppedCount} older feedback events will not be included in this suggestion. To
+                    choose which events are included, untick some of them below.
                   </div>
                 )}
 
@@ -433,8 +438,8 @@ export default function SuggestDialog({
                       margin: 0,
                     }}
                   >
-                    No recent feedback — describe below what you&apos;d like changed and the LLM
-                    will revise your profile from guidance alone.
+                    You have no recent feedback. Describe below what you&apos;d like changed, and
+                    the model will revise your profile from your guidance alone.
                   </p>
                 )}
 
@@ -493,8 +498,8 @@ export default function SuggestDialog({
                       lineHeight: 1.5,
                     }}
                   >
-                    A short, direct note about how you want the profile to change. Applies to this
-                    suggestion only; not stored as feedback.
+                    A short, direct note about how you want the profile to change. It applies to
+                    this suggestion alone and is not stored as feedback.
                   </p>
                 </div>
               </>
@@ -617,12 +622,12 @@ export default function SuggestDialog({
                     comments, {resultStats.generalCommentKept} of {resultStats.generalCommentTotal}{' '}
                     general comments
                     {resultStats.scopedFeedback > 0
-                      ? `, ${resultStats.scopedFeedback} scoped-feedback notes`
+                      ? `, ${resultStats.scopedFeedback} notes on runs`
                       : ''}
                     {resultStats.filterOverride > 0
                       ? `, ${resultStats.filterOverride} filter overrides`
-                      : ''}{' '}
-                    — no profile gaps identified.
+                      : ''}
+                    . The model found no gaps in your profile.
                   </div>
                 )}
               </div>

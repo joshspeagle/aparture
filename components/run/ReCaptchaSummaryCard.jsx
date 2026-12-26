@@ -43,8 +43,8 @@ export default function ReCaptchaSummaryCard({ skipped }) {
               fontFamily: 'var(--aparture-font-sans)',
             }}
           >
-            These papers hit reCAPTCHA during PDF download. Install Playwright to enable the
-            workaround on future runs:
+            arXiv blocked these PDF downloads with a reCAPTCHA. Install Playwright so that a browser
+            can fetch them on future runs:
           </div>
           <pre
             style={{

@@ -1,0 +1,37 @@
+import { it, expect, beforeEach } from 'vitest';
+import { useState } from 'react';
+import { render, screen, fireEvent } from '@testing-library/react';
+import ArxivFetchingSection from '../../components/settings/sections/ArxivFetchingSection.jsx';
+
+let saved;
+function Harness() {
+  const [config, setConfig] = useState({ lookbackExtensions: [3, 7, 14] });
+  saved = config.lookbackExtensions;
+  return (
+    <ArxivFetchingSection config={config} setConfig={setConfig} processing={{ isRunning: false }} />
+  );
+}
+let field;
+const enter = (value) => {
+  fireEvent.change(field, { target: { value } });
+  fireEvent.blur(field);
+};
+beforeEach(() => {
+  render(<Harness />);
+  field = screen.getByLabelText('Fill-Up Lookback (Days)');
+});
+
+it.each(['3; 7', 'week', '3, 400', '0'])('refuses "%s" and keeps the saved days', (text) => {
+  enter(text);
+  expect(saved).toEqual([3, 7, 14]);
+  expect(screen.getByRole('alert')).toHaveTextContent('The saved value is 3, 7, 14.');
+});
+
+it('shows the days it saved', () => {
+  enter('14, 2,2');
+  expect(saved).toEqual([2, 14]);
+  expect(field).toHaveValue('2, 14');
+  enter('');
+  expect(saved).toEqual([]);
+  expect(screen.queryByRole('alert')).toBeNull();
+});

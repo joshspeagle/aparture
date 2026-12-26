@@ -50,7 +50,7 @@ export default function ScopedCommentInput({
             cursor: 'pointer',
           }}
         >
-          — feedback saved
+          ✓ feedback saved
         </button>
         <div
           style={{

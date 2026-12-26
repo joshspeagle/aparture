@@ -47,6 +47,22 @@ describe('FullReportSidePanel', () => {
     expect(dialog.querySelector('ol')).not.toBeNull();
   });
 
+  it('leaves TeX alone, asterisks included', () => {
+    const text = String.raw`From $M_*$ to $L_*$ and \(R_*\), at **mass $M_*$** or *near $T_*$*.`;
+    render(<FullReportSidePanel open onOpenChange={() => {}} title="t" content={text} />);
+    const paragraph = screen.getByRole('dialog').querySelector('article p');
+    expect(paragraph.innerHTML).toBe(
+      String.raw`From $M_*$ to $L_*$ and \(R_*\), at <strong>mass $M_*$</strong> or <em>near $T_*$</em>.`
+    );
+  });
+
+  it('still reads emphasis between two prices', () => {
+    render(
+      <FullReportSidePanel open onOpenChange={() => {}} title="t" content="$5 and *then* $10" />
+    );
+    expect(screen.getByText('then').tagName).toBe('EM');
+  });
+
   it('never injects markup from the report text', () => {
     const content = '## <img src=x onerror="alert(1)">\n\n<script>alert(1)</script> text';
     render(<FullReportSidePanel open onOpenChange={() => {}} title="t" content={content} />);

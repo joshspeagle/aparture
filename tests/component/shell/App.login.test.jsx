@@ -2,7 +2,7 @@
 // the server counts each as a wrong guess and then refuses the right one too.
 
 import { it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { decodePasswordHeader } from '../../../lib/auth/passwordHeader.js';
 import { useAnalyzerStore, initialState } from '../../../stores/analyzerStore.js';
 import App from '../../../components/shell/App.jsx';
@@ -22,6 +22,22 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
+it('a wrong password is not reported as an error of a run after the login', async () => {
+  const { container } = render(<App />);
+  const answer = global.fetch.getMockImplementation();
+  global.fetch.mockImplementationOnce(async () => ({ ok: false, status: 401 }));
+  fireEvent.change(container.querySelector('input[type="password"]'), {
+    target: { value: 'wrong' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: /unlock/i }));
+  expect(await screen.findByText(/^Invalid password/)).toBeInTheDocument();
+
+  global.fetch.mockImplementation(answer);
+  fireEvent.click(screen.getByRole('button', { name: /unlock/i }));
+  expect(await screen.findByRole('button', { name: 'Settings' })).toBeInTheDocument();
+  expect(screen.queryByText(/The Pipeline page shows/)).not.toBeInTheDocument();
+});
+
 it('sends the password once the reader has submitted it', async () => {
   const { container } = render(<App />);
   const input = container.querySelector('input[type="password"]');
@@ -34,4 +50,29 @@ it('sends the password once the reader has submitted it', async () => {
   fireEvent.click(screen.getByRole('button', { name: /unlock/i }));
   await waitFor(() => expect(useAnalyzerStore.getState().reactContext.seenPapersReady).toBe(true));
   expect(new Set(sent)).toEqual(new Set(['secret']));
+});
+
+it('reports a failed login on the login page alone, to screen readers too', async () => {
+  const input = () => screen.getByLabelText('Password');
+  render(<App />);
+  expect(input()).toHaveFocus();
+  fetch.mockImplementationOnce(async () => ({ ok: false, status: 401, json: async () => ({}) }));
+  fireEvent.change(input(), { target: { value: 'bad' } });
+  fireEvent.submit(input());
+  expect(await screen.findByRole('alert')).toHaveTextContent('Invalid password');
+
+  fireEvent.change(input(), { target: { value: 'good' } });
+  fireEvent.submit(input());
+  const nav = await screen.findByRole('navigation', { name: 'Main' });
+  expect(useAnalyzerStore.getState().processing.errors).toEqual([]);
+
+  // The shell names its regions and says which page and theme are on.
+  expect(screen.getByRole('main')).toBeInTheDocument();
+  const settings = within(nav).getByRole('button', { name: 'Settings' });
+  fireEvent.click(settings);
+  expect(settings).toHaveAttribute('aria-current', 'page');
+  const dark = screen.getByRole('button', { name: 'Dark mode' });
+  expect(dark).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(dark);
+  expect(dark).toHaveAttribute('aria-pressed', 'true');
 });
