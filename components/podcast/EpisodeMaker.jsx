@@ -23,6 +23,7 @@ export default function EpisodeMaker({
   });
 
   const ownService = settings.speechModel === OWN_SERVICE_ID;
+  const { envVoices, note } = SPEECH_MODELS[settings.speechModel] ?? {};
 
   return (
     <div>
@@ -35,7 +36,7 @@ export default function EpisodeMaker({
             : ` This episode would cost about ${formatUsd(cost)}.`)}
       </p>
       <div className="podcast-options">
-        {(ownService ? [] : ['A', 'B']).map((host) => (
+        {(envVoices ? [] : ['A', 'B']).map((host) => (
           <label key={host}>
             Voice {host}
             <Select
@@ -65,12 +66,7 @@ export default function EpisodeMaker({
         </label>
       </div>
 
-      {ownService && (
-        <p className="podcast-note">
-          The service&apos;s address and its two voices are set in <code>.env.local</code>. It reads
-          one line at a time, so pauses, laughs, and reactions are left out.
-        </p>
-      )}
+      {note && <p className="podcast-note">{note}</p>}
 
       <Button variant="primary" disabled={disabled} onClick={() => podcast.makeEpisode(settings)}>
         <FileAudio className="w-4 h-4" />{' '}

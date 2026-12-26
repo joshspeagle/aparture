@@ -21,7 +21,7 @@ import {
 } from '../../lib/podcast/store.js';
 import { resolveSpeechService } from '../../lib/podcast/speechService.js';
 import { chapterParts, joinChapters, voicePart } from '../../lib/podcast/voiceChapter.js';
-import { DEFAULT_VOICES, OWN_SERVICE_ID, SPEECH_VOICES } from '../../utils/speechModels.js';
+import { DEFAULT_VOICES, SPEECH_MODELS, SPEECH_VOICES } from '../../utils/speechModels.js';
 
 const NOT_SAVED = 'NOT_SAVED';
 
@@ -75,7 +75,9 @@ export default async function handler(req, res) {
     // An episode started with Google's voices finishes in them, whatever voices
     // the card names by then: its finished chapters are paid for. Choosing
     // another service instead voices the script there from the start.
-    const model = speechModel === OWN_SERVICE_ID ? speechModel : (saved.speechModel ?? speechModel);
+    const model = SPEECH_MODELS[speechModel]?.envVoices
+      ? speechModel
+      : (saved.speechModel ?? speechModel);
     const speech = resolveSpeechService(model, password);
     if (!speech.ok) return { status: speech.status, body: { error: speech.error } };
     const started = {
@@ -112,6 +114,7 @@ export default async function handler(req, res) {
       parts.map((chapter) => Promise.all(chapter.map(({ key }) => readPartWav(episodeId, key))))
     );
     const { wav, starts, seconds } = joinChapters(wavs);
+    const total = (count) => usages.reduce((n, u) => n + (u[count] ?? 0), 0);
     const episode = {
       ...details,
       id: episodeId,
@@ -120,8 +123,9 @@ export default async function handler(req, res) {
       seconds,
       chapters: script.chapters.map((c, i) => ({ ...c, start: starts[i] })),
       speechUsage: {
-        tokensIn: usages.reduce((n, u) => n + u.tokensIn, 0),
-        tokensOut: usages.reduce((n, u) => n + u.tokensOut, 0),
+        tokensIn: total('tokensIn'),
+        tokensOut: total('tokensOut'),
+        characters: total('characters'),
       },
     };
     await saveEpisode(episodeId, wav, episode);

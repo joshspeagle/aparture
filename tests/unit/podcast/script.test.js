@@ -4,6 +4,7 @@ import {
   toReadableText,
   toPlainSpokenText,
   toSpokenText,
+  toTaggedSpokenText,
   wordsOf,
 } from '../../../lib/podcast/speakableId.js';
 import {
@@ -69,12 +70,25 @@ describe('speakableId', () => {
       'They fixed it, and ran it again.'
     );
     expect(toPlainSpokenText('fixed it|okay|and ran')).toBe('fixed it and ran');
+    expect(toPlainSpokenText('fixed it |<laugh> okay| and ran')).toBe('fixed it and ran');
     expect(toPlainSpokenText('|Right|. The truth, |okay|, so it works.')).toBe(
       'The truth, so it works.'
     );
     expect(toReadableText(text)).toBe("So they fixed it (mm, okay) and got 6.7. That's it.");
     expect(wordsOf('It is low,<sigh>and lower |no way?|.')).toBe('It is low, and lower (no way?).');
   });
+});
+
+it('gives ElevenLabs its own tags for the sounds, and drops the reactions', () => {
+  expect(toTaggedSpokenText('They fixed it |okay|, <laugh> and [[2612.27730]] ran.')).toBe(
+    'They fixed it, [laughs] and archive twenty-six twelve, dot, two seven seven three zero ran.'
+  );
+  expect(toTaggedSpokenText('Low,<sigh>and <short pause>lower |<laugh> no|.')).toBe(
+    'Low, [sighs] and [short pause] lower.'
+  );
+  expect(toTaggedSpokenText('<chuckle> |Right|. So <long pause> yes.')).toBe(
+    '[chuckles]. So [long pause] yes.'
+  );
 });
 
 it('keeps the space before a decimal without a leading zero', () => {

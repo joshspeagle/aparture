@@ -35,7 +35,9 @@ Next.js reads `.env.local` once when the development server starts. Whenever you
 | `APARTURE_REPORTS_DIR`                  | No                        | `lib/persistence/coldStore.js` · `pages/api/{briefings,sessions}/*.js` · `lib/figures/store.js` · `lib/podcast/store.js` | `<cwd>/reports`                                         |
 | `GOOGLE_CLOUD_PROJECT`                  | No                        | `lib/notebooklm/googleCredentials.js`                                                                                    | The quota project saved with your `gcloud` sign-in      |
 | `GOOGLE_APPLICATION_CREDENTIALS`        | No                        | `lib/notebooklm/googleCredentials.js`                                                                                    | The file `gcloud auth application-default login` writes |
-| `APARTURE_SPEECH_URL`                   | No                        | `lib/podcast/speechService.js`                                                                                           | Unset (only Google's voices are available)              |
+| `ELEVENLABS_API_KEY`                    | No                        | `lib/podcast/speechService.js`, via `lib/llm/resolveRouteAuth.js`                                                        | ElevenLabs' voices unavailable if unset                 |
+| `APARTURE_ELEVENLABS_VOICES`            | No                        | `lib/podcast/speechService.js`                                                                                           | `JBFqnCBsd6RMkjVDRZzb,Aw4FAjKCGjjNkVhN1Xmq`             |
+| `APARTURE_SPEECH_URL`                   | No                        | `lib/podcast/speechService.js`                                                                                           | Your own speech service unavailable if unset            |
 | `APARTURE_SPEECH_KEY`                   | No                        | `lib/podcast/speechService.js`                                                                                           | Unset (no key is sent)                                  |
 | `APARTURE_SPEECH_MODEL`                 | No                        | `lib/podcast/speechService.js`                                                                                           | `kokoro`                                                |
 | `APARTURE_SPEECH_VOICES`                | No                        | `lib/podcast/speechService.js`                                                                                           | `af_heart,am_michael`                                   |
@@ -144,9 +146,13 @@ In tests, Vitest points `APARTURE_REPORTS_DIR` at a temporary directory so integ
 
 <span class="ui-action">Send to Gemini Notebook</span> acts through the sign-in that Google's `gcloud` tool keeps on your computer ([Generating a podcast](/add-ons/podcast#send-the-files-with-one-click)). `GOOGLE_CLOUD_PROJECT` selects a different project for the API's quota than the one saved with that sign-in, and `GOOGLE_APPLICATION_CREDENTIALS` points to a different credentials file. The API accepts a personal Google account's sign-in and refuses service accounts. Most setups need neither variable. `CLOUDSDK_CONFIG` is honored when you keep `gcloud`'s configuration folder somewhere else.
 
+### `ELEVENLABS_API_KEY` and `APARTURE_ELEVENLABS_VOICES`
+
+These settings let ElevenLabs voice podcast episodes ([Generating a podcast](/add-ons/podcast#elevenlabs)). `ELEVENLABS_API_KEY` is your ElevenLabs API key. `APARTURE_ELEVENLABS_VOICES` holds two ElevenLabs voice IDs, for host A and host B, separated by a comma. When it is unset, the hosts use the two voices in ElevenLabs' own dialogue example.
+
 ### `APARTURE_SPEECH_URL` and its companions
 
-These settings let another speech service voice podcast episodes in place of Google's ([Generating a podcast](/add-ons/podcast#voices-from-another-service)). `APARTURE_SPEECH_URL` is the service's address up to and including `/v1`. `APARTURE_SPEECH_KEY` is its API key, if it needs one. `APARTURE_SPEECH_MODEL` and `APARTURE_SPEECH_VOICES` are its names for the speech model and for the two hosts' voices, separated by a comma.
+These settings let a speech service of your own voice podcast episodes ([Generating a podcast](/add-ons/podcast#your-own-speech-service)). `APARTURE_SPEECH_URL` is the service's address up to and including `/v1`. `APARTURE_SPEECH_KEY` is its API key, if it needs one. `APARTURE_SPEECH_MODEL` and `APARTURE_SPEECH_VOICES` are its names for the speech model and for the two hosts' voices, separated by a comma.
 
 ```bash
 APARTURE_SPEECH_URL=http://localhost:8880/v1

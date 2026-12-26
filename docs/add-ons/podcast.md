@@ -45,7 +45,26 @@ Aparture voices the script straight away when the claims check returns <span cla
 
 ### Voices from another service
 
-Google's voices are the default. Aparture can also use any service that accepts requests in the format of [OpenAI's speech API](https://developers.openai.com/api/reference/resources/audio/subresources/speech/methods/create) and returns raw PCM audio (24 kHz, 16-bit, mono), which includes several hosted services and models that run on your own computer.
+Google's voices are the default. You can also set up ElevenLabs, a service of your own, or both, and choose between them for each episode with <span class="ui-action">Speech model</span> on the card. The text of the script goes to the service you choose.
+
+#### ElevenLabs
+
+1. Create an API key in your [ElevenLabs](https://elevenlabs.io) account.
+2. Add it to `.env.local`, and restart Aparture:
+
+   ```bash
+   ELEVENLABS_API_KEY=your-elevenlabs-api-key
+   ```
+
+3. On the card, set the speech model to **ElevenLabs Eleven v3**.
+
+To change the voices, set `APARTURE_ELEVENLABS_VOICES` to two ElevenLabs voice IDs, for host A and host B ([Environment variables](/reference/environment#elevenlabs-api-key-and-aparture-elevenlabs-voices)).
+
+ElevenLabs voices both hosts together, up to 2,000 characters at a time. Aparture sends each chapter in as few requests as fit and joins them with a short gap. The pauses and laughs in the script are performed, and the short reactions are left out.
+
+#### Your own speech service
+
+Aparture can use any service that accepts requests in the format of [OpenAI's speech API](https://developers.openai.com/api/reference/resources/audio/subresources/speech/methods/create) and returns raw PCM audio (24 kHz, 16-bit, mono), which includes several hosted services and models that run on your own computer.
 
 [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) is a small open model that runs without a graphics card, and voicing with it is free. To set it up with [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI):
 
@@ -63,15 +82,15 @@ Google's voices are the default. Aparture can also use any service that accepts 
 
 3. On the card, set the speech model to **Your own speech service**.
 
-For another service, also set `APARTURE_SPEECH_MODEL`, `APARTURE_SPEECH_VOICES`, and `APARTURE_SPEECH_KEY` ([Environment variables](/reference/environment#aparture-speech-url-and-its-companions)). The text of the script goes to the service at that address.
+For another service, also set `APARTURE_SPEECH_MODEL`, `APARTURE_SPEECH_VOICES`, and `APARTURE_SPEECH_KEY` ([Environment variables](/reference/environment#aparture-speech-url-and-its-companions)).
 
-These services read one line in one voice, so Aparture asks for each line separately and joins them with a short gap. Google's models read a whole chapter as a conversation. With another service, the pauses, laughs, and short reactions in the script are left out, and the hosts sound less aware of each other.
+These services read one line in one voice, so Aparture asks for each line separately and joins them with a short gap. Google's models read a whole chapter as a conversation. With your own service, the pauses, laughs, and short reactions in the script are left out, and the hosts sound less aware of each other.
 
 ### Cost
 
-Google bills speech by the length of the audio. `gemini-3.8-flash-tts` costs about \$0.027 per minute and `gemini-3.8-flash-lite-tts` about \$0.018 per minute from January 1, 2027, and half of that until then (prices checked 2026-12-25). The script and its check are billed by the text model you selected. With another speech service, the card estimates the cost of the script alone.
+Google bills speech by the length of the audio. `gemini-3.8-flash-tts` costs about \$0.027 per minute and `gemini-3.8-flash-lite-tts` about \$0.018 per minute from January 1, 2027, and half of that until then (prices checked 2026-12-25). ElevenLabs bills Eleven v3 by the length of the text, at \$0.08 per 1,000 characters, which is about \$0.07 per minute (checked 2026-12-25). The script and its check are billed by the text model you selected. With your own speech service, the card estimates the cost of the script alone.
 
-Aparture saves the checked script and each voiced chapter as they are finished. With another speech service, it saves every line. If a request fails or you close the page, open the briefing again and click <span class="ui-action">Voice this script</span>: chapters that are already saved are not billed again, and the rest are voiced with the voices the episode started with. If you switch an unfinished episode to another speech service, or change that service's address, model, or voices, it is voiced there from the first chapter.
+Aparture saves the checked script and each voiced chapter as they are finished. With another speech service, it saves the audio of every request. If a request fails or you close the page, open the briefing again and click <span class="ui-action">Voice this script</span>: chapters that are already saved are not billed again, and the rest are voiced with the voices the episode started with. If you switch an unfinished episode to another speech service, or change that service's settings, it is voiced there from the first chapter.
 
 ### Where episodes are kept
 
@@ -181,6 +200,7 @@ Because `buildFocusPrompt.js` is part of the server code, restart `npm run dev` 
 ## Common issues
 
 - **`no API key for google`:** Google's voices need its key whichever text model writes the script. Set `GOOGLE_AI_API_KEY` in `.env.local` and restart the server, or choose another speech service.
+- **`no API key for elevenlabs`:** Set `ELEVENLABS_API_KEY` in `.env.local` and restart the server, or choose another speech model.
 - **`speech-service: connection failed`:** Confirm that the service is running at the address in `APARTURE_SPEECH_URL`.
 - **`speech-service: Not Found`:** Confirm that `APARTURE_SPEECH_URL` ends in `/v1`, or in whatever comes before `/audio/speech` in the service's own documentation.
 - **Voicing stops with a quota message from Google:** Google limits how many speech requests a project can make per day. Finished chapters are saved, so click <span class="ui-action">Voice this script</span> after the limit resets at midnight Pacific time.

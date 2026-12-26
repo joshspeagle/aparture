@@ -249,6 +249,11 @@ describe('POST /api/podcast-script', () => {
     expect(status).toBe(401);
     expect(reply.error).toContain('GOOGLE_AI_API_KEY');
 
+    const eleven = { ...body, model: 'claude-sonnet-5.6', speechModel: 'eleven_v3' };
+    expect((await post(scriptHandler, eleven)).body.error).toBe(
+      'no API key for elevenlabs: set ELEVENLABS_API_KEY in .env.local and restart the server'
+    );
+
     // Another speech service needs its address, and no Google key.
     const own = { ...body, model: 'claude-sonnet-5.6', speechModel: 'own-service' };
     expect((await post(scriptHandler, own)).body.error).toContain('APARTURE_SPEECH_URL');
@@ -401,6 +406,69 @@ describe('/api/podcast-speech and /api/episodes/[id]', () => {
     const [, request] = fetchMock.mock.calls[0];
     expect(request.headers.Authorization).toBe('Bearer service-key');
     expect(JSON.parse(request.body).model).toBe('some-model');
+  });
+
+  it('makes an episode with ElevenLabs beside the other services', async () => {
+    vi.stubEnv('APARTURE_SPEECH_URL', 'http://localhost:8880/v1');
+    vi.stubEnv('ELEVENLABS_API_KEY', 'eleven-key');
+    fetchMock.mockImplementation(async () => new Response(silence(240, 24000)));
+    const eleven = { speechModel: 'eleven_v3', voices: { A: 'Kore', B: 'Charon' } };
+    // Two turns that do not fit in one request.
+    const long = structuredClone(spoken);
+    long.chapters[1].turns[1].text = `Why${' so'.repeat(650)}?`;
+    await put({ script: long });
+    expect((await speak(0, eleven)).body).toEqual({ episode: null });
+    expect((await speak(1, eleven)).body).toEqual({ episode: null, more: true });
+    const { episode } = (await speak(1, eleven)).body;
+    const [url, request] = fetchMock.mock.calls[0];
+    expect(url).toMatch(/^https:\/\/api\.elevenlabs\.io\/v1\/text-to-dialogue\?/);
+    expect(request.headers['xi-api-key']).toBe('eleven-key');
+    const inputs = fetchMock.mock.calls.map(([, r]) => JSON.parse(r.body).inputs);
+    expect(episode).toMatchObject({
+      speechModel: 'eleven_v3',
+      voices: { A: 'JBFqnCBsd6RMkjVDRZzb', B: 'Aw4FAjKCGjjNkVhN1Xmq' },
+      speechUsage: { characters: inputs.flat().reduce((n, i) => n + i.text.length, 0) },
+    });
+    expect(inputs.map((turns) => turns.map((i) => i.voice_id))).toEqual([
+      ['JBFqnCBsd6RMkjVDRZzb', 'Aw4FAjKCGjjNkVhN1Xmq'],
+      ['JBFqnCBsd6RMkjVDRZzb'],
+      ['Aw4FAjKCGjjNkVhN1Xmq'],
+    ]);
+  });
+
+  it('names the setting when it does not hold two voices', async () => {
+    vi.stubEnv('ELEVENLABS_API_KEY', 'eleven-key');
+    vi.stubEnv('APARTURE_ELEVENLABS_VOICES', ', two');
+    await put();
+    const reply = await speak(0, { speechModel: 'eleven_v3' });
+    expect(reply).toMatchObject({ status: 400 });
+    expect(reply.body.error).toMatch(/^APARTURE_ELEVENLABS_VOICES must name two voices/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('starts an ElevenLabs episode over when its voices change, and moves it to Google', async () => {
+    vi.stubEnv('ELEVENLABS_API_KEY', 'eleven-key');
+    vi.stubEnv('APARTURE_ELEVENLABS_VOICES', 'one, two');
+    fetchMock.mockImplementation(async () => new Response(silence(4, 24000)));
+    const eleven = { speechModel: 'eleven_v3' };
+    const voices = () =>
+      fetchMock.mock.calls.map(([, r]) => JSON.parse(r.body).inputs.map((i) => i.voice_id));
+    await put();
+    await speakAll(0, eleven);
+    await speakAll(0, eleven);
+    vi.stubEnv('APARTURE_ELEVENLABS_VOICES', 'three');
+    await speakAll(0, eleven);
+    expect(voices()).toEqual([
+      ['one', 'two'],
+      ['three', 'three'],
+    ]);
+
+    fetchMock.mockImplementation(async () => speechReply(4));
+    await speak(0);
+    expect((await speak(1)).body.episode).toMatchObject({
+      speechModel: 'gemini-3.8-flash-tts',
+      voices: { A: 'Kore', B: 'Charon' },
+    });
   });
 
   it.each(['localhost:8880/v1', 'http://user:secret@localhost:8880/v1', 'http://h/v1?key=secret'])(

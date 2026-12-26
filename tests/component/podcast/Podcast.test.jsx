@@ -184,6 +184,20 @@ describe('making an episode', () => {
     }
   });
 
+  it('offers ElevenLabs with its price, and leaves its voices to the server', async () => {
+    await renderCard();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Speech model' }), {
+      target: { value: 'eleven_v3' },
+    });
+    expect(screen.queryByRole('combobox', { name: /Voice/ })).toBeNull();
+    expect(screen.getByText(/Both hosts are voiced together/)).toBeInTheDocument();
+    expect(screen.queryByText(/one line at a time/)).toBeNull();
+    expect(screen.getByText(/This episode would cost about \$1\./)).toBeInTheDocument();
+    fireEvent.click(button('Make episode'));
+    await screen.findByRole('heading', { name: 'One paper' });
+    expect(sent('/api/podcast-speech')[0].speechModel).toBe('eleven_v3');
+  });
+
   it('holds a script with unsupported claims until the reader asks for its voices', async () => {
     server.check = () =>
       json({

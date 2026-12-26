@@ -9,6 +9,7 @@ import {
 import { providerPost } from '../../../lib/llm/providerPost.js';
 import { DEFAULT_MODEL_ID, MODEL_REGISTRY } from '../../../utils/models.js';
 import { chapterParts, joinChapters, voicePart } from '../../../lib/podcast/voiceChapter.js';
+import { resolveSpeechService } from '../../../lib/podcast/speechService.js';
 import { estimateEpisodeCost, episodeCost } from '../../../lib/podcast/cost.js';
 
 vi.mock('../../../lib/llm/providerPost.js', () => ({ providerPost: vi.fn() }));
@@ -131,7 +132,7 @@ describe('voicing with Google', () => {
     const fetchMock = vi.fn(async () => speechReply());
     providerPost.mockImplementation(fetchMock);
     const { wav, usage } = await voiceChapter(chapter, options);
-    expect(usage).toEqual({ tokensIn: 12, tokensOut: 34 });
+    expect(usage).toEqual({ tokensIn: 12, tokensOut: 34, characters: 67 });
     expect(readWav(wav).pcm.length).toBe(tone(4).length);
 
     const [url, request] = fetchMock.mock.calls[0];
@@ -165,6 +166,103 @@ describe('voicing with Google', () => {
   });
 });
 
+const audioReply = (data, type = 'audio/pcm') =>
+  new Response(data, { headers: type ? { 'content-type': type } : {} });
+
+describe('voicing with ElevenLabs', () => {
+  const eleven = {
+    voices: { A: 'voice-a', B: 'voice-b' },
+    service: { provider: 'elevenlabs', model: 'eleven_v3', apiKey: 'secret' },
+  };
+  const lively = {
+    ...chapter,
+    turns: [
+      { speaker: 'A', text: '<laugh> See |right| [[2612.27730]].' },
+      { speaker: 'B', text: '|Right|.' },
+      { speaker: 'B', text: 'Why?' },
+    ],
+  };
+  const turnsOf = (...lengths) => ({
+    turns: lengths.map((n, i) => ({ speaker: 'AB'[i % 2], text: 'a'.repeat(n) })),
+  });
+  const lengthsOf = (c) =>
+    chapterParts(c, eleven).map(({ speech }) => speech.turns.map((t) => t.text.length));
+
+  it('voices both hosts in one request, with its tags for the sounds', async () => {
+    providerPost.mockReset().mockImplementation(async () => audioReply(tone(4)));
+    const { wav, usage } = await voiceChapter(lively, eleven);
+
+    expect(readWav(wav)).toMatchObject({ sampleRate: RATE, pcm: tone(4) });
+    expect(providerPost).toHaveBeenCalledTimes(1);
+    const [url, request] = providerPost.mock.calls[0];
+    expect(url).toBe('https://api.elevenlabs.io/v1/text-to-dialogue?output_format=pcm_24000');
+    expect(request.headers).toEqual({ 'content-type': 'application/json', 'xi-api-key': 'secret' });
+    const text = '[laughs] See archive twenty-six twelve, dot, two seven seven three zero.';
+    expect(JSON.parse(request.body)).toEqual({
+      model_id: 'eleven_v3',
+      inputs: [
+        { text, voice_id: 'voice-a' },
+        { text: 'Why?', voice_id: 'voice-b' },
+      ],
+    });
+    expect(usage).toEqual({ tokensIn: 0, tokensOut: 0, characters: text.length + 4 });
+  });
+
+  it('puts as many whole turns in a request as 2,000 characters hold', () => {
+    expect(lengthsOf(turnsOf(1500, 500, 1, 1999, 2000, 3))).toEqual([
+      [1500, 500],
+      [1, 1999],
+      [2000],
+      [3],
+    ]);
+  });
+
+  it('divides a turn that is too long alone, after a sentence when it can', () => {
+    const long = (text) => chapterParts({ turns: [{ speaker: 'A', text }] }, eleven);
+    const texts = (parts) => parts.map(({ speech }) => speech.turns.map((t) => t.text));
+    const [first, rest] = [`${'word '.repeat(300)}end.`, `${'more '.repeat(200)}end.`];
+    expect(texts(long(`${first} ${rest}`))).toEqual([[first], [rest]]);
+    // The text as it is sent counts, and an ID grows when it is put in words.
+    const grown = texts(long(`[[2612.27730]] ${'word '.repeat(394)}`)).flat();
+    expect(grown.length).toBe(2);
+    expect(grown.join(' ').match(/word/g).length).toBe(394);
+    expect(lengthsOf(turnsOf(4100))).toEqual([[2000], [2000], [100]]);
+    // A sound left over alone would be a request without words.
+    expect(long(`${'w '.repeat(995)}done. <laugh>`).length).toBe(1);
+  });
+
+  it('does not take its tags for words when it checks that nothing is missing', async () => {
+    const pauses = '<long pause> So. <short pause> <sigh> <laugh> No. <chuckle> <long pause>';
+    providerPost.mockImplementation(async () => audioReply(tone(0.4)));
+    await voiceChapter({ turns: [{ speaker: 'A', text: pauses }] }, eleven);
+  });
+
+  it('leaves a short gap between the requests of a chapter', async () => {
+    providerPost.mockReset().mockImplementation(async () => audioReply(tone(1)));
+    const { wav } = await voiceChapter(turnsOf(1500, 1500), eleven);
+    expect(readWav(wav).pcm.equals(Buffer.concat([tone(1), silence(0.3, RATE), tone(1)]))).toBe(
+      true
+    );
+  });
+
+  it.each([
+    ['JSON', () => audioReply('{}', 'application/json'), { status: 400 }, /application\/json/],
+    [
+      'an error',
+      () => new Response('{"detail":{"status":"invalid_api_key"}}', { status: 401 }),
+      { status: 401, code: 'ACCOUNT_REJECTED' },
+      /elevenlabs.*401/,
+    ],
+  ])('refuses %s in its own name', async (_, reply, error, message) => {
+    providerPost.mockImplementation(async () => reply());
+    await expect(voiceChapter(lively, eleven)).rejects.toMatchObject({
+      provider: 'elevenlabs',
+      message: expect.stringMatching(message),
+      ...error,
+    });
+  });
+});
+
 describe('voicing with another speech service', () => {
   const own = {
     voices: { A: 'af_heart', B: 'am_michael' },
@@ -178,14 +276,12 @@ describe('voicing with another speech service', () => {
       { speaker: 'B', text: 'Why?' },
     ],
   };
-  const audioReply = (data, type = 'audio/pcm') =>
-    new Response(data, { headers: type ? { 'content-type': type } : {} });
 
   it('voices one turn at a time in plain words, with a short gap between turns', async () => {
     providerPost.mockReset().mockImplementation(async () => audioReply(tone(2)));
     const { wav, usage } = await voiceChapter(lively, own);
 
-    expect(usage).toEqual({ tokensIn: 0, tokensOut: 0 });
+    expect(usage).toEqual({ tokensIn: 0, tokensOut: 0, characters: 4 });
     expect(readWav(wav).pcm.equals(Buffer.concat([tone(2), silence(0.3, RATE), tone(2)]))).toBe(
       true
     );
@@ -268,6 +364,20 @@ describe('voicing with another speech service', () => {
   });
 });
 
+it('puts nothing but the provider, model, key, and address in a service', () => {
+  vi.stubEnv('ACCESS_PASSWORD', 'pw');
+  vi.stubEnv('GOOGLE_AI_API_KEY', 'k');
+  vi.stubEnv('APARTURE_SPEECH_URL', 'http://localhost:8880/v1/');
+  const { service: google } = resolveSpeechService('gemini-3.8-flash-tts', 'pw');
+  expect(google).toStrictEqual({ provider: 'google', model: 'gemini-3.8-flash-tts', apiKey: 'k' });
+  expect(resolveSpeechService('own-service', 'pw').service).toEqual({
+    provider: 'speech-service',
+    model: 'kokoro',
+    baseUrl: 'http://localhost:8880/v1',
+  });
+  vi.unstubAllEnvs();
+});
+
 it('a part is identified by its words, the voices, and the service, never by the key', () => {
   const keyOf = (c, sound) => chapterParts(c, sound)[0].key;
   const key = keyOf(chapter, options);
@@ -297,6 +407,22 @@ describe('episode cost', () => {
     expect(episodeCost(saved)).toBeCloseTo(0.135);
     vi.setSystemTime(new Date('2027-01-01T12:00:00Z'));
     expect(episodeCost(saved)).toBeCloseTo(0.27);
+  });
+
+  it("prices ElevenLabs' voices by the character", () => {
+    const saved = {
+      textModel: DEFAULT_MODEL_ID,
+      textUsage: [],
+      speechModel: 'eleven_v3',
+      speechUsage: { tokensIn: 0, tokensOut: 0, characters: 11_000 },
+    };
+    expect(episodeCost(saved)).toBeCloseTo(0.88);
+    expect(episodeCost({ ...saved, speechModel: 'own-service' })).toBe(0);
+
+    // 12.5 minutes at 150 words a minute and 6 characters a word
+    const args = { length: 'default', paperCount: 5, textModel: DEFAULT_MODEL_ID };
+    const script = estimateEpisodeCost({ ...args, speechModel: 'own-service' });
+    expect(estimateEpisodeCost({ ...args, speechModel: 'eleven_v3' }) - script).toBeCloseTo(0.9);
   });
 
   it('is null when a price is unknown', () => {
