@@ -160,6 +160,8 @@ describe('POST /api/podcast-script', () => {
     expect(prompts.script).toContain('THE PLAN');
     expect(prompts.script).toContain('at most 900 in a chapter');
     expect(prompts.edit).toContain('"title":"Draft"');
+    // The editor may add sounds, so both see which ones exist.
+    for (const step of ['script', 'edit']) expect(prompts[step]).toContain('`<chuckle>`');
     expect(prompts.edit).toMatch(/Code checked the draft[^]*- chapter 1 is dull/);
   });
 
@@ -240,9 +242,9 @@ describe('POST /api/podcast-script', () => {
       expect(request.output_config).toEqual(output_config);
     }
     expect(requests.map((r) => r.messages[0].content[1].text.split('\n')[0])).toEqual([
-      '# Your task: plan the episode',
-      '# Your task: write the script',
-      '# Your task: fix the script',
+      '# Plan the episode',
+      '# Write the script',
+      '# Fix the script',
     ]);
   });
 
@@ -657,7 +659,7 @@ describe('/api/podcast-speech and /api/episodes/[id]', () => {
 describe('POST /api/send-to-notebook', () => {
   const body = {
     briefing,
-    papers: papers.map((p) => ({ ...p, finalScore: 9, deepAnalysis: { summary: 'Deep.' } })),
+    papers,
     podcastDuration: 'short',
     notebookLMModel: DEFAULT_MODEL_ID,
     date: '2026-12-25',

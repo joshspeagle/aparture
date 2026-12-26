@@ -39,7 +39,7 @@ The complete documentation is published at [joshspeagle.github.io/aparture](http
 
 - **[Get Started](https://joshspeagle.github.io/aparture/getting-started/install):** Installation, API keys, and setup verification.
 - **[Using Aparture](https://joshspeagle.github.io/aparture/using/first-briefing):** Running your first briefing, reading briefings, recording feedback, and writing a profile.
-- **[Agent Skill & Add-ons](https://joshspeagle.github.io/aparture/add-ons/agent-skill):** Writing briefings inside Claude Code or a similar product, running single steps from the command line, and turning a web application briefing into a two-host podcast.
+- **[Agent Skill & Add-ons](https://joshspeagle.github.io/aparture/add-ons/agent-skill):** Writing briefings inside Claude Code or a similar product, running single steps from the command line, and turning a briefing into a two-host podcast.
 - **[Under the Hood](https://joshspeagle.github.io/aparture/concepts/pipeline):** Pipeline stages, model slots, and briefing anatomy.
 - **[Reference](https://joshspeagle.github.io/aparture/reference/environment):** Environment variables, prompt templates, and troubleshooting.
 

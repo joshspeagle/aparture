@@ -32,6 +32,12 @@ export default function NotebookSent({ sent }) {
           ))}
         </ul>
       )}
+      {sent.checkError && (
+        <p className="podcast-warning">
+          The plan of the episode, <code>discussion-guide.md</code>, was not checked against the
+          papers ({sent.checkError}). Read it in the notebook before you generate.
+        </p>
+      )}
       <ol>
         <li>
           Open the notebook at{' '}

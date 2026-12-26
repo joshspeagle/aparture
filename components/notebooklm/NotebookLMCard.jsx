@@ -93,13 +93,13 @@ export default function NotebookLMCard({
 
       <h3>Made in Gemini Notebook</h3>
       <p className="podcast-note">
-        Google&apos;s notebook hosts talk about the briefing, a podcast outline, and each
-        paper&apos;s deep analysis. Download the files as a ZIP and add the <code>.md</code> files,
-        except <code>INSTRUCTIONS.md</code>, to a new notebook, or have Aparture send them there.
-        Then paste the focus prompt into the audio overview&apos;s customization box and generate.
-        The notebook&apos;s own length option, where it offers one, decides the final length more
-        than the focus prompt does: for a {length.label} episode, choose{' '}
-        <strong>{length.notebookOption}</strong> there.
+        Google&apos;s notebook hosts follow an episode plan that a model writes from the briefing
+        and each paper&apos;s deep analysis. Download the files as a ZIP and add the{' '}
+        <code>.md</code> files, except <code>INSTRUCTIONS.md</code>, to a new notebook, or have
+        Aparture send them there. Then paste the focus prompt into the audio overview&apos;s
+        customization box and generate. The notebook&apos;s own length option, where it offers one,
+        decides the final length more than the focus prompt does: for a {length.label} episode,
+        choose <strong>{length.notebookOption}</strong> there.
       </p>
       <div className="podcast-actions">
         <Button variant="primary" disabled={disabled || !canMake} onClick={podcast.downloadBundle}>

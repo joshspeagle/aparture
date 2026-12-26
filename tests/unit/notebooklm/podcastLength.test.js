@@ -4,7 +4,6 @@ import {
   podcastLengthInfo,
   resolvePodcastLength,
 } from '../../../lib/notebooklm/podcastLength.js';
-import { instructionsMd } from '../../../lib/notebooklm/instructions.js';
 
 describe('podcast length presets', () => {
   it('keeps preset ids and maps legacy minute counts', () => {
@@ -32,12 +31,5 @@ describe('podcast length presets', () => {
       'Default',
       'Longer',
     ]);
-  });
-
-  it('writes the chosen preset into the bundle instructions', () => {
-    const md = instructionsMd(podcastLengthInfo('long'));
-    expect(md).toContain('**Long** episode (about 20–30 minutes)');
-    expect(md).toContain('choose **Longer**');
-    expect(md).toContain('Gemini Notebook');
   });
 });

@@ -48,7 +48,7 @@ A star asks for more like this, and a skip for less, for the reason given. "Alre
 
 Before you write a briefing, list the reactions of the last 90 days: `python3 scripts/memory.py find MEMORY --reaction any --reacted-since DATE --limit 300`. The last lines of `feedback.jsonl` also hold comments on whole briefings, answers to questions and decisions on edits. Look for a pattern that the profile and the learned rules do not cover yet: three or more reactions from at least two briefings that point the same way. Then propose one edit on the page, in `edit`.
 
-- A change of topic goes into `profile.md`. A rule about kinds of papers goes into `learned.md` under `## Selection`, and one about how briefings are written under `## Writing`.
+- A change of topic goes into `profile.md`. A rule about kinds of papers goes into `learned.md` under `## Selection`, one about how briefings are written under `## Writing`, and one about podcasts under `## Podcast`.
 - Quote the exact sentence to change, or say what a new one says. Keep the reader's voice, and change one thing.
 - Name the papers behind it.
 - When the reader accepts, `react` says so. Run `python3 scripts/aparture.py apply --memory MEMORY`. It makes the edit that was accepted last and keeps the old profile.

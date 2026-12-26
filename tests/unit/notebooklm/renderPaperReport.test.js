@@ -4,22 +4,32 @@ import { renderPaperReport } from '../../../lib/notebooklm/renderPaperReport.js'
 const paper = {
   arxivId: '2504.01234',
   title: 'Circuit-level analysis of reasoning',
-  finalScore: 9.2,
-  scoreJustification: 'Directly engages your stated interest in interpretability.',
-  deepAnalysis: {
-    summary: 'The paper introduces a circuit-analysis framework...',
-  },
+  authors: ['Ada Lovelace', 'Alan Turing'],
+  abstract: 'We analyse circuits.',
+  score: 9.2,
+  scoringJustification: 'Directly engages your stated interest in interpretability.',
+  readStatus: 'full PDF',
+  fullReport: '## Summary\n\nThe paper introduces a circuit-analysis framework.',
 };
 
 describe('renderPaperReport', () => {
-  it('returns a filename and markdown content for a paper', () => {
+  it('holds what the hosts say about a paper, and no score', () => {
     const { filename, content } = renderPaperReport(paper, 1);
     expect(filename).toBe('papers/01-2504.01234-circuit-level-analysis-of-reasoning.md');
-    expect(content).toContain('# [P1] Circuit-level analysis of reasoning');
-    expect(content).toContain('**arXiv:** 2504.01234');
-    expect(content).toContain('**Score:** 9.2/10');
-    expect(content).toContain('**Relevance:** Directly engages');
-    expect(content).toContain('The paper introduces a circuit-analysis framework...');
+    expect(content).toBe(`# Circuit-level analysis of reasoning
+
+**arXiv:** 2504.01234
+**Authors:** Ada Lovelace, Alan Turing
+**Read:** full PDF
+
+## Abstract
+
+We analyse circuits.
+
+## Summary
+
+The paper introduces a circuit-analysis framework.
+`);
   });
 
   it('zero-pads indices to two digits and truncates long slugs to 60 chars', () => {
@@ -34,45 +44,21 @@ describe('renderPaperReport', () => {
     expect(slug.length).toBeLessThanOrEqual(60);
   });
 
-  it('falls back to paper.id when arxivId is absent (pipeline finalRanking shape)', () => {
-    // Pipeline papers in `results.finalRanking` come straight from the arxiv
-    // module's Paper type, which uses `id` not `arxivId`. The renderer must
-    // accept either, otherwise the notebookLM bundle ships `arXiv: undefined`.
-    const pipelinePaper = {
-      id: '2604.25786',
-      title: 'Some paper',
-      finalScore: 9.5,
-      scoreJustification: 'Test.',
-    };
-    const { filename, content } = renderPaperReport(pipelinePaper, 1);
-    expect(content).toContain('**arXiv:** 2604.25786');
-    expect(filename).toContain('2604.25786');
-    expect(content).not.toContain('undefined');
-  });
-
-  it('falls back to relevanceScore if finalScore is missing', () => {
-    const noDeep = {
-      arxivId: '2504.09999',
-      title: 'Abstract only',
-      relevanceScore: 7.5,
-      scoreJustification: 'Partial match.',
-    };
-    const { content } = renderPaperReport(noDeep, 3);
-    expect(content).toContain('**Score:** 7.5/10');
-    expect(content).toContain('No deep analysis available for this paper.');
+  it('says so when only the abstract was read, and leaves out what is missing', () => {
+    const { content } = renderPaperReport(
+      { arxivId: '2504.09999', title: 'Abstract only', readStatus: 'abstract only' },
+      3
+    );
+    expect(content).toBe(
+      '# Abstract only\n\n**arXiv:** 2504.09999\n**Read:** abstract only\n\nOnly the abstract was read.\n'
+    );
   });
 
   it('sanitizes the slash in old-style arXiv ids for the ZIP entry name', () => {
-    const oldStyle = {
-      arxivId: 'astro-ph/0601001',
-      title: 'An old-style identifier paper',
-      finalScore: 8.0,
-      scoreJustification: 'Classic.',
-    };
+    const oldStyle = { ...paper, arxivId: 'astro-ph/0601001', title: 'An old identifier' };
     const { filename, content } = renderPaperReport(oldStyle, 2);
     // Filename must stay flat under papers/ — no nested folder from the '/'.
-    expect(filename).toBe('papers/02-astro-ph-0601001-an-old-style-identifier-paper.md');
-    expect(filename.match(/\//g)).toHaveLength(1); // only the papers/ separator
+    expect(filename).toBe('papers/02-astro-ph-0601001-an-old-identifier.md');
     // The report body keeps the REAL id.
     expect(content).toContain('**arXiv:** astro-ph/0601001');
   });

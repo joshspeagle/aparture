@@ -8,7 +8,7 @@ import pytest
 from test_aparture import ap
 
 INSTRUCTIONS = "\n".join(path.read_text(encoding="utf-8") for path in sorted(ap.SKILL_DIR.rglob("*.md")))
-CALLS = re.findall(r"(aparture|memory)\.py ([a-z]+)([^`\n]*)", INSTRUCTIONS)
+CALLS = re.findall(r"(aparture|memory|podcast)\.py ([a-z]+)([^`\n]*)", INSTRUCTIONS)
 # A code span can also start with the command alone, such as `related --run RUN`.
 CALLS += [("aparture", *call) for call in re.findall(r"`([a-z]+)( --[a-z][^`\n]*)`", INSTRUCTIONS)]
 
@@ -16,6 +16,7 @@ CALLS += [("aparture", *call) for call in re.findall(r"`([a-z]+)( --[a-z][^`\n]*
 def test_the_instructions_name_every_command_of_a_run():
     named = {command for script, command, _ in CALLS if script == "aparture"}
     assert named >= {"fetch", "shortlist", "text", "related", "build", "save", "react", "apply"}
+    assert {command for script, command, _ in CALLS if script == "podcast"} == {"start", "rules", "pack", "check"}
 
 
 @pytest.mark.parametrize(("script", "command"), sorted({call[:2] for call in CALLS}))

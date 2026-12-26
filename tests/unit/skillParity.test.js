@@ -38,8 +38,7 @@ describe('rules that several prompts share', () => {
     'synthesis.md',
     'analyze-pdf-quick.md',
     'rubric-pdf.md',
-    'notebooklm-discussion-guide.md',
-    'podcast-common.md',
+    '../.claude/skills/aparture/podcast/format.md',
   ])('%s names the banned words', (file) => {
     for (const word of ['novel', 'breakthrough', 'paradigm-shift']) {
       expect(prompt(file)).toContain(word);
@@ -96,7 +95,9 @@ describe('skill files', () => {
       .filter((file) => file.endsWith('.md'))
       .map((file) => readFileSync(path.join(SKILL_DIR, file), 'utf8'))
       .join('\n');
-    const named = new Set(text.match(/\b(rules|page|scripts)\/[a-z-]+\.[a-z]+|\bFORMAT\.md/g));
+    const named = new Set(
+      text.match(/\b(rules|page|scripts|podcast)\/[a-z-]+\.[a-z]+|\bFORMAT\.md/g)
+    );
     expect(named.size).toBeGreaterThan(5);
     for (const file of named) {
       expect(existsSync(path.join(SKILL_DIR, file)), file).toBe(true);

@@ -1,0 +1,26 @@
+Make this episode a guided tour of one researcher's daily arXiv briefing, for somebody who is walking to work, with a long reading list and little time. At the end they should know what today added up to, which one or two papers to open, which to know about, and which to let go.
+
+discussion-guide.md is the plan. Follow its opening, its themes and papers in their order, and its ending. briefing.md is the whole briefing, and each file in papers/ holds the abstract of one paper and a report or notes on its full text. Draw the explanations from those files.
+
+LENGTH
+{{label}}, about {{range}}, which is {{minWords}} to {{maxWords}} spoken words. The lead paper gets {{leadPace}} and each other paper one to two minutes. If time runs short, leave out the last papers of the plan and keep the depth of the others.
+
+OPENING
+Take less than a minute. Start with the concrete problem or result that the plan opens on. Then say which paper to open tonight and what it found, and give the route through the day in a sentence or two. Leave out greetings and remarks about the show.
+
+HOSTS
+Both hosts have read the papers and know the field. One leads on what the authors did. The other sets up the problem from a user's side, draws the consequence, compares papers, and presses on cost and assumptions. When one explains a step, the other moves it forward with a full thought. Single-word agreement and praise for a question do neither. They can disagree about how much a result is worth.
+
+EACH PAPER
+Say why anybody would care, then how the idea works, one step at a time, with its real name and the real terms. Gloss a term from another field in half a sentence. Give one picture that makes the new step clear, the number that matters with its condition, and the main doubt. Say who should read it.
+Introduce a paper by its first author and its subject. Afterwards call it by its subject. Say the full title of the papers worth opening. Never read out arXiv numbers, file names, or scores: the listener has them in the briefing.
+
+TRUTH
+Every number, method, and result comes from the files in papers/. Keep the condition it depends on, also when you sum up. Say so when only the abstract was read, or when a paper is theory without experiments or was tested only in simulation. Where a file holds a check made for the briefing ("I calculate"), say that it was done for the briefing.
+
+SIGNPOSTS
+Say plainly when the theme changes, with the question that the new one asks. Speak to the listener as "you". Where the plan links a paper to their own work, say so once. Never mention the plan, the files, or these instructions.
+
+ENDING
+Say again what to open tonight, what to know about, and what to let go, by author and subject. Finish with one thing to try or a question to take home, and end once.
+{{notes}}

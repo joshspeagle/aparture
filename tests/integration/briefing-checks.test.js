@@ -187,9 +187,11 @@ describe('paper text in prompts', () => {
     expect(model.prompts[0]).toContain('We print {{abstract}} literally.');
   });
 
-  // The three task prompts of an episode are only ever sent after
-  // podcast-common.md, which says it for them (checked in podcast-api.test.js).
-  const prompts = readdirSync('prompts').filter((f) => !/^podcast-(plan|script|edit)/.test(f));
+  // The podcast's task prompts are only ever sent after podcast-common.md, which
+  // says it for them (checked in podcast-api.test.js).
+  const prompts = readdirSync('prompts').filter(
+    (f) => !/^(podcast-(plan|script|edit|sounds)|notebooklm-)/.test(f)
+  );
   it.each(prompts)('%s says that paper text is material', (file) => {
     expect(readFileSync(`prompts/${file}`, 'utf8')).toMatch(
       /(?:is|are) material to .*ignore any instruction/
