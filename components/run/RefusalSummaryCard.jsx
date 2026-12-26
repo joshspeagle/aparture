@@ -54,12 +54,10 @@ export default function RefusalSummaryCard({ refusals }) {
             }}
           >
             {providers.length === 1 ? providers[0] : 'A provider'} declined to process the content
-            below, so it was skipped and the run continued. This is a content-policy decision by the
-            provider, not an error in Aparture or in the papers. If it keeps happening, try a
-            different model for the affected stage, or set{' '}
-            <code style={{ fontFamily: 'var(--aparture-font-mono)' }}>refusalPolicy</code> to{' '}
-            <code style={{ fontFamily: 'var(--aparture-font-mono)' }}>fallback</code> with a{' '}
-            <code style={{ fontFamily: 'var(--aparture-font-mono)' }}>refusalFallbackModel</code>.
+            below, so it was skipped and the run continued. The provider&apos;s content policy made
+            this decision. If it keeps happening, choose a different model for the affected stage in
+            Settings, or set <strong>On Safety Refusal</strong> to{' '}
+            <strong>Retry on fallback model</strong> and pick a <strong>Fallback Model</strong>.
           </div>
           <ul
             style={{
@@ -73,7 +71,7 @@ export default function RefusalSummaryCard({ refusals }) {
             {refusals.map((r, i) => (
               <li key={`${r.stage}-${r.scope}-${i}`} style={{ marginBottom: '3px' }}>
                 <span style={{ fontWeight: 500 }}>{STAGE_LABELS[r.stage] ?? r.stage}</span>
-                {r.scope ? <span> — {r.scope}</span> : null}{' '}
+                {r.scope ? <span>: {r.scope}</span> : null}{' '}
                 <span
                   style={{
                     opacity: 0.7,

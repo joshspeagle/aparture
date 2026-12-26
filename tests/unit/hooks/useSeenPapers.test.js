@@ -61,8 +61,7 @@ describe('useSeenPapers — recordRun', () => {
     // App.jsx (saveBriefingAndSwitch) converts a briefing's logical YYYY-MM-DD
     // into a timestamp before calling recordRun. It MUST anchor that parse to
     // UTC ('T00:00:00Z') because recordRun re-serializes via UTC toISOString()
-    // and the migration path derives its date from entry.timestamp the same
-    // way. Parsing as LOCAL ('T00:00:00') would, in a UTC+ timezone, push the
+    // and the migration path takes the logical date itself. Parsing as LOCAL ('T00:00:00') would, in a UTC+ timezone, push the
     // epoch ms back into the previous UTC day, so the recorded firstSeenDate
     // would be one day earlier than the migration would later compute on a
     // rebuild — flipping 90-day-window membership for boundary papers.
@@ -81,12 +80,6 @@ describe('useSeenPapers — recordRun', () => {
     // (verified out-of-band: TZ=Asia/Tokyo yields 2026-05-13 from the local
     // parse vs 2026-05-14 from the UTC parse).
     expect(result.current.index['2605.14205']).toBe(logicalDate);
-
-    // The migration path derives the date from entry.timestamp via the same
-    // UTC slice — at UTC midnight of the logical day it produces the identical
-    // YYYY-MM-DD, so a future rebuild can't change this paper's firstSeenDate.
-    const migrationDate = new Date(briefingTsUtc).toISOString().slice(0, 10);
-    expect(migrationDate).toBe(result.current.index['2605.14205']);
   });
 
   it('keeps the EARLIEST date when an arxivId appears twice (first-wins)', () => {
@@ -276,7 +269,9 @@ describe('useSeenPapers — migration from existing briefings', () => {
         },
       },
       'brief-2': {
-        timestamp: Date.parse('2026-05-12T00:00:00Z'),
+        // Saved in the evening west of Greenwich, where the UTC day is the next one.
+        date: '2026-05-12',
+        timestamp: Date.parse('2026-05-13T02:00:00Z'),
         generationMetadata: { coverage: { through: '2026-05-11' } },
         briefing: { papers: [{ arxivId: '2605.14211' }] },
         pipelineArchive: {

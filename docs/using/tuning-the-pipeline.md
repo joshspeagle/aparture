@@ -2,7 +2,7 @@
 
 Once you have generated several briefings with the default configuration, you can tune the pipeline in the **Settings** panel (sidebar → Settings) to adjust which models run at each stage, how many papers receive full-text PDF analysis, how many API calls execute in parallel, and which optional stages or review gates remain active.
 
-Because Stage 4 reads complete PDFs at tens of thousands of tokens per paper, it accounts for the majority of token expenditure on a typical run. The primary tuning objective is therefore ensuring that Stage 4 analyzes only the papers worth reading in full. The Settings panel reflects this structure: per-stage model slots sit at the top, batching and concurrency parameters live under Advanced Options, and review gates and post-briefing checks sit at the bottom.
+Because Stage 4 reads complete PDFs at tens of thousands of tokens per paper, it accounts for the majority of token expenditure on a typical run. The primary tuning objective is therefore ensuring that Stage 4 analyzes only the papers worth reading in full. The Settings panel reflects this structure: categories and per-stage model slots sit at the top, review gates and post-briefing checks follow under **Review & confirmation**, and batching, concurrency, and fetching parameters sit at the bottom under **Advanced Options**.
 
 ## The mental model
 
@@ -73,7 +73,7 @@ On Anthropic models, the worker pool runs a single-flight cache warmup where the
 
 ### Parallel PDF calls
 
-**Papers to Analyze** (`maxDeepAnalysis`, default 30, range 1–100) caps the number of papers sent to Stage 4, while **Parallel PDF Calls** (`pdfAnalysisConcurrency`, default 3, range 1–20) sets how many PDF LLM analyses run in parallel. Server-side PDF downloads from arXiv are serialized with a 15-second spacing to honor the crawl delay specified in arXiv's `robots.txt` (with a Playwright reCAPTCHA fallback consuming two spacing slots: one for the abstract page and one for the PDF). Because downloads are spaced 15 seconds apart, downloading 30 PDFs requires at least 7.5 minutes regardless of LLM concurrency; once each PDF is downloaded, the LLM analysis workers run in parallel:
+**Papers to Analyze** (`maxDeepAnalysis`, default 30, range 1–100) caps the number of papers sent to Stage 4, while **Parallel PDF Calls** (`pdfAnalysisConcurrency`, default 3, range 1–20) sets how many PDF LLM analyses run in parallel. Server-side PDF downloads from arXiv are serialized with a 15-second spacing to honor the crawl delay specified in arXiv's `robots.txt` (with a Playwright reCAPTCHA fallback consuming two spacing slots: one for the abstract page and one for the PDF). Because downloads are spaced 15 seconds apart, downloading 30 PDFs takes more than 7 minutes regardless of LLM concurrency; once each PDF is downloaded, the LLM analysis workers run in parallel:
 
 - **Anthropic**: The first worker completes its call alone so the shared prompt-cache prefix is written once before remaining workers read from it.
 - **Google and OpenAI**: All workers start as soon as their PDF bytes are available.
@@ -92,13 +92,13 @@ Aparture coordinates rate-limit recovery across workers automatically. Whenever 
 
 Provider safety-classifier refusals arrive as HTTP 200 responses whose payload declines to generate content (`stop_reason: "refusal"` on Anthropic, `content_filter` or a `refusal` field on OpenAI, and `blockReason` or a safety `finishReason` on Google).
 
-Because safety-classifier refusals are deterministic for a given prompt and model, retrying the identical call would waste `maxRetries` attempts and bill input tokens each time for the same refusal. Aparture bypasses the retry ladder on safety refusals and applies the policy selected under **Settings → Query Options → On Safety Refusal**:
+Because safety-classifier refusals are deterministic for a given prompt and model, retrying the identical call would waste `maxRetries` attempts and bill input tokens each time for the same refusal. Aparture bypasses the retry ladder on safety refusals and applies the policy selected under **Settings → Advanced Options → Query Options → On Safety Refusal**:
 
 | Policy                      | `refusalPolicy` | What happens                                                                                                                                                |
 | --------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Skip and continue**       | `skip`          | Default. Drops the affected paper or batch, records the refusal metadata, and continues the run. A refused scoring batch is first split into single papers. |
 | **Retry on fallback model** | `fallback`      | Re-issues the request once against `refusalFallbackModel` (which may use a different provider), then skips the item if the fallback model also refuses.     |
-| **Stop the run**            | `fail`          | Halts the pipeline immediately on the first safety refusal and displays the stage, provider, and instructions for switching to `skip` or `fallback`.        |
+| **Stop the run**            | `fail`          | Halts the pipeline immediately on the first safety refusal and displays the stage, the provider, and the other two options.                                 |
 
 Every safety refusal is surfaced in an end-of-run summary card listing the declined paper or batch, the stage, and the refusal category so that skipped papers are never dropped silently.
 
@@ -151,7 +151,7 @@ Stage 3.5 runs on `postProcessingModel` (**Review Model**, default `gemini-3.6-f
 
 ### Quick filter
 
-Whether Stage 2 executes is controlled by the `useQuickFilter` flag (default `true`) in saved application state. When your selected arXiv categories yield a small daily volume (fewer than roughly 30 papers per run), skipping Stage 2 and sending all fetched abstracts directly to Stage 3 adds negligible cost; on high-volume categories such as `cs.LG` or `cs.CL`, keeping the quick filter enabled reduces Stage 3 scoring volume substantially.
+Whether Stage 2 executes is controlled by the `useQuickFilter` flag (default `true`) in saved application state. Settings has no control for it. When your selected arXiv categories yield a small daily volume (fewer than roughly 30 papers per run), skipping Stage 2 and sending all fetched abstracts directly to Stage 3 adds negligible cost; on high-volume categories such as `cs.LG` or `cs.CL`, keeping the quick filter enabled reduces Stage 3 scoring volume substantially.
 
 ## Review & confirmation
 
@@ -169,7 +169,7 @@ The **Review & confirmation** section in Settings controls pause gates, hallucin
 
 ### pauseBeforeDeepAnalysis
 
-`pauseBeforeDeepAnalysis` (default: **on**) pauses the pipeline at Gate 2 between Stage 3.5 post-processing and Stage 4 PDF analysis, displaying the projected PDF stage cost above the **Will PDF (top-N)**, **Borderline**, and **Low score** groups. Each row provides **STAR** and **DISMISS** controls so that the resulting PDF candidate set equals `(top-N) ∪ {starred papers} − {dismissed papers}`, allowing you to exceed `maxDeepAnalysis` whenever you star extra borderline papers. The banner also includes the free-text **"+ feedback on this scoring round"** input for recording run-level `score-review` observations (see [Review gates → Gate 2](/using/review-gates#gate-2-before-pdf-analysis-score-review)).
+`pauseBeforeDeepAnalysis` (default: **on**) pauses the pipeline at Gate 2 between Stage 3.5 post-processing and Stage 4 PDF analysis, displaying the projected PDF stage cost above the **Top scores (PDFs will be read)**, **Borderline**, and **Low score** groups. Each row provides **STAR** and **DISMISS** controls so that the resulting PDF candidate set equals `(top-N) ∪ {starred papers} − {dismissed papers}`, allowing you to exceed `maxDeepAnalysis` whenever you star extra borderline papers. The banner also includes the free-text **"+ feedback on this scoring round"** input for recording run-level `score-review` observations (see [Review gates → Gate 2](/using/review-gates#gate-2-before-pdf-analysis-score-review)).
 
 ### Skip remaining gates this run
 
@@ -179,7 +179,7 @@ For the synthesis audit checkboxes, keeping `briefingRetryOnYes` enabled catches
 
 ## arXiv fetching
 
-Under Advanced Options, arXiv harvesting is configured through the ingestion mode, window semantics, minimum papers per subcategory, fill-up lookback days, and cache TTL. See [arXiv ingestion](../concepts/arxiv-ingestion.md) for the mechanics of each setting.
+Under Advanced Options, arXiv harvesting is configured through the ingestion mode, paper versions, minimum papers per subcategory, fill-up lookback days, and cache TTL. See [arXiv ingestion](../concepts/arxiv-ingestion.md) for the mechanics of each setting.
 
 ### Duplicate detection
 

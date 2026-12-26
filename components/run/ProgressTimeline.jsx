@@ -4,6 +4,9 @@
 // pipeline stages to user-facing labels with status icons.
 
 import { useAnalyzerStore } from '../../stores/analyzerStore.js';
+import { reportCounts } from '../../lib/analyzer/exportReport.js';
+import { judgedPapers } from '../../lib/analyzer/judgedPapers.js';
+import { briefingStamp, resultsStamp, runKey } from '../../lib/analyzer/runInfo.js';
 import Card from '../ui/Card.jsx';
 import PlaywrightNotice from './PlaywrightNotice.jsx';
 
@@ -110,8 +113,9 @@ function buildStageLabel(stageKey, status, progress, filterResults, results) {
           ? `Scoring abstracts (${progress.current}/${progress.total})...`
           : 'Scoring abstracts...',
       done: (() => {
-        const count = results?.scoredPapers?.length ?? 0;
-        return `${count} papers scored`;
+        const count = judgedPapers(results).length;
+        const zeros = count - (results?.scoredPapers?.length ?? 0);
+        return `${count} papers scored${zeros > 0 ? `, ${zeros} of them 0.0` : ''}`;
       })(),
     },
     postprocess: {
@@ -126,8 +130,8 @@ function buildStageLabel(stageKey, status, progress, filterResults, results) {
           ? `Analyzing PDFs (${progress.current}/${progress.total})...`
           : 'Analyzing PDFs...',
       done: (() => {
-        const count = results?.finalRanking?.length ?? 0;
-        return `${count} papers analyzed`;
+        const count = results?.finalRanking ? reportCounts(results).analyzed : 0;
+        return `${count} ${count === 1 ? 'paper' : 'papers'} analyzed`;
       })(),
     },
     synthesize: {
@@ -142,9 +146,9 @@ function buildStageLabel(stageKey, status, progress, filterResults, results) {
 }
 
 const WAITING_LABELS = {
-  score: 'Waiting for you: review the filter results below',
-  analyze: 'Waiting for you: review the scores below',
-  synthesize: 'Waiting for you: continue below to write the briefing',
+  score: 'Waiting for you to review the filter results below',
+  analyze: 'Waiting for you to review the scores below',
+  synthesize: 'Waiting for you to continue to the briefing below',
 };
 
 export default function ProgressTimeline({ children }) {
@@ -153,9 +157,19 @@ export default function ProgressTimeline({ children }) {
   const results = useAnalyzerStore((s) => s.results);
   const skippedDueToRecaptcha = useAnalyzerStore((s) => s.skippedDueToRecaptcha);
 
-  const currentIndex = resolveStageIndex(processing.stage);
   const isRunning = processing.isRunning;
   const isReview = processing.stage in REVIEW_HOLDS;
+  // A run also completes when its briefing failed or was stopped.
+  const currentBriefing = useAnalyzerStore((s) => s.reactContext.currentBriefing);
+  // Results from before runs had IDs cannot be matched with a briefing.
+  const hasRunId = Boolean(results?.runId);
+  const lacksBriefing =
+    processing.stage === 'complete' &&
+    hasRunId &&
+    runKey(briefingStamp(currentBriefing)) !== runKey(resultsStamp(results));
+  const currentIndex = lacksBriefing
+    ? STAGE_ORDER.indexOf('synthesize')
+    : resolveStageIndex(processing.stage);
 
   const timelineStyle = {
     display: 'flex',
@@ -214,14 +228,18 @@ export default function ProgressTimeline({ children }) {
         <div style={timelineStyle}>
           {STAGE_ORDER.map((stageKey, idx) => {
             const status = stageStatus(idx, currentIndex, isRunning, isReview);
-            const label = buildStageLabel(
-              stageKey,
-              status,
-              processing.progress,
-              filterResults,
-              results
-            );
             const isLast = idx === STAGE_ORDER.length - 1;
+            let label = null;
+            if (isLast && lacksBriefing) label = 'No briefing for this run';
+            else if (isLast && status === 'done' && !hasRunId) label = 'Run finished';
+            else
+              label = buildStageLabel(
+                stageKey,
+                status,
+                processing.progress,
+                filterResults,
+                results
+              );
 
             return (
               <div key={stageKey}>
@@ -353,7 +371,7 @@ export default function ProgressTimeline({ children }) {
               style={{
                 fontFamily: 'var(--aparture-font-sans)',
                 fontSize: 'var(--aparture-text-xs)',
-                color: 'var(--aparture-accent)',
+                color: 'var(--aparture-accent-text)',
                 marginBottom: '4px',
               }}
             >

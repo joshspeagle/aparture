@@ -5,6 +5,7 @@
 
 import PropTypes from 'prop-types';
 import { memo, useState } from 'react';
+import { shortAuthors } from '../../lib/shortAuthors.js';
 import DuplicateBadge from '../ui/DuplicateBadge.jsx';
 import { useGateDraft } from '../run/GateDrafts.jsx';
 import ActionPill, { ROW_TINT, SEMANTIC_COLORS } from '../ui/ActionPill.jsx';
@@ -37,7 +38,9 @@ const RankedPaperCard = memo(function RankedPaperCard({
   const [showCommentInput, setShowCommentInput] = useState(false);
   const [commentText, setCommentText] = useState('');
 
-  const hasFeedbackAffordance = showDeepAnalysis && paper.deepAnalysis;
+  // The PDF stage sets deepAnalysis to null on a paper whose PDF it could not
+  // read. That paper stays in the briefing's input, so it takes feedback too.
+  const hasFeedbackAffordance = showDeepAnalysis && paper.deepAnalysis !== undefined;
   const arxivId = paper.id;
 
   const buildPaperMeta = () => ({
@@ -82,8 +85,7 @@ const RankedPaperCard = memo(function RankedPaperCard({
         padding: 'var(--aparture-space-4)',
         border: '1px solid var(--aparture-hairline)',
         borderLeft: inFinalRanking ? '3px solid #22c55e' : '1px solid var(--aparture-hairline)',
-        opacity: dismissed ? 0.7 : 1,
-        transition: 'border-color 150ms ease, background 150ms ease, opacity 150ms ease',
+        transition: 'border-color 150ms ease, background 150ms ease',
       }}
     >
       <div
@@ -264,7 +266,7 @@ const RankedPaperCard = memo(function RankedPaperCard({
               marginBottom: '8px',
             }}
           >
-            {paper.authors.length > 2 ? `${paper.authors[0]} et al.` : paper.authors.join(', ')}
+            {shortAuthors(paper.authors)}
           </p>
           <p
             style={{
@@ -297,6 +299,19 @@ const RankedPaperCard = memo(function RankedPaperCard({
                 {paper.deepAnalysis.summary}
               </div>
             </div>
+          )}
+
+          {showDeepAnalysis && paper.deepAnalysis === null && (
+            <p
+              style={{
+                fontFamily: 'var(--aparture-font-sans)',
+                fontSize: 'var(--aparture-text-xs)',
+                color: 'var(--aparture-warning-text)',
+                margin: 0,
+              }}
+            >
+              The PDF was not read. The score rests on the abstract.
+            </p>
           )}
 
           {hasFeedbackAffordance && showCommentInput && (

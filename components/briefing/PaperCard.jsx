@@ -75,6 +75,8 @@ export default function PaperCard({
   readStatus,
   // { label, caption, page } when the full read's key figure was cropped.
   figure = null,
+  // YYYY-MM-DD, the date of the briefing that holds this card.
+  briefingDate,
 }) {
   const [showCommentInput, setShowCommentInput] = useState(false);
   const [commentText, setCommentText] = useState('');
@@ -82,14 +84,15 @@ export default function PaperCard({
 
   // Briefing papers come from LLM synthesis output, not from the
   // analyzer-side decorated paper objects, so paper.isDuplicate is never
-  // set here. Read the live seen-papers index from the store instead and
-  // derive the flag from arxivId presence. The lookup is per-render but
-  // O(1) and the index is a stable reference between writes.
+  // set here. Read the live seen-papers index from the store instead. Saving
+  // a briefing puts its own papers in the index, so only an earlier date
+  // marks a repeat. The lookup is per-render but O(1) and the index is a
+  // stable reference between writes.
   const seenPapersIndex = useAnalyzerStore(
     (s) => s.reactContext?.seenPapersIndex ?? EMPTY_SEEN_INDEX
   );
   const firstSeenDate = seenPapersIndex[paper.arxivId];
-  const isDuplicate = Boolean(firstSeenDate);
+  const isDuplicate = firstSeenDate < briefingDate;
 
   const buildMeta = () => ({
     arxivId: paper.arxivId,

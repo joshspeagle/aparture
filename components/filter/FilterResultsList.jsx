@@ -2,6 +2,7 @@ import { memo, useState } from 'react';
 import { FileText } from 'lucide-react';
 import Card from '../ui/Card.jsx';
 import DuplicateBadge from '../ui/DuplicateBadge.jsx';
+import PaperDetails from '../ui/PaperDetails.jsx';
 import ScopedCommentInput from '../feedback/ScopedCommentInput.jsx';
 import ReviewGateBanner from '../run/ReviewGateBanner.jsx';
 import TestModeBadge from '../ui/TestModeBadge.jsx';
@@ -12,10 +13,10 @@ import {
 } from '../ui/commentButtonStyles.js';
 
 const BUCKET_PLACEHOLDERS = {
-  YES: 'e.g., "Lots of pure theory today — I\'m more interested in applied work this quarter." Or: "Missing the diffusion-model angle I\'ve been tracking — expected 1-2 papers there." Or: "Too many marginal hits — please be stricter about novelty."',
+  YES: 'e.g., "Lots of pure theory today. I\'m more interested in applied work this quarter." Or: "I expected one or two papers on diffusion models, which I follow." Or: "Too many marginal papers. Please be stricter about novelty."',
   MAYBE:
-    'e.g., "Most of these look like they should have been NO — raise the floor." Or: "I keep wanting to move these to YES — the filter is too cautious here." Or: "MAYBE feels right today — these are genuinely uncertain."',
-  NO: 'e.g., "Too aggressive — I\'d expect more of these to reach scoring." Or: "Good rejection bar — these are clearly off-topic." Or: "Lots of borderline ones got filtered — methodology criteria are too strict."',
+    'e.g., "Most of these should have been NO. Please be stricter." Or: "I would move most of these to YES. The filter is too cautious here." Or: "MAYBE is right for these. I am uncertain about them too."',
+  NO: 'e.g., "I expected more of these to reach scoring." Or: "These are clearly off-topic, so the filter is right." Or: "Several borderline papers were rejected. The methodology criteria are too strict."',
 };
 
 // References into the shared semantic palette (components/ui/ActionPill.jsx)
@@ -42,12 +43,14 @@ function VerdictButton({ option, isActive, disabled, originalVerdict, onClick })
     <button
       type="button"
       role="radio"
+      // One tab stop a row; the arrow keys reach the other verdicts.
+      tabIndex={isActive ? 0 : -1}
       // ≥40px touch target under 768px (shell.css); inert on desktop.
       className="touch-target"
       aria-checked={isActive}
       // Re-click on the active verdict is a handler no-op (not `disabled`):
       // the active option must stay focusable so keyboard users can land on
-      // the radiogroup and arrow/tab through it.
+      // the radiogroup.
       onClick={isActive ? undefined : onClick}
       title={
         isActive
@@ -79,6 +82,19 @@ function VerdictButton({ option, isActive, disabled, originalVerdict, onClick })
       )}
     </button>
   );
+}
+
+// Arrow keys move the focus and leave the verdict alone, because a change of
+// verdict moves the paper to another list. Space or Enter sets it.
+const ARROW_STEPS = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
+function moveVerdictFocus(e) {
+  const step = ARROW_STEPS[e.key];
+  // Alt+Left is the browser's Back.
+  if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
+  e.preventDefault();
+  const options = [...e.currentTarget.querySelectorAll('[role="radio"]')];
+  const next = options.indexOf(e.target) + step;
+  options[(next + options.length) % options.length].focus();
 }
 
 function RowComment({ arxivId, onAddPaperComment }) {
@@ -166,8 +182,7 @@ const FilterResultRow = memo(function FilterResultRow({
         borderRadius: '4px',
         padding: 'var(--aparture-space-3)',
         border: `1px solid ${borderColor}`,
-        opacity: verdict === 'NO' ? 0.7 : 1,
-        transition: 'background 150ms ease, opacity 150ms ease',
+        transition: 'background 150ms ease',
       }}
     >
       <div
@@ -195,18 +210,7 @@ const FilterResultRow = memo(function FilterResultRow({
             <span>{paper.title}</span>
             <DuplicateBadge isDuplicate={paper.isDuplicate} firstSeenDate={paper.firstSeenDate} />
           </h4>
-          <p
-            style={{
-              fontFamily: 'var(--aparture-font-sans)',
-              fontSize: 'var(--aparture-text-xs)',
-              color: 'var(--aparture-mute)',
-              marginTop: '4px',
-            }}
-          >
-            {(paper.authors?.length ?? 0) > 2
-              ? `${paper.authors[0]} et al.`
-              : (paper.authors ?? []).join(', ')}
-          </p>
+          <PaperDetails paper={paper} />
           {paper.filterSummary && (
             <p
               style={{
@@ -250,6 +254,7 @@ const FilterResultRow = memo(function FilterResultRow({
             alignItems: 'center',
           }}
           role="radiogroup"
+          onKeyDown={moveVerdictFocus}
           aria-label={
             overridden
               ? `Currently ${verdict} (filter said ${paper.originalVerdict}). Click YES, MAYBE, or NO to change.`
@@ -335,8 +340,8 @@ export default function FilterResultsList({
       {processing?.stage === 'filter-review' && (
         <div style={{ marginBottom: 'var(--aparture-space-4)' }}>
           <ReviewGateBanner
-            title="Filter complete — review verdicts before scoring"
-            description={`${filterResults.yes.length} YES / ${filterResults.maybe.length} MAYBE / ${filterResults.no.length} NO — override verdicts below, then continue.`}
+            title="Review the filter's verdicts before scoring."
+            description={`${filterResults.yes.length} YES / ${filterResults.maybe.length} MAYBE / ${filterResults.no.length} NO. Change any verdict below, then continue.`}
             continueLabel="Continue to scoring →"
             onContinue={onContinueAfterFilter}
             onSkipRemaining={onSkipRemainingGates}

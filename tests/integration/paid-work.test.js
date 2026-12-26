@@ -438,6 +438,24 @@ describe('a filter batch that fails', () => {
 });
 
 describe('scoring keeps what it paid for', () => {
+  it('a score of 0 beside a paper without a score does not read as a failed stage', async () => {
+    const { errors, state } = await runPipeline(3, {
+      score: (prompt) =>
+        ok({
+          scores: rows(prompt, (number) => ({
+            score: 0,
+            justification: number === 3 ? 'n/a' : 'a long enough reason',
+          })),
+        }),
+    });
+    expect(errors).toMatch(/"Paper 3\." was not scored: /);
+    expect(errors).toMatch(/No papers scored above 0/);
+    expect(errors).not.toMatch(/could be scored successfully/);
+    expect(state.processing.statusLog.join()).toMatch(
+      /0 scored, 2 not relevant \(0\.0\), 1 failed/
+    );
+  });
+
   const scoreExcept = (bad) => (prompt) =>
     ok({
       scores: rows(prompt, (number) => ({

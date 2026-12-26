@@ -88,7 +88,7 @@ export default function QueryOptionsSection({ config, setConfig, processing }) {
               </option>
             ))}
           </Select>
-          <p style={HELP_TEXT_STYLE}>Only used by the fallback policy</p>
+          <p style={HELP_TEXT_STYLE}>Used when a refused call is retried on the fallback model</p>
         </div>
       </div>
     </div>

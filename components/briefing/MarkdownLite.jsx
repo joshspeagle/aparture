@@ -3,11 +3,20 @@
 // "## Summary\n\n…" sections). It builds React elements only — never an HTML
 // string, never dangerouslySetInnerHTML — so model output cannot inject
 // markup. Supported subset: ATX headings, paragraphs, bullet and numbered
-// lists, **bold**, *italic*, `code`. Anything else renders as plain text.
+// lists, **bold**, *italic*, `code`. Anything else renders as plain text,
+// TeX included.
 
-// No lookbehind (older Safari can't parse it). Italic needs a non-space right
-// after the opening `*`, so arithmetic like "a * b * c" stays plain text.
-const INLINE = /(\*\*[^*\n]+\*\*|`[^`\n]+`|\*[^*\s][^*\n]*\*)/g;
+// No lookbehind (older Safari can't parse it). TeX spans match first, so that
+// an asterisk in `$M_*$` is not read as emphasis. The limits on `$` keep prices
+// out: "$5 and $10" is not TeX.
+const TEX = String.raw`\$\$[^$]+\$\$|\$[^\s$](?:[^$\n]*[^\s$\\])?\$(?!\d)|\\\([^\n]*?\\\)`;
+const INNER = String.raw`(?:${TEX}|(?!${TEX})[^*\n])`;
+// Italic needs a non-space right after the opening `*`, so arithmetic like
+// "a * b * c" stays plain text.
+const INLINE = new RegExp(
+  String.raw`(${TEX}|\*\*${INNER}+\*\*|\`[^\`\n]+\`|\*(?!\s)${INNER}+\*)`,
+  'g'
+);
 
 export function renderInline(text, keyPrefix = 'i') {
   const out = [];
@@ -19,7 +28,8 @@ export function renderInline(text, keyPrefix = 'i') {
     const key = `${keyPrefix}-${n++}`;
     if (token.startsWith('**')) out.push(<strong key={key}>{token.slice(2, -2)}</strong>);
     else if (token.startsWith('`')) out.push(<code key={key}>{token.slice(1, -1)}</code>);
-    else out.push(<em key={key}>{token.slice(1, -1)}</em>);
+    else if (token.startsWith('*')) out.push(<em key={key}>{token.slice(1, -1)}</em>);
+    else out.push(token);
     last = match.index + token.length;
   }
   if (last < text.length) out.push(text.slice(last));
