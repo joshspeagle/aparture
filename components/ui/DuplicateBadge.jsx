@@ -1,5 +1,4 @@
 import { History } from 'lucide-react';
-import PropTypes from 'prop-types';
 
 // Muted informational badge — NOT a status indicator. Per CLAUDE.md styling
 // rules, status colors (#22c55e/#f59e0b/#ef4444) are reserved for verdicts;
@@ -27,8 +26,3 @@ export default function DuplicateBadge({ isDuplicate, firstSeenDate }) {
     </span>
   );
 }
-
-DuplicateBadge.propTypes = {
-  isDuplicate: PropTypes.bool,
-  firstSeenDate: PropTypes.string,
-};
