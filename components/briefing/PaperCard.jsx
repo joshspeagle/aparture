@@ -63,16 +63,13 @@ export default function PaperCard({
   paper,
   starred = false,
   dismissed = false,
-  briefingDate,
   feedbackEvents = [],
   onStar,
   onDismiss,
   onAddComment,
   onOpenQuickSummary,
   onOpenFullReport,
-  // True when the card belongs to a TEST MODE (dry-run) briefing: reactions
-  // are then tagged as test feedback and kept out of suggestions. Forwarded
-  // from BriefingView's own testMode prop.
+  // True on the briefing of a test run, whose card lists test feedback alone.
   testMode = false,
   // 'full PDF', 'text only' or 'abstract only'; undefined in older briefings.
   readStatus,
@@ -99,8 +96,6 @@ export default function PaperCard({
     paperTitle: paper.title,
     quickSummary: briefingPaperSummary(paper),
     score: paper.score,
-    briefingDate,
-    ...(testMode ? { testMode: true } : {}),
   });
 
   const handleStar = () => onStar?.(buildMeta());

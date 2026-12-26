@@ -70,7 +70,7 @@ Conversely, avoid vague or mis-scoped notes:
 - ✗ **Vague direction**: Writing _"scores seem off"_ leaves the refinement model unable to tell whether scores are inflated or compressed, or which topic cluster is affected.
 - ✗ **Single-paper complaint in a run note**: Using a run-wide note to critique a single paper detaches the comment from that paper's abstract and metadata; attach the note directly to the paper card instead.
 
-Because scoped notes use latest-wins replacement per `scope + briefingDate`, editing your note for a stage updates your current assessment of that scope rather than appending duplicate entries.
+Because scoped notes use latest-wins replacement per scope and run, editing your note for a stage updates your current assessment of that scope rather than appending duplicate entries.
 
 ## General comments: stating intent directly
 

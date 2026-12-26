@@ -25,6 +25,7 @@ export default function BriefingHeader({
   coverage = null,
   readingTimeMinutes,
   testMode = false,
+  samplePapers = false,
   audit = null,
   onShowAudit,
 }) {
@@ -32,9 +33,9 @@ export default function BriefingHeader({
     <header>
       <div className="meta-line">
         DAILY BRIEFING · {date} · Bringing the arXiv into focus
-        {/* Persisted trigger (generationMetadata.testMode), unlike the live
-            dryRunInProgress trigger on the run surfaces. */}
-        {testMode && <TestModeBadge label="TEST MODE · mock data" />}
+        {testMode && (
+          <TestModeBadge label={`TEST MODE · ${samplePapers ? 'sample papers' : 'mock data'}`} />
+        )}
       </div>
       <hr className="hairline" />
       <div className="meta-line">

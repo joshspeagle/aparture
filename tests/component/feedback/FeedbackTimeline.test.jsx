@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
 import FeedbackTimeline, {
   filterEvents,
   groupByPaper,
@@ -176,5 +176,40 @@ describe('FeedbackTimeline', () => {
     );
     expect(container.querySelectorAll('[data-event-type="star"]')).toHaveLength(1);
     expect(container.querySelectorAll('[data-event-type="general-comment"]')).toHaveLength(0);
+  });
+
+  it('lists each of the seven event types once, with a delete control', () => {
+    const base = { timestamp: NOW, briefingDate: '2026-12-20' };
+    const text = 'Too narrow.';
+    const events = [
+      makeStar('s', 'p1', NOW),
+      { ...base, id: 'd', type: 'dismiss', arxivId: 'p2' },
+      { ...base, id: 'p', type: 'paper-comment', arxivId: 'p3', text },
+      makeGeneral('g', NOW),
+      { ...base, id: 'o', type: 'filter-override', arxivId: 'p4' },
+      { ...base, id: 'n', type: 'scoped-feedback', scope: { kind: 'run' }, text },
+      { ...base, id: 'a', type: 'answer', question: 'Core?', answer: 'Yes' },
+    ].map((e) => ({ originalVerdict: 'NO', newVerdict: 'YES', ...e }));
+    const { container, rerender } = render(
+      <FeedbackTimeline
+        events={events}
+        filters={defaultFilters}
+        cutoff={0}
+        onRemoveEvent={vi.fn()}
+      />
+    );
+    for (const { type } of events) {
+      const rows = container.querySelectorAll(`[data-event-type="${type}"]`);
+      expect(rows).toHaveLength(1);
+      expect(within(rows[0]).getByRole('button', { name: /delete/i })).toBeInTheDocument();
+    }
+    const listed = (type) => {
+      rerender(
+        <FeedbackTimeline events={events} filters={{ ...defaultFilters, type }} cutoff={0} />
+      );
+      return [...container.querySelectorAll('article')].map((el) => el.dataset.eventType);
+    };
+    expect(listed('scoped')).toEqual(['scoped-feedback']);
+    expect(listed('answers')).toEqual(['answer']);
   });
 });

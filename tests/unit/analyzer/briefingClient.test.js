@@ -404,8 +404,6 @@ describe('runBriefingGeneration — dry-run mockTester path', () => {
     setSynthesisError: vi.fn(),
     setBriefingCheckResult: vi.fn(),
     setBriefingStage: vi.fn(),
-    setQuickSummariesById: vi.fn(),
-    setFullReportsById: vi.fn(),
   });
 
   const finalRanking = [
@@ -466,7 +464,6 @@ describe('runBriefingGeneration — dry-run mockTester path', () => {
     // (c) Quick summaries populated per paper, mentioning the real titles.
     expect(Object.keys(extras.quickSummariesById).sort()).toEqual([...inputIds].sort());
     expect(extras.quickSummariesById['2605.0001']).toContain('Paper One');
-    expect(setters.setQuickSummariesById).toHaveBeenCalledWith(extras.quickSummariesById);
 
     // The mock hallucination check's passing verdict persists with the
     // briefing metadata, exactly like a real check result would.
@@ -529,8 +526,6 @@ describe('runBriefingGeneration — abort handling', () => {
       setSynthesisError: vi.fn(),
       setBriefingCheckResult: vi.fn(),
       setBriefingStage: vi.fn(),
-      setQuickSummariesById: vi.fn(),
-      setFullReportsById: vi.fn(),
     };
     const saveBriefing = vi.fn();
 
@@ -569,8 +564,6 @@ function makeLiveSetters() {
     setSynthesisError: vi.fn(),
     setBriefingCheckResult: vi.fn(),
     setBriefingStage: vi.fn(),
-    setQuickSummariesById: vi.fn(),
-    setFullReportsById: vi.fn(),
   };
 }
 
@@ -720,7 +713,7 @@ describe('runBriefingGeneration — the Gate 3 note reaches the briefing writer 
     ...extra,
   });
 
-  it("collectReaderNotes keeps only today's pre-briefing notes, oldest first", () => {
+  it("collectReaderNotes keeps only this run's pre-briefing notes, oldest first", () => {
     const events = [
       note('n2', 'More methodology depth.'),
       note('n1', 'Lead with the diffusion-models cluster.'),
@@ -729,11 +722,11 @@ describe('runBriefingGeneration — the Gate 3 note reaches the briefing writer 
       { id: 'g5', type: 'general-comment', text: 'A plain general comment.', briefingDate: today },
       note('n6', '   '),
     ];
-    expect(collectReaderNotes(events, today)).toEqual([
+    expect(collectReaderNotes(events, { briefingDate: today })).toEqual([
       'Lead with the diffusion-models cluster.',
       'More methodology depth.',
     ]);
-    expect(collectReaderNotes(events, today, { includeTestFeedback: true })).toContain(
+    expect(collectReaderNotes(events, { briefingDate: today, testMode: true })).toContain(
       'Said during a dry run.'
     );
   });
@@ -807,7 +800,7 @@ describe('runBriefingGeneration — test-run feedback never shapes a real briefi
     tester.sleepWithAbortCheck = async () => {};
     const synthSpy = vi.spyOn(tester, 'mockSynthesize');
     await runBriefingGeneration({
-      results: { finalRanking: liveRanking },
+      results: { finalRanking: liveRanking, fromDryRun: true },
       briefingModel: 'gemini-3.6-flash',
       profile: { content: 'profile' },
       password: 'pw',

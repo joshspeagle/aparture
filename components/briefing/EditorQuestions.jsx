@@ -59,8 +59,6 @@ export default function EditorQuestions({
                       question: q.text,
                       answer: option,
                       evidence: q.evidence ?? [],
-                      briefingDate,
-                      ...(testMode ? { testMode: true } : {}),
                     })
                   }
                   style={pillStyle(chosen === option)}

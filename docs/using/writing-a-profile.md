@@ -175,7 +175,7 @@ Operational parameters such as category lists, score cutoffs, and schedules belo
 
 ## Versioned history and rollback
 
-Every modification to your profile (whether from a manual save, an accepted refinement suggestion, a starter template selection, a revert, or a switch between named profiles) archives the previous profile text and editorial notes as a snapshot in your **profile history** (retaining the 20 most recent revisions).
+Every modification to your profile (whether from a manual save, an accepted refinement suggestion, a starter template selection, a revert, or a switch between named profiles) archives the previous profile text and editorial notes as a snapshot in your **profile history** (retaining the 20 most recent revisions across all named profiles). The list shows the revisions of the active profile, and those of deleted profiles under their former name.
 
 To inspect or restore an earlier revision:
 
@@ -184,10 +184,10 @@ To inspect or restore an earlier revision:
 3. Review the chronological revision list (newest first). Each entry displays the timestamp, the change source tag (`manual`, `suggested`, `template`, `revert`, or `switch`), the number of lines added and removed, and the change rationale (including how many diffs were accepted on a `suggested` revision). Click any entry to inspect its line-by-line diff and full prior text.
 4. Click <span class="ui-action">Revert</span> on an entry to restore the profile text and editorial notes from before that change.
 
-Clicking <span class="ui-action">Clear history</span> purges the archived revision list while leaving your active profile untouched.
+Clicking <span class="ui-action">Clear history</span> purges the listed revisions while leaving your active profile untouched.
 
 ::: info
-Reverting is non-destructive: Aparture archives your current text as a new history entry before restoring the older snapshot, so you can always undo a revert. Reverting past a `suggested` revision also resets the feedback events incorporated by those later revisions back to **pending** status so the refinement flow can evaluate them again.
+Reverting is non-destructive: Aparture archives your current text as a new history entry before restoring the older snapshot, so you can always undo a revert. Reverting past a `suggested` revision also resets the feedback events incorporated by those later revisions back to **pending** status so the refinement flow can evaluate them again, and undoing that revert marks them as incorporated again.
 :::
 
 ## Named profiles

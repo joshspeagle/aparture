@@ -17,7 +17,6 @@ describe('PaperCard', () => {
 
   const defaultProps = {
     paper: basePaper,
-    briefingDate: '2026-04-14',
     onStar: vi.fn(),
     onDismiss: vi.fn(),
     onAddComment: vi.fn(),
@@ -86,7 +85,6 @@ describe('PaperCard', () => {
       paperTitle: 'Circuit-level analysis of reasoning',
       quickSummary: 'quick summary text',
       score: 9.2,
-      briefingDate: '2026-04-14',
     });
   });
 
@@ -105,13 +103,6 @@ describe('PaperCard', () => {
       'A mechanistic account of attention-head composition. Directly grounded in your stated interest in mech interp.';
     expect(onStar.mock.calls[0][0].quickSummary).toBe(expected);
     expect(onDismiss.mock.calls[0][0].quickSummary).toBe(expected);
-  });
-
-  it('tags reactions as test feedback on a TEST MODE briefing', () => {
-    const onStar = vi.fn();
-    render(<PaperCard {...defaultProps} onStar={onStar} testMode />);
-    fireEvent.click(screen.getByRole('button', { name: /star/i }));
-    expect(onStar.mock.calls[0][0].testMode).toBe(true);
   });
 
   it('briefingPaperSummary prefers a carried quick summary and caps the length', () => {

@@ -2,11 +2,11 @@ import { Download } from 'lucide-react';
 import Button from '../ui/Button.jsx';
 import Card from '../ui/Card.jsx';
 import TestModeBadge from '../ui/TestModeBadge.jsx';
+import { isTestResults } from '../../lib/analyzer/runInfo.js';
 import { useAnalyzerStore } from '../../stores/analyzerStore.js';
 import { computeActualCost, formatUsd, STAGE_LABELS } from '../../lib/analyzer/costEstimate.js';
 
 export default function DownloadReportCard({
-  testState,
   processingTiming,
   results,
   processing,
@@ -44,7 +44,7 @@ export default function DownloadReportCard({
         >
           Download Report
         </h2>
-        {testState.dryRunInProgress && <TestModeBadge label="TEST DATA" />}
+        {isTestResults(results) && <TestModeBadge label="TEST DATA" />}
       </div>
 
       {processingTiming.startTime && (

@@ -15,7 +15,7 @@ describe('EditorQuestions', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('sends the tapped answer with its question, evidence and day', () => {
+  it('sends the tapped answer with its question and evidence', () => {
     const onAnswer = vi.fn();
     render(
       <EditorQuestions
@@ -32,7 +32,6 @@ describe('EditorQuestions', () => {
       question: question.text,
       answer: 'Yes, reserve a slot',
       evidence: ['2610.21628'],
-      briefingDate: '2026-10-17',
     });
   });
 
