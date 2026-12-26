@@ -13,17 +13,20 @@ const clock = (seconds) =>
 // fetched with the password header, which an <audio src> can't send, and
 // played from a blob URL.
 export default function EpisodePlayer({ episode }) {
+  // createdAt changes when the episode is made again under the same id. The
+  // key then starts a fresh player, with no trace of the old recording.
+  return <Player key={`${episode.id} ${episode.createdAt}`} episode={episode} />;
+}
+
+function Player({ episode }) {
   const password = useAnalyzerStore((s) => s.password);
   const [url, setUrl] = useState(null);
   const [failed, setFailed] = useState(false);
   const player = useRef(null);
 
-  // createdAt changes when the episode is made again under the same id.
   useEffect(() => {
     let cancelled = false;
     let objectUrl = null;
-    setUrl(null);
-    setFailed(false);
     loadEpisodeAudio(episode.id, password)
       .then((blob) => {
         if (cancelled) return;
@@ -37,7 +40,7 @@ export default function EpisodePlayer({ episode }) {
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [episode.id, episode.createdAt, password]);
+  }, [episode.id, password]);
 
   const playFrom = (seconds) => {
     if (!player.current) return;

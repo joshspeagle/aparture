@@ -41,8 +41,7 @@ function readSettings() {
 
 /** The chosen voices and speech model, remembered in this browser. */
 export function useVoiceSettings() {
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
-  useEffect(() => setSettings(readSettings()), []);
+  const [settings, setSettings] = useState(readSettings);
   const update = useCallback((patch) => {
     setSettings((prev) => {
       const next = { ...prev, ...patch };
