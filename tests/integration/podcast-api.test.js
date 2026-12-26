@@ -250,7 +250,7 @@ describe('POST /api/podcast-script', () => {
     expect(reply.error).toContain('GOOGLE_AI_API_KEY');
 
     // Another speech service needs its address, and no Google key.
-    const own = { ...body, model: 'claude-haiku-4.5', speechModel: 'own-service' };
+    const own = { ...body, model: 'claude-sonnet-5.6', speechModel: 'own-service' };
     expect((await post(scriptHandler, own)).body.error).toContain('APARTURE_SPEECH_URL');
     expect(fetchMock).not.toHaveBeenCalled();
 
