@@ -33,6 +33,12 @@ export function paperLinks(arxivId) {
   ];
 }
 
+// Shown on a card when the pipeline read less than the whole PDF.
+const PARTIAL_READ = {
+  'abstract only': 'The PDF was not read. This card and its score rest on the abstract.',
+  'text only': 'The PDF was too large to send. The model read its text without the figures.',
+};
+
 // What a star / dismiss / comment made on a briefing card tells the Suggest
 // prompt about the paper (it renders this as "Summary: …"). Synthesized
 // briefing papers carry no quickSummary — that lives in quickSummariesById —
@@ -68,6 +74,8 @@ export default function PaperCard({
   // are then tagged as test feedback and kept out of suggestions. Forwarded
   // from BriefingView's own testMode prop.
   testMode = false,
+  // 'full PDF', 'text only' or 'abstract only'; undefined in older briefings.
+  readStatus,
   // { label, caption, page } when the full read's key figure was cropped.
   figure = null,
 }) {
@@ -143,6 +151,12 @@ export default function PaperCard({
             </span>
           ))}
         </span>
+        {PARTIAL_READ[readStatus] && (
+          <span title={PARTIAL_READ[readStatus]} style={{ color: 'var(--aparture-warning-text)' }}>
+            {' · '}
+            {readStatus}
+          </span>
+        )}
       </div>
       <hr className="hairline" />
       <p className="italic-pitch">{paper.onelinePitch}</p>

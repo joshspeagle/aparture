@@ -1,5 +1,6 @@
 import { extractParsed } from '../../lib/llm/structured/extractParsed.js';
 import { loadRubricPrompt, buildRetryPrompt } from '../../lib/llm/loadRubricPrompt.js';
+import { escapePaperTags } from '../../lib/llm/paperBatch.js';
 import { resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
 import { ArxivDownloadThrottle } from '../../lib/analyzer/rateLimit.js';
 import { parseRetryAfterHeader as parseRetryAfterMs } from '../../lib/llm/retryAfter.js';
@@ -302,7 +303,7 @@ function tooLargePdfNote(text) {
       `${cut ? ', and the end of the paper is cut' : ''}. Name a key figure from its caption.`,
     '',
     '<paper_text>',
-    text.slice(0, MAX_PDF_TEXT_CHARS),
+    escapePaperTags(text.slice(0, MAX_PDF_TEXT_CHARS)),
     '</paper_text>',
   ].join('\n');
 }

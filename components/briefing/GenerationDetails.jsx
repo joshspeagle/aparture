@@ -7,8 +7,10 @@ import { useState } from 'react';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import Card from '../ui/Card.jsx';
 
-export default function GenerationDetails({ generationMetadata }) {
-  const [open, setOpen] = useState(false);
+// The section the header's claims-check warning leads to.
+export const AUDIT_SECTION_ID = 'claims-check';
+
+export default function GenerationDetails({ generationMetadata, open, onOpenChange }) {
   const [showFullProfile, setShowFullProfile] = useState(false);
 
   if (!generationMetadata) {
@@ -97,7 +99,7 @@ export default function GenerationDetails({ generationMetadata }) {
   return (
     <Collapsible.Root
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={onOpenChange}
       style={{ marginTop: 'var(--aparture-space-6)' }}
     >
       <Collapsible.Trigger asChild>
@@ -205,7 +207,12 @@ export default function GenerationDetails({ generationMetadata }) {
           </div>
 
           {/* Hallucination audit */}
-          <div style={sectionStyle}>
+          <div
+            id={AUDIT_SECTION_ID}
+            tabIndex={-1}
+            // Clears the sticky top bar on a phone.
+            style={{ ...sectionStyle, scrollMarginTop: '64px' }}
+          >
             <div style={labelStyle}>Hallucination audit</div>
             {hallucinationCheck ? (
               <div>
@@ -258,6 +265,11 @@ export default function GenerationDetails({ generationMetadata }) {
                     </span>
                   )}
                 </div>
+                {hallucinationCheck.retryNote && (
+                  <p style={{ ...valueStyle, marginTop: 0, marginBottom: '8px' }}>
+                    {hallucinationCheck.retryNote}
+                  </p>
+                )}
                 {hallucinationCheck.justification && (
                   <p
                     style={{

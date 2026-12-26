@@ -42,11 +42,12 @@ function checkBriefingJsonSchema() {
         type: 'array',
         items: {
           type: 'object',
-          required: ['excerpt', 'paperArxivId', 'concern'],
+          required: ['excerpt', 'paperArxivId', 'severity', 'concern'],
           additionalProperties: false,
           properties: {
             excerpt: { type: 'string' },
             paperArxivId: { type: 'string' },
+            severity: { type: 'string', enum: ['unsupported', 'uncertain'] },
             concern: { type: 'string' },
           },
         },
@@ -202,11 +203,13 @@ describe('check-briefing API route (fixture mode)', () => {
             {
               excerpt: '94.3% accuracy gain on the MATH benchmark',
               paperArxivId: '2504.01234',
+              severity: 'unsupported',
               concern: 'No such number or benchmark mentioned in the source material.',
             },
             {
               excerpt: 'novel 12-layer mixture-of-experts architecture',
               paperArxivId: '2504.01234',
+              severity: 'unsupported',
               concern: 'Source paper is about attention head circuits, not MoE architectures.',
             },
           ],

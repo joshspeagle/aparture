@@ -10,13 +10,12 @@ export function summarizeAudit(generationMetadata) {
   if (!check) {
     return { kind: 'not-run', text: 'claims check did not run' };
   }
-  if (check.verdict === 'NO') return { kind: 'passed', text: 'claims checked' };
   const n = Array.isArray(check.flaggedClaims) ? check.flaggedClaims.length : 0;
-  const what = n === 1 ? '1 claim' : `${n} claims`;
-  return {
-    kind: 'flagged',
-    text: n > 0 ? `claims check flagged ${what}` : `claims check: ${check.verdict}`,
-  };
+  if (n > 0) {
+    return { kind: 'flagged', text: `claims check flagged ${n === 1 ? '1 claim' : `${n} claims`}` };
+  }
+  if (check.verdict === 'NO') return { kind: 'passed', text: 'claims checked' };
+  return { kind: 'flagged', text: 'claims check found a problem but listed no claim' };
 }
 
 export default function BriefingHeader({
@@ -27,6 +26,7 @@ export default function BriefingHeader({
   readingTimeMinutes,
   testMode = false,
   audit = null,
+  onShowAudit,
 }) {
   return (
     <header>
@@ -48,16 +48,31 @@ export default function BriefingHeader({
         {audit && (
           <>
             {' · '}
-            <span
-              data-audit={audit.kind}
+            {audit.kind === 'passed' ? (
+              <span data-audit={audit.kind}>{audit.text}</span>
+            ) : (
               // Warning text (CLAUDE.md semantic status colours): an
               // unaudited or flagged briefing should catch the eye.
-              style={
-                audit.kind === 'passed' ? undefined : { color: 'var(--aparture-warning-text)' }
-              }
-            >
-              {audit.text}
-            </span>
+              <button
+                type="button"
+                data-audit={audit.kind}
+                onClick={onShowAudit}
+                style={{
+                  font: 'inherit',
+                  letterSpacing: 'inherit',
+                  textTransform: 'inherit',
+                  color: 'var(--aparture-warning-text)',
+                  textDecoration: 'underline',
+                  textUnderlineOffset: '2px',
+                  background: 'none',
+                  border: 'none',
+                  padding: 0,
+                  cursor: 'pointer',
+                }}
+              >
+                {audit.text}
+              </button>
+            )}
           </>
         )}
       </div>

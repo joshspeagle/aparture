@@ -1,13 +1,14 @@
 // components/shell/MainArea.jsx
 // Routes activeView to the correct content panel.
 
-import { memo } from 'react';
+import { memo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Unlock } from 'lucide-react';
 import BriefingCard from '../briefing/BriefingCard.jsx';
 import BriefingView from '../briefing/BriefingView.jsx';
 import ProposalsCard from '../profile/ProposalsCard.jsx';
 import { summarizeAudit } from '../briefing/BriefingHeader.jsx';
-import GenerationDetails from '../briefing/GenerationDetails.jsx';
+import GenerationDetails, { AUDIT_SECTION_ID } from '../briefing/GenerationDetails.jsx';
 import PipelineArchiveView from '../briefing/PipelineArchiveView.jsx';
 import Button from '../ui/Button.jsx';
 import ControlPanel from '../analyzer/ControlPanel.jsx';
@@ -139,6 +140,15 @@ function MainArea({
   // DownloadReportCard.
   const skippedDueToRecaptcha = useAnalyzerStore((s) => s.skippedDueToRecaptcha);
   const refusals = useAnalyzerStore((s) => s.refusals);
+
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const showAudit = () => {
+    // The panel has to be on the page before it can be scrolled to.
+    flushSync(() => setDetailsOpen(true));
+    const section = document.getElementById(AUDIT_SECTION_ID);
+    section?.focus({ preventScroll: true });
+    section?.scrollIntoView?.({ block: 'start' });
+  };
 
   // The profile editor holds unsaved text. A committed change would replace it,
   // so the actions that change the profile are off.
@@ -388,6 +398,7 @@ function MainArea({
           briefing={entry.briefing}
           testMode={entry.generationMetadata?.testMode ?? false}
           audit={summarizeAudit(entry.generationMetadata)}
+          onShowAudit={showAudit}
           editorQuestions={entry.editorQuestions ?? []}
           onAnswer={onAnswer}
           // Append T00:00:00 so the YYYY-MM-DD string parses as LOCAL midnight,
@@ -429,7 +440,11 @@ function MainArea({
           />
         )}
 
-        <GenerationDetails generationMetadata={entry.generationMetadata} />
+        <GenerationDetails
+          generationMetadata={entry.generationMetadata}
+          open={detailsOpen}
+          onOpenChange={setDetailsOpen}
+        />
 
         {entry.pipelineArchive && (
           <div style={{ marginTop: 'var(--aparture-space-4)' }}>
