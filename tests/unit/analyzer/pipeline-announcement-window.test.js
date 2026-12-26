@@ -8,13 +8,14 @@ import { useAnalyzerStore, initialState } from '../../../stores/analyzerStore.js
 vi.mock('../../../lib/arxiv/ingest.js', () => ({ harvest: vi.fn() }));
 
 import { harvest } from '../../../lib/arxiv/ingest.js';
+import { shiftIsoDate } from '../../../lib/arxiv/window.js';
 
 const paper = (id, announced) => ({
   id,
   title: id,
   abstract: '',
   authors: [],
-  published: '2026-12-17',
+  published: shiftIsoDate(announced, -1),
   announced,
   categories: ['cs.AI'],
   fetchedCategory: 'cs.AI',
@@ -130,6 +131,7 @@ describe('pipeline.fetchPapers — announcement window', () => {
     expect(state().results.coverage).toEqual({
       from: '2026-12-21',
       to: '2026-12-22',
+      start: '2026-12-18',
       latest: null,
       through: '2026-12-23',
     });
@@ -151,6 +153,7 @@ describe('pipeline.fetchPapers — a run that starts while the seen-papers index
     expect(state().results.coverage).toEqual({
       from: '2026-12-22',
       to: '2026-12-22',
+      start: '2026-12-22',
       latest: null,
       through: null,
     });
@@ -369,6 +372,36 @@ describe('pipeline — a run that finds nothing relevant', () => {
     ]);
     expect(state().processing.errors).toEqual([expect.stringMatching(/Filtering stopped after 1/)]);
   });
+
+  it.each([null, '2026-12-22'])(
+    'marks what the filter turned down when a delayed paper has to come back (latest %s)',
+    async (latest) => {
+      const delayed = { ...paper('b', '2026-12-22'), published: '2026-12-18' };
+      const recordCovered = await runWith(
+        (batch) =>
+          batch.some((p) => p.id === 'b')
+            ? {
+                ok: false,
+                status: 429,
+                headers: new Map(),
+                json: async () => ({ code: 'QUOTA_EXHAUSTED', provider: 'google', error: 'no' }),
+              }
+            : {
+                ok: true,
+                status: 200,
+                json: async () => ({ verdicts: [{ paperIndex: 1, verdict: 'NO' }] }),
+              },
+        {
+          filterBatchSize: 1,
+          papers: [announced[0], delayed],
+          coverage: { from: '2026-12-18', latest, through: '2026-12-22' },
+        }
+      );
+      expect(recordCovered).toHaveBeenCalledExactlyOnceWith('2026-12-21', [
+        expect.objectContaining({ id: 'a' }),
+      ]);
+    }
+  );
 
   it('continues from Friday when papers were only edited since', async () => {
     const papers = [paper('thursday', '2026-12-17'), paper('friday', '2026-12-18')];
