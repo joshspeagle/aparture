@@ -11,7 +11,13 @@ const entry = {
   pipelineArchive: {
     finalRanking: [
       { id: '2612.00002', arxivId: '2612.00002', title: 'Left out of the briefing', finalScore: 9 },
-      { id: '2612.00001', arxivId: '2612.00001', title: 'One', finalScore: 9 },
+      {
+        id: '2612.00001',
+        arxivId: '2612.00001',
+        title: 'One',
+        finalScore: 9,
+        authors: ['A. Talts'],
+      },
     ],
   },
 };
@@ -22,7 +28,7 @@ const script = {
     {
       title: 'The paper',
       paperIds: ['2612.00001'],
-      turns: [{ speaker: 'A', text: `This is [[2612.00001]].${words}` }],
+      turns: [{ speaker: 'A', text: `This is the paper [[2612.00001]].${words}` }],
     },
     {
       title: 'The end',
@@ -151,7 +157,8 @@ describe('making an episode', () => {
     await screen.findByRole('heading', { name: 'One paper' });
 
     const [scriptRequest] = sent('/api/podcast-script');
-    expect(scriptRequest.papers.map((p) => p.arxivId)).toEqual(['2612.00001']);
+    expect(scriptRequest.papers).toMatchObject([{ arxivId: '2612.00001', authors: ['A. Talts'] }]);
+    expect(sent('/api/check-briefing')[0].papers).toEqual(scriptRequest.papers);
     expect(sent('/api/podcast-speech').map((b) => [b.chapter, b.voices.B, b.episodeId])).toEqual([
       [0, 'Puck', 'briefing-1'],
       [1, 'Puck', 'briefing-1'],

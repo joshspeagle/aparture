@@ -15,7 +15,7 @@ The podcast workflow is an optional add-on, and many researchers rely solely on 
 
 Both routes share two settings at the top of the card:
 
-- **Length:** Select **Short** (approximately 5–8 minutes), **Default** (approximately 10–15 minutes), or **Long** (approximately 20–30 minutes). In Gemini Notebook, **Short** covers 1–2 themes with 2–3 papers in depth, **Default** covers 2–3 themes with 4–6 papers, and **Long** covers 3–4 themes with 6–9 papers, or fewer on a small day. Papers you starred are added even past these counts, as brief mentions. Aparture's own episodes cover 2–3, 3–5, or 5–8 papers, and choose them for the question they help answer.
+- **Length:** Select **Short** (approximately 5–8 minutes), **Default** (approximately 10–15 minutes), or **Long** (approximately 20–30 minutes). In Gemini Notebook, **Short** covers 1–2 themes with 2–3 papers in depth, **Default** covers 2–3 themes with 4–6 papers, and **Long** covers 3–4 themes with 6–9 papers, or fewer on a small day. Papers you starred are added even past these counts, as brief mentions. Aparture's own episodes explain 2–3, 4–6, or 8–11 papers at about the same depth, so a longer episode covers more of the briefing. The lead paper also gets more time in a longer one.
 - **Model:** Choose the text model that writes the episode script or the notebook's `discussion-guide.md` (the same list as in Settings, defaulting to `gemini-helium`). Because outlining an episode is a cross-paper synthesis task, select a capable synthesis model ([Model selection](/concepts/model-selection)).
 
 Editorial notes with the **Podcast** scope reach both routes ([Editorial notes](/using/writing-a-profile#editorial-notes)).
@@ -30,16 +30,18 @@ Editorial notes with the **Podcast** scope reach both routes ([Editorial notes](
 
 The model you selected works on the script in three steps, and each step reads your research profile, the briefing, and the full reports:
 
-1. **Plan:** An editor looks for the question that the day's papers answer together, then plans each chapter around what you would guess, what the paper found, and the best argument against it.
-2. **Write:** A writer turns the plan into a conversation. Host A has read the papers. Host B is a skeptical colleague who has not, and asks what you would ask.
-3. **Edit:** A producer lists the lines that drag, repeat, or overstate a paper, rewrites them, and adds a few pauses, laughs, and short reactions for the voices to perform. The transcript shows a reaction in parentheses and leaves out the sounds.
+1. **Plan:** An editor turns the briefing into a spoken route: an opening, the day's themes, and an ending that says what to open and what to skip. The lead paper gets the most time.
+2. **Write:** A writer turns the plan into a conversation. Host A explains how each paper works. Host B has read the papers too, works out what follows from them, and argues about what they are worth.
+3. **Edit:** A producer lists the lines that are wrong, dense, or hard to follow by ear, and rewrites them.
+
+The hosts can pause, laugh, and react briefly. The transcript shows a reaction in parentheses, leaves out the sounds, and links each paper that the hosts discuss.
 
 ### What is checked before anything is voiced
 
 Two checks run on every script, because a listener cannot see a citation or a flag:
 
 - **Form:** Code confirms that every paper mentioned belongs to the briefing, that each chapter fits one speech request, and that the text contains only what a voice can read aloud. The producer gets a list of any problems in the draft. An edit that still has TeX, symbols, web addresses, or unknown papers, or is far from the length you chose, is edited once more, and Aparture keeps the latest version that passes.
-- **Claims:** The same hallucination check that audits the briefing compares the script with each paper's abstract and full report ([Briefing anatomy](/concepts/briefing-anatomy)). It is told that host B has not read the papers, so a guess that host A then corrects is not treated as a claim. Every other number needs support in the sources.
+- **Claims:** The same hallucination check that audits the briefing compares the script with each paper's abstract and full report ([Briefing anatomy](/concepts/briefing-anatomy)). It is told that host B may guess before host A gives the result, so a guess that is then corrected is not treated as a claim. Every other number needs support in the sources.
 
 Aparture voices the script straight away when the claims check returns <span class="verdict is-yes">NO</span> or <span class="verdict is-maybe">MAYBE</span> and the length is right. It holds the script on the card when the check finds unsupported claims, when the check or the edit cannot run, or when the script is far from the length you chose. Read the held script, then click <span class="ui-action">Voice this script</span> to go ahead or <span class="ui-action">Make episode</span> to write a new one. Any claims the check flagged stay listed with the transcript.
 
@@ -136,11 +138,11 @@ These files control how episodes are structured and how they sound.
 ### `prompts/podcast-*.md`: Aparture's own episodes
 
 - **`podcast-common.md`:** what every step reads, including the two hosts, what they may claim, how they speak, and what a voice can't read
-- **`podcast-plan.md`:** how the question, the papers, and the order are chosen
-- **`podcast-script.md`:** how a chapter moves and how the hosts share it
+- **`podcast-plan.md`:** the parts of an episode, how papers are chosen, and how much time each one gets
+- **`podcast-script.md`:** how the conversation should sound, with an example
 - **`podcast-edit.md`:** the problems the producer looks for
 
-The server reads them from disk on every call, so edits take effect on the next episode. Keep the `[[arXiv ID]]` convention, because code turns those marks into spoken IDs and links. A sound other than the ones in `podcast-common.md` is refused until you add it to `lib/podcast/speakableId.js`.
+The server reads them from disk on every call, so edits take effect on the next episode. Keep the `[[arXiv ID]]` convention, because code turns those marks into links in the transcript and leaves them out of the speech. A sound other than the ones in `podcast-common.md` is refused until you add it to `lib/podcast/marks.js`.
 
 ### `prompts/notebooklm-discussion-guide.md`: the outline template
 

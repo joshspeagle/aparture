@@ -1,10 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  speakableId,
-  toReadableText,
-  toSpokenText,
-  wordsOf,
-} from '../../../lib/podcast/speakableId.js';
+import { toReadableText, toSpokenText, wordsOf } from '../../../lib/podcast/marks.js';
 import {
   countSpokenWords,
   findUnspeakable,
@@ -22,7 +17,7 @@ const makeScript = (overrides = {}) => ({
       title: 'Neutron stars',
       paperIds: ['2611.40777'],
       turns: [
-        { speaker: 'A', text: 'The fit needs 80,000 simulations, in [[2611.40777]].' },
+        { speaker: 'A', text: 'The new fit [[2611.40777]] needs 80,000 simulations.' },
         { speaker: 'B', text: 'What did nested sampling need?' },
       ],
     },
@@ -41,24 +36,17 @@ const withTurn = (text, paperIds = ['2611.40777']) =>
     ],
   });
 
-describe('speakableId', () => {
-  it.each([
-    ['2612.27730', 'twenty-six twelve, dot, two seven seven three zero'],
-    ['2611.40777v3', 'twenty-six eleven, dot, four zero seven seven seven'],
-    ['0704.0001', 'oh seven oh four, dot, zero zero zero one'],
-    ['2010.12345', 'twenty ten, dot, one two three four five'],
-    ['astro-ph/0601001', 'astro ph, slash, zero six zero one zero zero one'],
-    ['math.GT/0309136', 'math, slash, zero three zero nine one three six'],
-  ])('%s', (id, spoken) => {
-    expect(speakableId(id)).toBe(spoken);
-  });
-
-  it('turns a marked paper into words for the voice and an ID for the reader', () => {
-    const text = 'That is [[2612.27730]].';
-    expect(toSpokenText(text)).toBe(
-      'That is archive twenty-six twelve, dot, two seven seven three zero.'
+describe('paper marks', () => {
+  it('are silent for the voice and an ID for the reader', () => {
+    const text = 'Talts and colleagues [[2612.27730]] do that. [[astro-ph/0601001]]';
+    expect(toSpokenText(text)).toBe('Talts and colleagues do that.');
+    expect(toSpokenText('Two of them ([[2612.27730]], [[2611.40777]]) do.')).toBe(
+      'Two of them do.'
     );
-    expect(toReadableText(text)).toBe('That is arXiv:2612.27730.');
+    expect(toSpokenText('Talts, [[2612.27730]], checks it.')).toBe('Talts, checks it.');
+    expect(toReadableText(text)).toBe(
+      'Talts and colleagues arXiv:2612.27730 do that. arXiv:astro-ph/0601001'
+    );
   });
 
   it('leaves sounds to the voice and shows the reader what is said', () => {
@@ -147,37 +135,62 @@ describe('validateScript', () => {
   });
 
   it('refuses a paper outside the briefing', () => {
-    expect(check(withTurn('See [[2501.00001]].', ['2501.00001'])).errors.join()).toContain(
+    expect(check(withTurn('See it [[2501.00001]].', ['2501.00001'])).errors.join()).toContain(
       'unknown paper: 2501.00001'
     );
   });
 
   it('refuses a listed paper that is never said, and a said paper that is not listed', () => {
     expect(check(withTurn('Nothing cited.')).errors[0]).toContain('never says [[2611.40777]]');
-    expect(check(withTurn('See [[2612.27730]].', [])).errors[0]).toContain('does not list it');
+    expect(check(withTurn('See it [[2612.27730]].', [])).errors[0]).toContain('does not list it');
   });
 
   it('refuses text a voice cannot read, and quotes it', () => {
-    const { errors } = check(withTurn('In [[2611.40777]] the mass is 1.4 M_sun.'));
+    const { errors } = check(withTurn('In this fit [[2611.40777]] the mass is 1.4 M_sun.'));
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain('"_"');
   });
 
-  it('refuses a turn that is only a sound', () => {
+  it('refuses a turn that leaves the voice nothing to say', () => {
     for (const text of ['<sigh>', '<chuckle>…']) {
       expect(check(withTurn(text, [])).errors[0]).toContain('has no words');
+    }
+    expect(check(withTurn('[[2611.40777]].')).errors[0]).toContain('has no words');
+  });
+
+  it('warns about a mark that stands where a word should, without blocking it', () => {
+    const problem = 'needs a [[mark]] to make sense';
+    for (const text of [
+      'This one is [[2611.40777]].',
+      'Two papers, Talts and [[2611.40777]], agree.',
+      '[[2611.40777]] shows it.',
+    ]) {
+      const { errors, warnings } = check(withTurn(text));
+      expect(errors).toEqual([]);
+      expect(warnings[0]).toContain(problem);
+    }
+    for (const text of [
+      'Talts and colleagues [[2611.40777]] show it.',
+      'It is called Memory by Design ([[2611.40777]]).',
+      'They call it calibration. [[2611.40777]] And that helps.',
+      'Talts et al. [[2611.40777]] check that.',
+      'It is the one we started with [[2611.40777]], and it holds.',
+    ]) {
+      expect(check(withTurn(text)).warnings).toEqual([]);
     }
   });
 
   it('refuses a chapter too long for one speech request', () => {
-    const { errors } = check(withTurn(`[[2611.40777]] ${'word '.repeat(MAX_CHAPTER_WORDS)}`));
+    const { errors } = check(
+      withTurn(`The fit [[2611.40777]] ${'word '.repeat(MAX_CHAPTER_WORDS)}`)
+    );
     expect(errors[0]).toContain(`the limit is ${MAX_CHAPTER_WORDS}`);
   });
 
   it('turns typographic hyphens into plain ones', () => {
-    const { script, errors } = check(withTurn('[[2611.40777]] is a two\u2011host show.'));
+    const { script, errors } = check(withTurn('This fit [[2611.40777]] is a two\u2011host show.'));
     expect(errors).toEqual([]);
-    expect(script.chapters[0].turns[0].text).toBe('[[2611.40777]] is a two-host show.');
+    expect(script.chapters[0].turns[0].text).toBe('This fit [[2611.40777]] is a two-host show.');
   });
 
   it('reports a malformed script instead of throwing', () => {
@@ -193,26 +206,26 @@ describe('validateScript', () => {
     expect(result.errors).toEqual([]);
     expect(result.lengthNote).toContain('outside the 750 to 1200 asked for');
     expect(
-      check(withTurn(`[[2611.40777]] ${'word '.repeat(MAX_CHAPTER_WORDS - 50)}`), 'short')
+      check(withTurn(`The fit [[2611.40777]] ${'word '.repeat(MAX_CHAPTER_WORDS - 50)}`), 'short')
         .lengthNote
     ).toBeNull();
   });
 
-  it('counts an ID as the words it is spoken with', () => {
-    expect(countSpokenWords([{ text: '[[2612.27730]]' }])).toBe(9);
+  it('counts only what is spoken', () => {
+    expect(countSpokenWords([{ text: 'It is new [[2612.27730]].' }])).toBe(3);
     expect(countSpokenWords([{ text: 'It fell <short pause> |wow| twice.' }])).toBe(4);
   });
 });
 
 it('scriptAsBriefing hands the claims check each chapter with readable IDs', () => {
   expect(scriptAsBriefing(makeScript())).toEqual({
-    executiveSummary: expect.stringContaining('Host B has not'),
+    executiveSummary: expect.stringContaining('rounded for speech'),
     themes: [
       {
         title: 'Neutron stars',
         paperIds: ['2611.40777'],
         argument:
-          'A: The fit needs 80,000 simulations, in arXiv:2611.40777.\nB: What did nested sampling need?',
+          'A: The new fit arXiv:2611.40777 needs 80,000 simulations.\nB: What did nested sampling need?',
       },
     ],
   });

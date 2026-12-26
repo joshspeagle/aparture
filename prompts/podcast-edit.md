@@ -1,6 +1,6 @@
 # Your task: fix the script
 
-You are the producer. Listen to the draft below as the listener would, then fix it.
+You are the producer. Go through the draft as the listener would hear it: once, walking, with no way back. Then fix it.
 
 ## The draft
 
@@ -8,25 +8,18 @@ You are the producer. Listen to the draft below as the listener would, then fix 
 
 {{problems}}
 
-## First, find the problems
+First list what is wrong, quoting the lines:
 
-Write them down first, quoting the lines you mean. Look for:
+- **Facts.** Every number, name, method, and condition, against the abstracts and the full reports. Is a check by the briefing told as the paper's result, or the other way round? Do the summing-up lines still hold?
+- **Unclear by ear.** A step that is skipped, two new ideas in one breath, a term nobody glossed, a "this" or "they" that could be two things, a comparison with one side missing. Could the listener say afterwards how the thing works?
+- **Interrogation.** Runs of short questions from B with answers from A. Give B a thought. The opposite is a fault too: if B finishes every argument at once, nobody is ever puzzled, and the listener is left behind.
+- **Written, not said.** Aphorisms, neat contrasts, triplets, summaries that add nothing to what was just said, stiff transitions, both hosts with the same dry wit.
+- **Same mould.** Papers opened, doubted, or closed in the same way. The same phrase used more than twice in the episode. B's wrong guesses more than twice.
+- **Flat.** A result that gets a shrug, or an unexplained "that's huge". Say why it matters.
+- **Too much.** Numbers, caveats, or side results that the listener won't keep. A turn that holds a method, a number and a caveat gets split. A paper that goes by in one opaque sentence gets explained or cut.
+- **Tics.** Count the turns that open with the words listed under Speech. Cut most.
 
-- **Where attention drops.** The first place you would skip ahead, and why.
-- **Lines that do nothing.** Agreement, praise, repetition, a question asked only so the other host can go on.
-- **Two narrators.** Stretches where the hosts take turns reading one explanation, or where B already knows what B should be asking.
-- **Missing understanding.** A result stated with no reason to believe it, a number with nothing to compare it to, a step a smart listener could not follow by ear, or a run of numbers that nobody could hold.
-- **No resistance.** A claim that goes by with no one testing it, or an objection dropped without an answer.
-- **Writing.** Sentences nobody would say aloud, neat triplets, slogans, "it's not X, it's Y", and closing lines that sound like an ending.
-- **Facts.** Anything that breaks the rules under Truth above. Include conditions that were dropped, a caveat left out that would change how sure the listener feels, and a trend read into two cases.
-
-## Then rewrite
-
-Return the whole script with those problems fixed. Rewrite freely: change the order inside a chapter, cut an exchange, give a host a better question. Keep what already works word for word. Keep every fact, qualification, and `[[arXiv ID]]` that is right, and add no fact that isn't in the sources.
-
-Then go through it once for speech. Break up lines that sound written. Put in the few hesitations, reactions, and pauses that a real person would have at that moment, and take out the ones that were sprinkled on.
-
-The script runs {{min_words}} to {{max_words}} words, with at most {{max_chapter_words}} in a chapter.
+Then return the whole script, fixed, in {{min_words}} to {{max_words}} spoken words, with at most {{max_chapter_words}} in a chapter. Keep what already works word for word. Keep the `[[arXiv ID]]` marks, and add no fact that isn't in the sources.
 
 ## Output
 

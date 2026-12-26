@@ -1,4 +1,4 @@
-import { PAPER_MARK, wordsOf } from '../../lib/podcast/speakableId.js';
+import { PAPER_MARK, wordsOf } from '../../lib/podcast/marks.js';
 
 // One turn's text with each [[arXiv ID]] as a link to the paper.
 function TurnText({ text }) {

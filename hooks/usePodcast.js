@@ -2,7 +2,10 @@
 // that was held for the reader, or send or download Gemini Notebook's files.
 
 import { useCallback, useEffect, useState } from 'react';
-import { mapFinalRankingToBriefingPapers } from '../lib/analyzer/briefingClient.js';
+import {
+  formatAuthorsForPrompt,
+  mapFinalRankingToBriefingPapers,
+} from '../lib/analyzer/briefingClient.js';
 import { downloadBlob } from '../lib/analyzer/exportReport.js';
 import { resolvePodcastLength } from '../lib/notebooklm/podcastLength.js';
 import { isTestRunEntry } from '../lib/briefing/buildIndexEntry.js';
@@ -135,12 +138,15 @@ export function usePodcast(entry) {
 
   const makeEpisode = (settings) =>
     run(async (onStatus) => {
-      const { promptPapers, ...options } = inputs();
+      const { papers, promptPapers, ...options } = inputs();
       const prepared = await prepareEpisode({
         ...options,
         episodeId: briefingId,
         briefing: entry.briefing,
-        papers: promptPapers,
+        papers: promptPapers.map((p, i) => ({
+          ...p,
+          authors: formatAuthorsForPrompt(papers[i].authors),
+        })),
         date: entry.date,
         password,
         onStatus,

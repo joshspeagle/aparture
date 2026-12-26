@@ -45,8 +45,9 @@ function promptSlots({
   const info = podcastLengthInfo(length);
   const words = wordBudget(length);
   return {
-    questions_budget: info.episodeQuestions,
+    themes_budget: info.episodeThemes,
     papers_budget: info.episodePapers,
+    lead_pace: info.episodeLeadPace,
     min_words: words.min,
     max_words: words.max,
     max_chapter_words: MAX_CHAPTER_WORDS,

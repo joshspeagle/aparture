@@ -36,6 +36,14 @@ describe('renderCheckCorpus — the auditor sees what the writer saw', () => {
     expect(out).toContain('User comments:\n    - skeptical of the evaluation');
   });
 
+  it('names the authors only when the caller passes them', () => {
+    expect(renderCheckCorpus([{ ...paper, authors: ['A. Talts', 'M. Betancourt'] }])).toContain(
+      '  Title: Conditional Mean Flows\n  Authors: A. Talts, M. Betancourt\n'
+    );
+    expect(renderCheckCorpus([paper])).not.toContain('Authors');
+    expect(renderCheckCorpus([{ ...paper, authors: [] }])).not.toContain('Authors');
+  });
+
   it('leaves out quick summaries, which the writer never saw', () => {
     expect(renderCheckCorpus([paper])).not.toContain('5000-fold');
   });

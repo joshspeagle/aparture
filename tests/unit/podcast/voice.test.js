@@ -80,7 +80,10 @@ const chapter = {
   title: 'One',
   paperIds: ['2612.27730'],
   turns: [
-    { speaker: 'A', text: 'See [[2612.27730]].' },
+    {
+      speaker: 'A',
+      text: 'See the paper on calibration [[2612.27730]], which reruns the analysis.',
+    },
     { speaker: 'B', text: 'Why?' },
   ],
 };
@@ -114,7 +117,7 @@ const speechReply = (extra = {}) => ({
 const mp3 = { content: { parts: [{ inlineData: { mimeType: 'audio/mpeg', data: 'SUQz' } }] } };
 
 describe('voiceChapter', () => {
-  it('sends one tagged part per turn, with IDs in words and one voice per host', async () => {
+  it('sends one tagged part per turn, without paper marks and with one voice per host', async () => {
     const fetchMock = vi.fn(async () => speechReply());
     providerPost.mockImplementation(fetchMock);
     const { wav, usage } = await voiceChapter(chapter, options);
@@ -126,7 +129,7 @@ describe('voiceChapter', () => {
     expect(request.headers['x-goog-api-key']).toBe('k');
     const body = JSON.parse(request.body);
     expect(body.contents[0].parts.map((p) => [p.speech_metadata.speaker, p.text])).toEqual([
-      ['A', 'See archive twenty-six twelve, dot, two seven seven three zero.'],
+      ['A', 'See the paper on calibration, which reruns the analysis.'],
       ['B', 'Why?'],
     ]);
     expect(body.generationConfig.responseModalities).toEqual(['AUDIO']);

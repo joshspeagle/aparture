@@ -53,15 +53,15 @@ Generates the podcast discussion outline for Gemini Notebook (formerly NotebookL
 
 ### `prompts/podcast-common.md`
 
-Opens every call that `/api/podcast-script` makes for an episode made by Aparture. It holds the sources, the two hosts, what they may claim, and how to write speech, numbers, names, and arXiv IDs so that a voice can read them.
+Opens every call that `/api/podcast-script` makes for an episode made by Aparture. It holds the sources, the two hosts, what they may claim, what makes an episode work, and how to write speech, numbers, and names so that a voice can read them.
 
 **Variables:** `briefing`, `papers`, `profile`, `notes`
 
 ### `prompts/podcast-plan.md`, `podcast-script.md`, and `podcast-edit.md`
 
-The three tasks that follow the common part, one per request: plan the episode around a question, write the conversation from the plan, and fix the draft. The finished script is audited with `check-briefing.md` before it is voiced.
+The three tasks that follow the common part, one per request: plan how to say the briefing aloud, write the conversation from the plan, and fix the draft. The finished script is audited with `check-briefing.md` before it is voiced.
 
-**Variables:** `min_words` and `max_words` in all three; `questions_budget` and `papers_budget` in the plan; `plan` in the script; `draft` and `problems` in the edit; `max_chapter_words` in the script and the edit
+**Variables:** `min_words`, `max_words`, and `max_chapter_words` in all three; `themes_budget`, `papers_budget`, and `lead_pace` in the plan; `plan` in the script; `draft` and `problems` in the edit
 
 ### `prompts/rubric-filter.md`
 
@@ -98,7 +98,7 @@ Template variables are substituted by string replacement using these conventions
 - `notes` in `suggest-profile.md` lists the current editorial notes grouped by scope, each labeled with its identifier so proposals can revise or retire specific notes.
 - `profile` contains the exact text of your active research profile, followed by the active scope's editorial notes when present (`lib/profile/editorialNotes.js`). Because it is inserted verbatim, your Markdown headings and bullet structure carry directly into the prompt.
 - `papers` in `synthesis.md` is a JSON-serialized array of the final-round papers containing each paper's arXiv ID, title, abstract, score, scoring justification, `readStatus` (`full PDF`, `text only`, or `abstract only`), full PDF report, and an `engagement` object whenever you starred, dismissed, or commented on the paper (excluding quick summaries).
-- `papers` in `check-briefing.md` is rendered plain text formatted with one untruncated block per paper (`lib/synthesis/checkCorpus.js`) containing the exact material the synthesis writer saw: title, relevance score, read status, reader engagement, abstract, scoring justification, and full report. `briefing` is a plain-text rendering of the executive summary, theme arguments, and paper cards.
+- `papers` in `check-briefing.md` is rendered plain text formatted with one untruncated block per paper (`lib/synthesis/checkCorpus.js`) containing the exact material the synthesis writer saw: title, relevance score, read status, reader engagement, abstract, scoring justification, and full report. A podcast's papers also list their authors, because the hosts name them. `briefing` is a plain-text rendering of the executive summary, theme arguments, and paper cards.
 - `papers` in the filter, scoring, and rescoring rubrics is a list of `<paper index="N">` elements. `lib/llm/paperBatch.js` escapes these tags inside titles and abstracts so that a paper's text cannot pose as another entry.
 - `feedback` in `suggest-profile.md` is a structured block assembled by `lib/profile/suggestPrompt.js` that groups selected pending feedback events by type, includes an `ANSWERS TO THE EDITOR'S QUESTIONS` section when answers exist, lists Gate 3 notes under `INSTRUCTIONS FOR ONE DAY'S BRIEFING`, and ends with `PREVIOUSLY REJECTED SUGGESTIONS` (listing up to 10 recently declined proposals). Each event starts with a handle such as `[f3]`. Because `resolveSuggestionOutcome` marks as incorporated only the events that an accepted change lists in `evidence`, preserve the evidence instructions in `suggest-profile.md`.
 - In `editor-questions.md`, `papers` lists the briefing's paper cards (arXiv ID, title, score, and pitch), `nearMisses` lists the highest-scoring papers that fell below the cutoff, and `feedback` lists the 40 most recent stars, dismissals, comments, and answers, plus every answer from the last 90 days, so the model does not repeat answered questions.
