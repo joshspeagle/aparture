@@ -50,7 +50,13 @@ describe('rememberEvaluated', () => {
 
 describe('runProposalRound', () => {
   const base = () => ({
-    autoProposals: { evaluatedIds: [], pending: null, recordRound: vi.fn() },
+    autoProposals: {
+      evaluatedIds: [],
+      pending: null,
+      beginRound: vi.fn(() => 'round-1'),
+      cancelRound: vi.fn(),
+      recordRound: vi.fn(() => true),
+    },
     profile: { content: 'I study flows.', notes: [], rejectedSuggestions: [] },
     config: { briefingModel: 'claude-opus-5.5' },
     briefingHistory: [],
@@ -94,6 +100,7 @@ describe('runProposalRound', () => {
       found: false,
     });
     expect(args.autoProposals.recordRound).toHaveBeenCalledWith({
+      roundId: 'round-1',
       pending: null,
       evaluatedIds: [events[0].id],
       settledIds: [],

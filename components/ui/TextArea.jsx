@@ -1,7 +1,7 @@
 export default function TextArea({ className, style: overrideStyle, ...rest }) {
   const baseStyle = {
     background: 'var(--aparture-bg)',
-    border: '1px solid var(--aparture-hairline)',
+    border: '1px solid var(--aparture-field-border)',
     fontFamily: 'var(--aparture-font-sans)',
     fontSize: 'var(--aparture-text-sm)',
     color: 'var(--aparture-ink)',

@@ -267,7 +267,7 @@ Check these common causes:
 [useAnalyzerPersistence] cold session POST failed (attempt 1/3): <reason>
 ```
 
-Full analyzer session state (`allPapers`, `scoredPapers`, and filter verdicts) is saved to `reports/sessions/<sessionId>.json` via `POST /api/sessions` on each debounced update, while browser `localStorage` (`arxivAnalyzerState`) stores a compact summary (`config`, the top-30 `finalRanking`, and filter counts) so the live UI continues operating even if disk writes fail. Restoring the full paper list after a browser refresh requires the disk file, so resolve any permission, disk-space, `APARTURE_REPORTS_DIR`, or `ACCESS_PASSWORD` issues using the steps above.
+Full analyzer session state (`allPapers`, `scoredPapers`, and filter verdicts) is saved to `reports/sessions/<sessionId>.json` via `POST /api/sessions` on each debounced update, while browser `localStorage` (`arxivAnalyzerState`) stores a compact summary (`config`, the top-30 `finalRanking`, filter counts, and the run's errors, declined calls, and newest activity log lines) so the live UI continues operating even if disk writes fail. Restoring the full paper list after a browser refresh requires the disk file, so resolve any permission, disk-space, `APARTURE_REPORTS_DIR`, or `ACCESS_PASSWORD` issues using the steps above.
 
 ### Browser localStorage quota
 

@@ -100,7 +100,7 @@ Because safety-classifier refusals are deterministic for a given prompt and mode
 | **Retry on fallback model** | `fallback`      | Re-issues the request once against `refusalFallbackModel` (which may use a different provider), then skips the item if the fallback model also refuses.     |
 | **Stop the run**            | `fail`          | Halts the pipeline immediately on the first safety refusal and displays the stage, the provider, and the other two options.                                 |
 
-Every safety refusal is surfaced in an end-of-run summary card listing the declined paper or batch, the stage, and the refusal category so that skipped papers are never dropped silently.
+Every safety refusal is surfaced in an end-of-run summary card listing the declined paper or batch, the stage, and the refusal category so that skipped papers are never dropped silently. While you are on another page, a notice at the top links to it.
 
 When configuring safety-refusal handling, note how synthesis calls, fallback billing, and cross-provider rate limits behave:
 

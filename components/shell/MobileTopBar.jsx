@@ -15,7 +15,12 @@ export default function MobileTopBar({ onMenuClick }) {
         type="button"
         className="shell-menu-button"
         aria-label="Open menu"
-        onClick={onMenuClick}
+        onClick={(e) => {
+          // Safari does not focus a clicked button, and the drawer returns the
+          // focus to the element that had it.
+          e.currentTarget.focus();
+          onMenuClick();
+        }}
       >
         <Menu className="w-5 h-5" />
       </button>

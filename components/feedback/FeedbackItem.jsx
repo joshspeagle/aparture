@@ -281,7 +281,6 @@ export default function FeedbackItem({ event, onRemove, onUpdateText }) {
                 marginTop: '2px',
                 fontSize: 'var(--aparture-text-xs)',
                 color: 'var(--aparture-mute)',
-                opacity: 0.8,
               }}
             >
               {event.justification}

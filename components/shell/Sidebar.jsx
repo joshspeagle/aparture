@@ -1,6 +1,7 @@
 // components/shell/Sidebar.jsx
 // Full left sidebar: logo, + New Briefing, briefing list, config entries, theme toggle.
 
+import { useEffect, useRef } from 'react';
 import { useTheme } from '../../hooks/useTheme.js';
 import Button from '../ui/Button.jsx';
 import SidebarBriefingList from './SidebarBriefingList.jsx';
@@ -116,10 +117,33 @@ export default function Sidebar({
   // Mobile off-canvas drawer state (< 768px). On desktop the modifier class
   // has no effect — shell.css only styles it inside the mobile media query.
   mobileOpen = false,
+  onMobileClose,
 }) {
+  const navRef = useRef(null);
+
+  // The open drawer takes the focus and gives it back when it closes. The
+  // focus goes to the drawer itself, because its first button starts a run.
+  useEffect(() => {
+    if (!mobileOpen) return undefined;
+    const opener = document.activeElement;
+    navRef.current.focus();
+    return () => opener?.focus();
+  }, [mobileOpen]);
+
+  useEffect(() => {
+    if (!mobileOpen) return undefined;
+    const closeOnEscape = (e) => {
+      if (e.key === 'Escape') onMobileClose?.();
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [mobileOpen, onMobileClose]);
+
   return (
     <nav
+      ref={navRef}
       aria-label="Main"
+      tabIndex={mobileOpen ? -1 : undefined}
       className={mobileOpen ? 'shell-sidebar shell-sidebar--open' : 'shell-sidebar'}
     >
       {/* Logo */}

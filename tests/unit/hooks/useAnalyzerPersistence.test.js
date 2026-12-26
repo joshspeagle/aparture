@@ -687,6 +687,66 @@ describe('useAnalyzerPersistence — reload-time cold-tier clobber guard', () =>
   });
 });
 
+describe('useAnalyzerPersistence — run log', () => {
+  const store = () => useAnalyzerStore.getState();
+  const stored = () => JSON.parse(window.localStorage.getItem(STORAGE_KEY));
+  const posts = () => global.fetch.mock.calls.filter(([url]) => url === '/api/sessions');
+
+  beforeEach(() => store().resetStore());
+  afterEach(() => store().resetStore());
+
+  it('a new line is saved on this computer and posts no session file', async () => {
+    const results = { allPapers: [{ id: '1' }], scoredPapers: [], finalRanking: [] };
+    const props = makeProps({ results });
+    renderHook(() => useAnalyzerPersistence(props));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(stored().runLog.errors).toEqual([]);
+
+    act(() => {
+      store().addError('Failed to analyze paper');
+      store().addStatus('PDF analysis complete');
+      store().addRefusal({ stage: 'pdf', scope: 'Paper one' });
+      store().addSkippedDueToRecaptcha({ id: '2', arxivId: '2', title: 'Paper two' });
+    });
+    await waitFor(() => expect(stored().runLog.errors).toHaveLength(1));
+    expect(stored().runLog).toMatchObject({
+      errors: [expect.stringMatching(/Failed to analyze paper$/)],
+      statusLog: [expect.stringMatching(/PDF analysis complete$/)],
+      refusals: [{ stage: 'pdf', scope: 'Paper one' }],
+      skippedDueToRecaptcha: [{ id: '2', arxivId: '2', title: 'Paper two' }],
+    });
+    expect(stored().sessionId).toBeTruthy();
+    expect(posts()).toHaveLength(1);
+  });
+
+  it('a session post that keeps failing reports it once, although the report is saved too', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    global.fetch.mockResolvedValue({ ok: false, status: 413, json: async () => ({}) });
+    const results = { allPapers: [{ id: '1' }], scoredPapers: [], finalRanking: [] };
+    const props = makeProps({ results, onColdSaveFailed: store().addError });
+    renderHook(() => useAnalyzerPersistence(props));
+    await waitFor(() => expect(stored()?.runLog.errors).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(posts()).toHaveLength(1);
+    expect(store().processing.errors).toHaveLength(1);
+  });
+
+  it('a session saved without a log loads, and leaves the log empty', () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ results: { finalRanking: [{ id: '1' }] }, password: 'pw' })
+    );
+    const props = makeProps();
+    renderHook(() => useAnalyzerPersistence(props));
+    expect(props.setResults).toHaveBeenCalledWith({ finalRanking: [{ id: '1' }] });
+    expect(store()).toMatchObject({
+      processing: { errors: [], statusLog: [] },
+      refusals: [],
+      skippedDueToRecaptcha: [],
+    });
+  });
+});
+
 describe('useAnalyzerPersistence — onColdSessionSaved callback', () => {
   beforeEach(() => {
     window.localStorage.clear();

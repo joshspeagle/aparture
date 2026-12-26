@@ -388,7 +388,7 @@ const RankedPaperCard = memo(function RankedPaperCard({
                     minHeight: '4rem',
                     resize: 'vertical',
                     borderRadius: '4px',
-                    border: '1px solid var(--aparture-hairline)',
+                    border: '1px solid var(--aparture-field-border)',
                     background: 'var(--aparture-bg)',
                     padding: '4px 8px',
                     fontFamily: 'var(--aparture-font-sans)',

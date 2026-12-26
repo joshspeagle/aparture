@@ -21,7 +21,6 @@ export default function FeedbackEmptyState() {
       <div
         style={{
           color: 'var(--aparture-mute)',
-          opacity: 0.8,
           fontSize: 'var(--aparture-text-xs)',
           lineHeight: 1.6,
           maxWidth: '28rem',

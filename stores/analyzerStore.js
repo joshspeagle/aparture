@@ -127,6 +127,8 @@ export function initialState() {
     // briefing) and `scope` describes what was lost — a paper title, or a
     // batch label when the refusal took out a whole batch.
     refusals: [],
+    // The saved run log that a reload brought back (lib/session/runLog.js).
+    restoredLog: null,
   };
 }
 

@@ -168,7 +168,6 @@ export default function FeedbackTimeline({
             paddingTop: 'var(--aparture-space-3)',
             borderTop: '1px dashed var(--aparture-hairline)',
             marginTop: 'var(--aparture-space-3)',
-            opacity: 0.7,
           }}
         >
           <p style={GROUP_LABEL_STYLE}>Incorporated into your profile</p>

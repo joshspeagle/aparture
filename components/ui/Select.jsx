@@ -4,7 +4,7 @@ const CHEVRON_SVG =
 export default function Select({ className, children, style: overrideStyle, ...rest }) {
   const style = {
     background: 'var(--aparture-bg)',
-    border: '1px solid var(--aparture-hairline)',
+    border: '1px solid var(--aparture-field-border)',
     fontFamily: 'var(--aparture-font-sans)',
     fontSize: 'var(--aparture-text-sm)',
     color: 'var(--aparture-ink)',
