@@ -68,6 +68,23 @@ describe('runner announcement coverage', () => {
     expect(seen()._coveredThrough).toBe('2026-12-22');
   });
 
+  it('keeps the newest announcement unseen after a run without a briefing', () => {
+    writeSeen({ _coveredThrough: '2026-12-18' });
+    const { run } = fetchOn('2026-12-22');
+    runner('record', '--run', run, '--state', state);
+    expect(seen()).toMatchObject({ _coveredThrough: '2026-12-22', '2026-12-21.1': '2026-12-22' });
+    expect(Object.keys(seen()).filter((id) => id.startsWith('2026-12-22'))).toEqual([]);
+    // The next run screens the newest announcement alone once more.
+    expect(announced(fetchOn('2026-12-22'))).toEqual(['2026-12-22']);
+  });
+
+  it('marks every paper as seen after a run with a briefing', () => {
+    const { run } = fetchOn('2026-12-22');
+    brief(run);
+    runner('record', '--run', run, '--state', state);
+    expect(seen()['2026-12-22.1']).toBe('2026-12-22');
+  });
+
   it('records the covered date and continues from it', () => {
     const first = fetchOn('2026-12-22', '--latest-only');
     expect(announced(first)).toEqual(['2026-12-22']);

@@ -95,7 +95,7 @@ Publish `$RUN/briefing.html` with the Artifact tool following `references/publis
 node bin/aparture.mjs record --state <state> --run $RUN
 ```
 
-This command appends every harvested arXiv ID to `seen.json`, archives the briefing under `briefings/`, and prunes `seen.json` entries older than 90 days. If the state directory is a Git repository, commit the updated state with a message recording the date and paper counts, and push to the configured remote.
+This command appends every harvested arXiv ID to `seen.json`, archives the briefing under `briefings/`, and prunes `seen.json` entries older than 90 days. Without a `briefing.json`, the papers of the newest announcement stay unseen, so the next run screens them once more. If the state directory is a Git repository, commit the updated state with a message recording the date and paper counts, and push to the configured remote.
 
 Conclude with a summary of five lines or fewer reporting the counts of papers harvested, triaged (`YES` and `MAYBE`), and deep-read, the published briefing link or file path, the validation and audit outcome, and any items awaiting reader action (such as pending profile proposals or degraded stages).
 

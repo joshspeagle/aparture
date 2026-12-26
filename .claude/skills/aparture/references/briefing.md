@@ -86,7 +86,7 @@ The deterministic validator enforces the following structural invariants:
 - Every paper in `selection.json`'s `read` list has a `papers` entry and appears in at least one theme. If a paper could not be read, remove it from that list.
 - Every arXiv ID and DOI in prose comes from the harvest, the reader's feedback, their profile, or the text of a paper you read. A bare number with the shape of an arXiv ID (`1302.1685`) follows the same rule unless a unit follows it.
 - Every `result.quote` matches the paper's full text verbatim after whitespace normalization, and every `figure.id` exists in that paper's extracted figure list.
-- Every number in `result.text` appears in `result.quote`. Rounding, percentages for fractions, unit prefixes, and spelled-out values are accepted. State a derived value (a ratio, a difference) as the numbers the quote gives.
+- Every number in `result.text` appears in `result.quote`, with its minus sign unless the words give the direction. Rounding, percentages for fractions, unit prefixes, and spelled-out values are accepted. State a derived value (a ratio, a difference) as the numbers the quote gives.
 - Every proposal's `anchor` string appears verbatim in its target file (`insert` places `content` immediately after `anchor`, `replace` substitutes `content` for `anchor`, and `delete` removes `anchor`).
 - Every card's `title` matches the harvested arXiv title.
 
