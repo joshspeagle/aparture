@@ -1,12 +1,14 @@
 import { it, expect, beforeEach } from 'vitest';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import ArxivFetchingSection from '../../components/settings/sections/ArxivFetchingSection.jsx';
 
 let saved;
 function Harness() {
   const [config, setConfig] = useState({ lookbackExtensions: [3, 7, 14] });
-  saved = config.lookbackExtensions;
+  useEffect(() => {
+    saved = config.lookbackExtensions;
+  }, [config]);
   return (
     <ArxivFetchingSection config={config} setConfig={setConfig} processing={{ isRunning: false }} />
   );

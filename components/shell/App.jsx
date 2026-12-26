@@ -250,9 +250,9 @@ export default function App() {
   const isGateWaiting = processing.stage.endsWith('-review');
   const errorCount = processing.errors.length;
   const [seenErrorCount, setSeenErrorCount] = useState(0);
-  useEffect(() => {
-    if (activeView === 'pipeline' || errorCount < seenErrorCount) setSeenErrorCount(errorCount);
-  }, [activeView, errorCount, seenErrorCount]);
+  if (errorCount < seenErrorCount || (activeView === 'pipeline' && errorCount > seenErrorCount)) {
+    setSeenErrorCount(errorCount);
+  }
   let pipelineNeeds = null;
   if (activeView !== 'pipeline') {
     if (isGateWaiting) pipelineNeeds = 'The run is waiting for your review.';
