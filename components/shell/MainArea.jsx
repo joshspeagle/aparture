@@ -17,6 +17,7 @@ import ReCaptchaSummaryCard from '../run/ReCaptchaSummaryCard.jsx';
 import RefusalSummaryCard from '../run/RefusalSummaryCard.jsx';
 import AnalysisResultsList from '../results/AnalysisResultsList.jsx';
 import DownloadReportCard from '../results/DownloadReportCard.jsx';
+import DailyView from '../daily/DailyView.jsx';
 import FeedbackPanel from '../feedback/FeedbackPanel.jsx';
 import FilterResultsList from '../filter/FilterResultsList.jsx';
 import ScoreReviewSurface from '../score-review/ScoreReviewSurface.jsx';
@@ -185,6 +186,11 @@ function MainArea({
         />
       </div>
     );
+  }
+
+  // Daily briefing view
+  if (activeView === 'daily') {
+    return <DailyView onOpenSettings={() => onNavigate('settings')} />;
   }
 
   // Settings view

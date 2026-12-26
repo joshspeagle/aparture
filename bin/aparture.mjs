@@ -125,7 +125,7 @@ async function cmdFetch(flags) {
         : `the newest ${window.targetDaysBack} announcement(s)`)
   );
 
-  const result = await harvestHere(window, log);
+  const result = await harvestHere(window, { log });
 
   const keepDuplicates = flags['keep-duplicates'] === true;
   const found = keepDuplicates
@@ -858,6 +858,7 @@ const COMMANDS = {
 /** Runs `work` with the options that `choose` and `brief` share. */
 async function runToday(command, flags, work) {
   const { getMemoryDir } = await import('../lib/memory/folder.js');
+  const { LOG_FILE } = await import('../lib/daily/files.js');
   const { localDateStr } = await import('../lib/dates.js');
   const { getColdStoreDir } = await import('../lib/persistence/coldStore.js');
   // The keys and settings that the web app reads.
@@ -874,6 +875,11 @@ async function runToday(command, flags, work) {
     throw new Error(`${command}: --now is a time, such as 2026-12-22T12:00:00Z`);
   }
   const runDir = flags.run ?? path.join(getColdStoreDir('runs'), localDateStr(now));
+  // The web app shows the last lines of a run, whoever started it.
+  const note = (line) => {
+    log(line);
+    fs.appendFileSync(path.join(runDir, LOG_FILE), `${line}\n`);
+  };
   let result;
   try {
     result = await work({
@@ -882,7 +888,7 @@ async function runToday(command, flags, work) {
       limit,
       latestOnly: Boolean(flags.latest),
       now,
-      log,
+      log: note,
     });
   } catch (err) {
     // The default folder changes with the day.
