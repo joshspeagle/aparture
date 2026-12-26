@@ -93,15 +93,13 @@ describe('repairBriefing', () => {
     ).rejects.toThrow(/repair failed/i);
   });
 
-  it('carries the failed candidate and its token usage on the error, for salvage', async () => {
+  it('carries the failed candidate on the error, for salvage', async () => {
     const broken = {
       executiveSummary: 'ok',
       themes: [],
       papers: [{ arxivId: 'p1', title: 'x', score: 5, onelinePitch: 'p', whyMatters: 'w' }],
     };
-    const callModel = vi
-      .fn()
-      .mockResolvedValue({ structured: broken, text: '', tokensIn: 120, tokensOut: 340 });
+    const callModel = vi.fn().mockResolvedValue({ structured: broken, text: '' });
     let caught;
     try {
       await repairBriefing({
@@ -115,8 +113,6 @@ describe('repairBriefing', () => {
     }
     expect(caught.briefing).toEqual(broken);
     expect(caught.validationErrors.some((e) => /not in any theme/.test(e))).toBe(true);
-    expect(caught.tokensIn).toBe(120);
-    expect(caught.tokensOut).toBe(340);
   });
 
   it("shows the model each paper's title and the source of papers that need a new card", async () => {

@@ -132,7 +132,7 @@ describe('POST /api/podcast-script', () => {
       expect(status).toBe(200);
       expect(reply).toEqual({
         ...(step === 'plan' ? { plan: 'THE PLAN' } : { script: plan }),
-        usage: { tokensIn: 100, tokensOut: 10 },
+        usage: [{ tokensIn: 100, tokensOut: 10, cacheReadTok: 0, cacheCreateTok: 0 }],
       });
       expect(fetchMock).toHaveBeenCalledTimes(1);
 
@@ -187,6 +187,7 @@ describe('POST /api/podcast-script', () => {
     const { status, body: reply } = await post(scriptHandler, body);
     expect(status).toBe(502);
     expect(reply.error).toContain('no plan');
+    expect(reply.usage).toHaveLength(1); // billed all the same
   });
 
   it('sends Anthropic the same cached part and schema in every step', async () => {
@@ -211,12 +212,14 @@ describe('POST /api/podcast-script', () => {
         ...input,
         model: 'claude-haiku-4.5',
       });
-      expect(reply.usage).toEqual({
-        tokensIn: 1,
-        tokensOut: 1,
-        cacheCreateTok: 5000,
-        cacheReadTok: 100,
-      });
+      expect(reply.usage).toEqual([
+        {
+          tokensIn: 1,
+          tokensOut: 1,
+          cacheCreateTok: 5000,
+          cacheReadTok: 100,
+        },
+      ]);
     }
     const requests = fetchMock.mock.calls.map(([, r]) => JSON.parse(r.body));
     const [{ messages, output_config }] = requests;
@@ -267,7 +270,7 @@ describe('/api/podcast-speech and /api/episodes/[id]', () => {
     date: '2026-12-25',
     lengthNote: null,
     textModel: DEFAULT_MODEL_ID,
-    textUsage: { tokensIn: 1, tokensOut: 1 },
+    textUsage: [{ tokensIn: 1, tokensOut: 1 }],
     check: { verdict: 'NO', justification: '', flaggedClaims: [] },
     checkError: null,
   };

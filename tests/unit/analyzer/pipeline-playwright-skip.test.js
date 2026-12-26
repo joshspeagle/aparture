@@ -38,6 +38,7 @@ function build422Response(paper) {
     status: 422,
     json: async () => ({
       error: 'PLAYWRIGHT_UNAVAILABLE_RECAPTCHA',
+      code: 'PLAYWRIGHT_UNAVAILABLE_RECAPTCHA',
       arxivId: paper.arxivId ?? paper.id,
       title: paper.title,
     }),
@@ -92,7 +93,6 @@ describe('pipeline — Playwright skip handling', () => {
           daysBack: 1,
           batchSize: 3,
           scoringBatchSize: 3,
-          maxCorrections: 0,
           maxRetries: 0,
           categoriesToScore: ['YES', 'MAYBE'],
         },

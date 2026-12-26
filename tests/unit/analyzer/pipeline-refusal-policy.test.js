@@ -83,7 +83,6 @@ function setupStore(configOverrides = {}) {
         daysBack: 1,
         batchSize: 3,
         scoringBatchSize: 3,
-        maxCorrections: 0,
         // Deliberately non-zero: a refusal must short-circuit this ladder
         // rather than burning all 3 retries on a deterministic decline.
         maxRetries: 3,

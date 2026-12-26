@@ -1,12 +1,9 @@
-import { callModel } from '../../lib/llm/callModel.js';
 import { extractParsed } from '../../lib/llm/structured/extractParsed.js';
 import { loadRubricPrompt, buildRetryPrompt } from '../../lib/llm/loadRubricPrompt.js';
 import { resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
 import { ArxivDownloadThrottle } from '../../lib/analyzer/rateLimit.js';
 import { parseRetryAfterHeader as parseRetryAfterMs } from '../../lib/llm/retryAfter.js';
-import { sendProviderErrorResponse } from '../../lib/llm/ProviderError.js';
-import { sendRefusalErrorResponse } from '../../lib/llm/RefusalError.js';
-import { createUsageAccumulator } from '../../lib/llm/usageAccumulator.js';
+import { openModelRequest } from '../../lib/llm/modelRequest.js';
 import { checkAccessPassword } from '../../lib/auth/checkAccessPassword.js';
 import { isPlausibleApiKey } from '../../lib/auth/apiKeyShape.js';
 import { MODEL_REGISTRY } from '../../utils/models.js';
@@ -85,11 +82,11 @@ function arxivIdFromPdfUrl(pdfUrl) {
 // The headless browser keeps its own persistent profile (temp/playwright-profile)
 // and establishes its own arXiv session by visiting the abstract page first, so
 // no cookies are shared with the user's browser.
-async function downloadPDFWithPlaywright(chromium, pdfUrl) {
+async function downloadPDFWithPlaywright(chromium, pdfUrl, assertWanted) {
   const arxivId = arxivIdFromPdfUrl(pdfUrl);
   if (!arxivId) throw new Error(`Could not extract arXiv ID from URL: ${pdfUrl}`);
   // The abstract page and the PDF each take a slot of the arXiv spacing.
-  await downloadThrottle.acquire();
+  await downloadThrottle.acquire(assertWanted);
   console.log('Attempting PDF download via Playwright (reCAPTCHA bypass)...');
 
   // A dedicated profile, so the cached arXiv session survives between runs.
@@ -119,7 +116,7 @@ async function downloadPDFWithPlaywright(chromium, pdfUrl) {
     const fullPdfUrl = `https://export.arxiv.org/pdf/${arxivId}.pdf`;
     console.log(`Fetching PDF via browser context: ${fullPdfUrl}`);
 
-    await downloadThrottle.acquire();
+    await downloadThrottle.acquire(assertWanted);
     const response = await context.request.get(fullPdfUrl);
 
     if (response.status() !== 200) {
@@ -153,8 +150,8 @@ function downloadError(message, { status, retryAfterMs } = {}) {
 // One request in its slot of the arXiv spacing. `bytes` is null for an HTTP
 // error. For a 429 or 503, `retryAfterMs` says how long arXiv asks to wait, and
 // the shared throttle holds every queued download that long.
-async function fetchDirect(pdfUrl) {
-  await downloadThrottle.acquire();
+async function fetchDirect(pdfUrl, assertWanted) {
+  await downloadThrottle.acquire(assertWanted);
   let response;
   let bytes;
   try {
@@ -178,11 +175,12 @@ async function fetchDirect(pdfUrl) {
 
 // Downloads a PDF from arXiv: a direct fetch first, then Playwright when arXiv
 // answers with a reCAPTCHA page. Other failures would repeat under Playwright,
-// so they reach the client's retry ladder with their own status.
-async function downloadPDF(pdfUrl) {
+// so they reach the client's retry ladder with their own status. `assertWanted`
+// throws once every client that asked for the PDF has disconnected.
+async function downloadPDF(pdfUrl, assertWanted) {
   console.log('Downloading PDF from:', pdfUrl);
   // The client decides whether to try again (callWithRetries).
-  const result = await fetchDirect(pdfUrl);
+  const result = await fetchDirect(pdfUrl, assertWanted);
   if (!result.bytes) {
     throw downloadError(`Failed to download PDF: HTTP ${result.status}`, result);
   }
@@ -199,7 +197,9 @@ async function downloadPDF(pdfUrl) {
     );
     throw new Error(PLAYWRIGHT_UNAVAILABLE_ERR);
   }
-  return queuePlaywright(() => downloadPDFWithPlaywright(playwrightMod.chromium, pdfUrl));
+  return queuePlaywright(() =>
+    downloadPDFWithPlaywright(playwrightMod.chromium, pdfUrl, assertWanted)
+  );
 }
 
 // JSON schema for the PDF analysis response. Portable subset only; value
@@ -340,7 +340,6 @@ export default async function handler(req, res) {
     originalScore,
     password,
     model,
-    correctionPrompt,
     callModelMode,
     _testPdfBase64, // test escape hatch: skip download in NODE_ENV=test
   } = req.body ?? {};
@@ -392,6 +391,7 @@ export default async function handler(req, res) {
     schema: pdfAnalysisJsonSchema(),
   };
 
+  const { signal, callModel, send, fail } = openModelRequest(res);
   try {
     let responseText;
     let parsed;
@@ -400,18 +400,95 @@ export default async function handler(req, res) {
     // Stays null when the PDF is too large to send and the model reads its text.
     let base64Data = null;
 
-    // Token usage summed across every provider call this request makes
-    // (initial + backend auto-correction), returned on the 200 body so the
-    // client can accumulate per-stage cost.
-    const { usage, addUsage } = createUsageAccumulator();
+    // Main PDF path
+    // Test escape hatch: skip real download in test environment
+    if (_testPdfBase64 && process.env.NODE_ENV === 'test') {
+      pdfBytes = Buffer.from(_testPdfBase64, 'base64');
+    } else {
+      if (!isAllowedPdfUrl(pdfUrl)) {
+        return res.status(400).json({
+          error: `pdfUrl must be an https URL on one of: ${[...ALLOWED_PDF_HOSTS].join(', ')}`,
+        });
+      }
+      pdfBytes = await loadPdf(pdfUrl, (assertWanted) => downloadPDF(pdfUrl, assertWanted), signal);
+    }
 
-    if (correctionPrompt) {
-      // Client-triggered correction: text-only, no PDF, but still force schema.
-      const result = await callModel(
+    const rubric = await loadRubricPrompt(
+      'rubric-pdf.md',
+      { profile: scoringCriteria ?? '' },
+      // Guard against `originalScore` being absent — String(undefined)
+      // would otherwise substitute the literal "undefined" into the prompt.
+      { originalScore: String(originalScore ?? '') }
+    );
+    const { cachePrefix } = rubric;
+    let { variableTail } = rubric;
+    if (pdfBytes.length <= MAX_PDF_BYTES) {
+      base64Data = pdfBytes.toString('base64');
+    } else {
+      const text = await pdfText(pdfBytes).catch(() => '');
+      if (text.length < MIN_PDF_TEXT_CHARS) {
+        return res.status(413).json({
+          error: 'PDF too large',
+          details: `The PDF is ${megabytes(pdfBytes.length)} MB, above the limit of ${megabytes(MAX_PDF_BYTES)} MB, and it has too little readable text to send in its place`,
+        });
+      }
+      variableTail += tooLargePdfNote(text);
+    }
+    const cacheable = provider === 'anthropic';
+    // APARTURE_TEST_PROMPT_OVERRIDE replaces the variable tail for fixture-based
+    // tests. When the override is active (or when running in fixture mode),
+    // disable caching so the fixture hash keys only on
+    // {provider, model, prompt, apiKey} — a predictable value.
+    const promptOverride = process.env.APARTURE_TEST_PROMPT_OVERRIDE;
+    const isFixture = callMode.mode === 'fixture';
+    const useCaching = cacheable && !isFixture && !promptOverride;
+    // When not caching, the rubric + profile must be in `prompt` or the
+    // model never sees them (variableTail alone is just the per-paper tail).
+    const finalPrompt = promptOverride ?? (useCaching ? variableTail : cachePrefix + variableTail);
+
+    const result = await callModel(
+      {
+        provider,
+        model: modelApiId,
+        prompt: finalPrompt,
+        pdfBase64: base64Data,
+        cachePrefix: useCaching ? cachePrefix : '',
+        cacheable: useCaching,
+        apiKey,
+        structuredOutput,
+      },
+      callMode
+    );
+    responseText = result.text;
+    parsed = extractParsed(result);
+
+    // Backend auto-correction: re-submit the PDF + prompt with an error hint
+    // appended, so the model has full context to re-analyze (not just the
+    // broken prose from the first attempt).
+    const validation = validatePDFAnalysisResponse(parsed);
+    if (!validation.isValid) {
+      console.log('Initial PDF analysis response validation failed:', validation.errors);
+      const errorHint = [
+        '',
+        '# RETRY NOTICE',
+        'Your previous output had these issues:',
+        ...validation.errors.map((e) => `- ${e}`),
+        'Regenerate the complete response now, producing a single JSON object with',
+        'all six required fields (summary, keyFindings, methodology, limitations,',
+        'relevanceAssessment, updatedScore).',
+      ].join('\n');
+      // Retry is always uncached, so the body must be self-contained: it
+      // always inlines the rubric + profile prefix (the Anthropic adapter
+      // ignores cachePrefix when cacheable is false, so cachePrefix here
+      // would be silently dropped for live Anthropic). See buildRetryPrompt.
+      const retryBody = buildRetryPrompt({ promptOverride, cachePrefix, variableTail });
+      const retryPrompt = retryBody + errorHint;
+      const correctedResult = await callModel(
         {
           provider,
           model: modelApiId,
-          prompt: process.env.APARTURE_TEST_PROMPT_OVERRIDE ?? correctionPrompt,
+          prompt: retryPrompt,
+          pdfBase64: base64Data,
           cachePrefix: '',
           cacheable: false,
           apiKey,
@@ -419,118 +496,14 @@ export default async function handler(req, res) {
         },
         callMode
       );
-      responseText = result.text;
-      parsed = extractParsed(result);
-      addUsage(result);
-    } else {
-      // Main PDF path
-      // Test escape hatch: skip real download in test environment
-      if (_testPdfBase64 && process.env.NODE_ENV === 'test') {
-        pdfBytes = Buffer.from(_testPdfBase64, 'base64');
-      } else {
-        if (!isAllowedPdfUrl(pdfUrl)) {
-          return res.status(400).json({
-            error: `pdfUrl must be an https URL on one of: ${[...ALLOWED_PDF_HOSTS].join(', ')}`,
-          });
-        }
-        pdfBytes = await loadPdf(pdfUrl, () => downloadPDF(pdfUrl));
-      }
-
-      const rubric = await loadRubricPrompt(
-        'rubric-pdf.md',
-        { profile: scoringCriteria ?? '' },
-        // Guard against `originalScore` being absent — String(undefined)
-        // would otherwise substitute the literal "undefined" into the prompt.
-        { originalScore: String(originalScore ?? '') }
-      );
-      const { cachePrefix } = rubric;
-      let { variableTail } = rubric;
-      if (pdfBytes.length <= MAX_PDF_BYTES) {
-        base64Data = pdfBytes.toString('base64');
-      } else {
-        const text = await pdfText(pdfBytes).catch(() => '');
-        if (text.length < MIN_PDF_TEXT_CHARS) {
-          return res.status(413).json({
-            error: 'PDF too large',
-            details: `The PDF is ${megabytes(pdfBytes.length)} MB, above the limit of ${megabytes(MAX_PDF_BYTES)} MB, and it has too little readable text to send in its place`,
-          });
-        }
-        variableTail += tooLargePdfNote(text);
-      }
-      const cacheable = provider === 'anthropic';
-      // APARTURE_TEST_PROMPT_OVERRIDE replaces the variable tail for fixture-based
-      // tests. When the override is active (or when running in fixture mode),
-      // disable caching so the fixture hash keys only on
-      // {provider, model, prompt, apiKey} — a predictable value.
-      const promptOverride = process.env.APARTURE_TEST_PROMPT_OVERRIDE;
-      const isFixture = callMode.mode === 'fixture';
-      const useCaching = cacheable && !isFixture && !promptOverride;
-      // When not caching, the rubric + profile must be in `prompt` or the
-      // model never sees them (variableTail alone is just the per-paper tail).
-      const finalPrompt =
-        promptOverride ?? (useCaching ? variableTail : cachePrefix + variableTail);
-
-      const result = await callModel(
-        {
-          provider,
-          model: modelApiId,
-          prompt: finalPrompt,
-          pdfBase64: base64Data,
-          cachePrefix: useCaching ? cachePrefix : '',
-          cacheable: useCaching,
-          apiKey,
-          structuredOutput,
-        },
-        callMode
-      );
-      responseText = result.text;
-      parsed = extractParsed(result);
-      addUsage(result);
-
-      // Backend auto-correction: re-submit the PDF + prompt with an error hint
-      // appended, so the model has full context to re-analyze (not just the
-      // broken prose from the first attempt).
-      const validation = validatePDFAnalysisResponse(parsed);
-      if (!validation.isValid) {
-        console.log('Initial PDF analysis response validation failed:', validation.errors);
-        const errorHint = [
-          '',
-          '# RETRY NOTICE',
-          'Your previous output had these issues:',
-          ...validation.errors.map((e) => `- ${e}`),
-          'Regenerate the complete response now, producing a single JSON object with',
-          'all six required fields (summary, keyFindings, methodology, limitations,',
-          'relevanceAssessment, updatedScore).',
-        ].join('\n');
-        // Retry is always uncached, so the body must be self-contained: it
-        // always inlines the rubric + profile prefix (the Anthropic adapter
-        // ignores cachePrefix when cacheable is false, so cachePrefix here
-        // would be silently dropped for live Anthropic). See buildRetryPrompt.
-        const retryBody = buildRetryPrompt({ promptOverride, cachePrefix, variableTail });
-        const retryPrompt = retryBody + errorHint;
-        const correctedResult = await callModel(
-          {
-            provider,
-            model: modelApiId,
-            prompt: retryPrompt,
-            pdfBase64: base64Data,
-            cachePrefix: '',
-            cacheable: false,
-            apiKey,
-            structuredOutput,
-          },
-          callMode
-        );
-        responseText = correctedResult.text;
-        parsed = extractParsed(correctedResult);
-        addUsage(correctedResult);
-      }
+      responseText = correctedResult.text;
+      parsed = extractParsed(correctedResult);
     }
 
     // The corrective call above is the only retry an invalid reply gets.
     const finalValidation = validatePDFAnalysisResponse(parsed);
     if (!finalValidation.isValid) {
-      return res.status(502).json({
+      return send(502, {
         error: 'PDF analysis validation failed after correction',
         code: 'VALIDATION_FAILED',
         errors: finalValidation.errors,
@@ -542,12 +515,9 @@ export default async function handler(req, res) {
     analysis.figure = await extractKeyFigure(pdfBytes, arxivId, analysis.keyFigure);
     if (pdfBytes && base64Data === null) analysis.source = 'text';
 
-    res.status(200).json({
+    send(200, {
       analysis,
       rawResponse: responseText,
-      tokensIn: usage.tokensIn,
-      tokensOut: usage.tokensOut,
-      cacheReadTok: usage.cacheReadTok,
     });
   } catch (error) {
     // Graceful degradation: PDF requires reCAPTCHA bypass but Playwright is
@@ -557,6 +527,7 @@ export default async function handler(req, res) {
     if (error?.message === PLAYWRIGHT_UNAVAILABLE_ERR) {
       return res.status(422).json({
         error: PLAYWRIGHT_UNAVAILABLE_ERR,
+        code: PLAYWRIGHT_UNAVAILABLE_ERR,
         arxivId: req.body?.arxivId,
         title: req.body?.title,
       });
@@ -580,12 +551,6 @@ export default async function handler(req, res) {
         ...(error.retryAfterMs != null ? { retryAfterMs: error.retryAfterMs } : {}),
       });
     }
-    console.error('Error analyzing PDF:', error);
-    if (sendRefusalErrorResponse(res, error)) return;
-    if (sendProviderErrorResponse(res, error)) return;
-    res.status(500).json({
-      error: 'Failed to analyze PDF',
-      details: error.message,
-    });
+    fail(error, 'Failed to analyze PDF');
   }
 }

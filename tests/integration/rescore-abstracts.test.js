@@ -72,9 +72,9 @@ describe('rescore-abstracts API route (fixture mode)', () => {
     expect(typeof jsonBody.rawResponse).toBe('string');
     // Token usage rides along on the 200 body for per-stage cost tracking.
     // The fixture reports 100 in / 60 out; no correction call fires.
-    expect(jsonBody.tokensIn).toBe(100);
-    expect(jsonBody.tokensOut).toBe(60);
-    expect(jsonBody.cacheReadTok).toBe(0);
+    expect(jsonBody.usage).toEqual([
+      { tokensIn: 100, tokensOut: 60, cacheReadTok: 0, cacheCreateTok: 0 },
+    ]);
   });
 
   it('rejects invalid password', async () => {

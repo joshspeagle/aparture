@@ -71,7 +71,6 @@ function setupStore(configOverrides = {}, saveBriefing = vi.fn(async () => 'id')
         finalOutputCount: 2,
         daysBack: 1,
         scoringBatchSize: 5,
-        maxCorrections: 0,
         maxRetries: 0,
         categoriesToScore: ['YES', 'MAYBE'],
         arxivIngestion: 'oai-only',

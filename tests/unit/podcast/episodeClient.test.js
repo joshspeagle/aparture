@@ -30,15 +30,15 @@ function serve(...replies) {
   vi.stubGlobal('fetch', async (url, init) => {
     const body = JSON.parse(init.body);
     if (url === '/api/check-briefing') {
-      return Response.json({ verdict: 'NO', flaggedClaims: [], tokensIn: 5, tokensOut: 2 });
+      return Response.json({ verdict: 'NO', flaggedClaims: [], usage: [{ tokensIn: 5 }] });
     }
     if (url !== '/api/podcast-script') return Response.json({ ok: true });
     steps.push(body);
-    const usage = { tokensIn: 10, tokensOut: 1, cacheReadTok: 100 };
+    const usage = [{ tokensIn: 10 }];
     if (body.step === 'plan') return Response.json({ plan: 'THE PLAN', usage });
     const reply = replies.shift();
     if (reply === failure || reply === outage) {
-      return Response.json({ error: 'overloaded' }, reply);
+      return Response.json({ error: 'overloaded', usage }, reply);
     }
     return Response.json({ script: { notes: 'A list.', ...reply }, usage });
   });
@@ -73,7 +73,7 @@ describe('prepareEpisode', () => {
     expect(heldReason(prepared)).toBeNull();
     expect(script).toEqual(edited);
     expect(lengthNote).toBeNull();
-    expect(textUsage).toMatchObject({ tokensIn: 35, tokensOut: 5, cacheReadTok: 300 });
+    expect(textUsage.map((call) => call.tokensIn)).toEqual([10, 10, 10, 5]);
     expect(steps.map((s) => s.step)).toEqual(['plan', 'script', 'edit']);
     for (const step of steps) expect(step.profile).toBe('I study priors.');
     expect(steps[1].plan).toBe('THE PLAN');
@@ -126,7 +126,9 @@ describe('prepareEpisode', () => {
       serve(outage, good, edited);
       const preparing = prepare();
       await vi.runAllTimersAsync();
-      expect((await preparing).script.title).toBe('Edited');
+      const { script, textUsage } = await preparing;
+      expect(script.title).toBe('Edited');
+      expect(textUsage).toHaveLength(5); // the failed call was billed too
       expect(steps.map((s) => s.step)).toEqual(['plan', 'script', 'script', 'edit']);
     } finally {
       vi.useRealTimers();
