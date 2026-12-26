@@ -1,5 +1,6 @@
 // API route to proxy arXiv requests (avoids CORS issues)
 
+import { proxyFailure } from '../../lib/arxiv/errors.js';
 import { checkAccessPassword } from '../../lib/auth/checkAccessPassword.js';
 
 export default async function handler(req, res) {
@@ -53,7 +54,7 @@ export default async function handler(req, res) {
     }
 
     if (!response.ok) {
-      throw new Error(`arXiv API returned ${response.status}`);
+      return res.status(500).json({ error: `arXiv API returned ${response.status}` });
     }
 
     const text = await response.text();
@@ -61,6 +62,7 @@ export default async function handler(req, res) {
     res.status(200).json({ xml: text });
   } catch (error) {
     console.error('arXiv proxy error:', error);
-    res.status(500).json({ error: error.message });
+    const { status, body } = proxyFailure(error);
+    res.status(status).json(body);
   }
 }

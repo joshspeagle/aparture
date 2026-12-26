@@ -95,7 +95,7 @@ describe('fetchAtom', () => {
     await expect(fetchAtom({ ...baseArgs, fetchImpl })).rejects.toBeInstanceOf(ArxivNetworkError);
   });
 
-  it('warns via statusCallback when the response hits the 300-result cap', async () => {
+  it('calls onTruncated when the response hits the 300-result cap', async () => {
     const entryXml = (i) => `<entry>
       <id>http://arxiv.org/abs/2604.${String(10000 + i)}v1</id>
       <title>Paper ${i}</title>
@@ -110,28 +110,15 @@ describe('fetchAtom', () => {
       { length: 300 },
       (_, i) => entryXml(i)
     ).join('')}</feed>`;
-    const statusCallback = vi.fn();
-    await fetchAtom({ ...baseArgs, statusCallback, fetchImpl: mockFetchOk(cappedXml) });
-    expect(statusCallback).toHaveBeenCalledWith(expect.stringMatching(/some may be missing/i));
-
-    // A caller that will split the range hears about it instead.
     const onTruncated = vi.fn();
-    statusCallback.mockClear();
-    await fetchAtom({
-      ...baseArgs,
-      statusCallback,
-      onTruncated,
-      fetchImpl: mockFetchOk(cappedXml),
-    });
+    await fetchAtom({ ...baseArgs, onTruncated, fetchImpl: mockFetchOk(cappedXml) });
     expect(onTruncated).toHaveBeenCalledTimes(1);
-    expect(statusCallback).not.toHaveBeenCalled();
   });
 
-  it('does not warn about truncation below the result cap', async () => {
-    const statusCallback = vi.fn();
-    await fetchAtom({ ...baseArgs, statusCallback, fetchImpl: mockFetchOk(ATOM_XML) });
-    const messages = statusCallback.mock.calls.map((c) => c[0]).join('\n');
-    expect(messages).not.toMatch(/missing/i);
+  it('does not call onTruncated below the result cap', async () => {
+    const onTruncated = vi.fn();
+    await fetchAtom({ ...baseArgs, onTruncated, fetchImpl: mockFetchOk(ATOM_XML) });
+    expect(onTruncated).not.toHaveBeenCalled();
   });
 
   it('throws ArxivParseError when arXiv returns an <error> element', async () => {

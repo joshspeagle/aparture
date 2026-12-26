@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, onTestFinished, vi } from 'vitest';
 import { lookup, store, clear, SCHEMA_VERSION } from '../../../lib/arxiv/cache.js';
 
 const examplePaper = (id) => ({
@@ -161,6 +161,40 @@ describe('cache', () => {
       ttlMinutes: 60,
     });
     expect(otherMode).toBeNull();
+  });
+
+  it('store drops entries past the TTL, whatever their dates', () => {
+    const args = { until: 'u', mode: 'auto', ttlMinutes: 60, records: [examplePaper('A')] };
+    store({ ...args, set: 'cs', from: 'yesterday', now: 0 });
+    store({ ...args, set: 'cs', from: 'today', now: 24 * 60 * 60 * 1000 });
+    expect(Object.keys(JSON.parse(localStorage.getItem('aparture-arxiv-cache')))).toEqual([
+      'cs|today|u|auto',
+    ]);
+  });
+
+  it('stays within its share of the quota, keeping the newest entry', () => {
+    const args = { until: 'u', mode: 'auto', from: 'f', ttlMinutes: 60 };
+    const megabyte = [{ ...examplePaper('A'), abstract: 'x'.repeat(1_000_000) }];
+    for (let i = 0; i < 4; i++) store({ ...args, set: `set${i}`, records: megabyte, now: i });
+    const stored = localStorage.getItem('aparture-arxiv-cache');
+    expect(stored.length).toBeLessThan(2_500_000);
+    expect(lookup({ ...args, set: 'set3', now: 4 })).not.toBeNull();
+
+    // An entry over the whole share is left out, and the others stay.
+    store({ ...args, set: 'huge', records: Array(3).fill(megabyte[0]), now: 5 });
+    expect(lookup({ ...args, set: 'huge', now: 6 })).toBeNull();
+    expect(lookup({ ...args, set: 'set3', now: 6 })).not.toBeNull();
+  });
+
+  it('store does nothing when the browser denies storage', () => {
+    for (const method of ['getItem', 'setItem', 'removeItem']) {
+      vi.spyOn(window.Storage.prototype, method).mockImplementation(() => {
+        throw new DOMException('denied', 'SecurityError');
+      });
+    }
+    onTestFinished(() => vi.restoreAllMocks());
+    const args = { set: 'cs', from: 'f', until: 'u', mode: 'auto', ttlMinutes: 60 };
+    expect(() => store({ ...args, records: [examplePaper('A')] })).not.toThrow();
   });
 
   it('clear() removes the entire cache', () => {

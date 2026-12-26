@@ -21,7 +21,7 @@ Several output fields require a `quote` string copied **character-for-character*
 
 ### Output
 
-Write `<run>/reports/<id>.json` using the following schema:
+Write `<run>/reports/<id>.json` using the following schema. In the file name, replace the slash of an old-style ID with an underscore (`hep-th/9901001` becomes `hep-th_9901001.json`). Keep the slash in the `id` field:
 
 ```json
 {

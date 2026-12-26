@@ -63,6 +63,7 @@ export default [
         AbortSignal: 'readonly',
         DOMException: 'readonly',
         Storage: 'readonly',
+        Response: 'readonly',
         // Node.js globals
         process: 'readonly',
         __dirname: 'readonly',
