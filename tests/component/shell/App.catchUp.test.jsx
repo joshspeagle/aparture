@@ -11,7 +11,6 @@ vi.mock('../../../lib/analyzer/pipeline.js', () => ({
     startProcessing,
     runDryRunTest: vi.fn(),
     runMinimalTest: vi.fn(),
-    generateNotebookLM: vi.fn(),
     skipRemainingGates: vi.fn(),
   }),
 }));

@@ -123,7 +123,7 @@ Clicking a different pill replaces any earlier override on that paper, and retur
 
 ### The Feedback panel carries the general-comment input
 
-Every briefing view includes a **Feedback** panel beneath the Generation details section (and above the Podcast card on the latest briefing). Near the top of the Feedback panel, the <span class="ui-action">+ Add a comment</span> button expands a text box labelled _"General comment on this week's briefing or your research interests…"_ for profile-wide notes.
+Every briefing view includes a **Feedback** panel beneath the Generation details section (and above the Podcast card). Near the top of the Feedback panel, the <span class="ui-action">+ Add a comment</span> button expands a text box labelled _"General comment on this week's briefing or your research interests…"_ for profile-wide notes.
 
 General comments pass to the refinement flow paired with the summary metadata of the briefing you were viewing when you wrote them, allowing the model to interpret comparative feedback such as _"this week leaned too heavily on interpretability"_ against that run's actual themes and papers.
 

@@ -129,24 +129,15 @@ describe('analyzerStore — notebookLM slice', () => {
     const { notebookLM } = useAnalyzerStore.getState();
     expect(notebookLM.podcastDuration).toBe('default');
     expect(notebookLM.notebookLMModel).toBe(DEFAULT_MODEL_ID);
-    expect(notebookLM.notebookLMStatus).toBe('');
-    expect(notebookLM.notebookLMContent).toBeNull();
-    expect(notebookLM.notebookLMGenerating).toBe(false);
   });
 
   it('has per-field setters', () => {
     const s = useAnalyzerStore.getState();
     s.setPodcastDuration('long');
     s.setNotebookLMModel('claude-opus-4.6');
-    s.setNotebookLMStatus('running');
-    s.setNotebookLMContent('markdown');
-    s.setNotebookLMGenerating(true);
     const s2 = useAnalyzerStore.getState();
     expect(s2.notebookLM.podcastDuration).toBe('long');
     expect(s2.notebookLM.notebookLMModel).toBe('claude-opus-4.6');
-    expect(s2.notebookLM.notebookLMStatus).toBe('running');
-    expect(s2.notebookLM.notebookLMContent).toBe('markdown');
-    expect(s2.notebookLM.notebookLMGenerating).toBe(true);
   });
 });
 

@@ -126,10 +126,6 @@ function MainArea({
   setPodcastDuration,
   notebookLMModel,
   setNotebookLMModel,
-  notebookLMGenerating,
-  notebookLMStatus,
-  notebookLMContent,
-  onGenerateNotebookLM,
   // Navigation (for paired briefing ↔ pipeline views)
   onNavigate,
   // Logout
@@ -471,26 +467,16 @@ function MainArea({
           />
         </div>
 
-        {/* NotebookLM card below feedback. The card operates on
-            currentBriefing, so only show it when the viewed entry IS the
-            current briefing — on archived briefings it would silently
-            generate a bundle for the newest briefing instead. */}
-        {entry.id === currentBriefing?.id && (
-          <div style={{ marginTop: 'var(--aparture-space-6)' }}>
-            <NotebookLMCard
-              currentBriefing={currentBriefing}
-              podcastDuration={podcastDuration}
-              setPodcastDuration={setPodcastDuration}
-              notebookLMModel={notebookLMModel}
-              setNotebookLMModel={setNotebookLMModel}
-              notebookLMGenerating={notebookLMGenerating}
-              notebookLMStatus={notebookLMStatus}
-              notebookLMContent={notebookLMContent}
-              onGenerateNotebookLM={onGenerateNotebookLM}
-              processing={processing}
-            />
-          </div>
-        )}
+        <div style={{ marginTop: 'var(--aparture-space-6)' }}>
+          <NotebookLMCard
+            entry={entry}
+            podcastDuration={podcastDuration}
+            setPodcastDuration={setPodcastDuration}
+            notebookLMModel={notebookLMModel}
+            setNotebookLMModel={setNotebookLMModel}
+            processing={processing}
+          />
+        </div>
       </div>
     );
   }

@@ -35,15 +35,15 @@ Restart `npm run dev` if the server is already running so Next.js loads the upda
 
 ## 5. Recommended models
 
-| Stage                                 | Model                            |
-| ------------------------------------- | -------------------------------- |
-| Filter (`filterModel`)                | `openrouter/meta/muse-ember-1.1` |
-| Scoring (`scoringModel`)              | `openrouter/meta/muse-spark-1.3` |
-| Review Model (`postProcessingModel`)  | `openrouter/meta/muse-spark-1.3` |
-| PDF analysis (`pdfModel`)             | `openrouter/meta/muse-spark-1.3` |
-| Briefing (`briefingModel`)            | `openrouter/meta/muse-spark-1.3` |
-| Quick summaries (`quickSummaryModel`) | `openrouter/meta/muse-ember-1.1` |
-| Discussion guide (`notebookLMModel`)  | `openrouter/meta/muse-spark-1.3` |
+| Stage                                         | Model                            |
+| --------------------------------------------- | -------------------------------- |
+| Filter (`filterModel`)                        | `openrouter/meta/muse-ember-1.1` |
+| Scoring (`scoringModel`)                      | `openrouter/meta/muse-spark-1.3` |
+| Review Model (`postProcessingModel`)          | `openrouter/meta/muse-spark-1.3` |
+| PDF analysis (`pdfModel`)                     | `openrouter/meta/muse-spark-1.3` |
+| Briefing (`briefingModel`)                    | `openrouter/meta/muse-spark-1.3` |
+| Quick summaries (`quickSummaryModel`)         | `openrouter/meta/muse-ember-1.1` |
+| Podcast script or outline (`notebookLMModel`) | `openrouter/meta/muse-spark-1.3` |
 
 Meta describes Muse Ember as its model for high-volume work. `openrouter/deepseek/deepseek-v4.1-flash-1214` costs less than Muse Spark and can fill any slot. Set the Review Model as well, because it stays on `gemini-helium` when you change the other slots.
 
@@ -55,7 +55,7 @@ Name any other model in `.env.local`, as OpenRouter writes it, with commas betwe
 APARTURE_OPENROUTER_MODELS=qwen/qwen4-max,z-ai/glm-5.4
 ```
 
-After a restart, the models appear at the end of every model menu in Settings. Two things differ from the models in the table:
+After a restart, the models appear at the end of every model menu in Settings and on the Podcast card. Two things differ from the models in the table:
 
 - **Text only:** Aparture sends the text of a paper without page images, because it does not know whether the model accepts images. The briefing marks these papers _text only_.
 - **No estimate before a run:** The review gates show no projected cost for these models.

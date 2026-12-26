@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { stripCodeFence } from '../../../pages/api/generate-notebooklm.js';
+import { stripCodeFence } from '../../../lib/notebooklm/buildBundleFiles.js';
 
 describe('stripCodeFence', () => {
   it('strips a leading ```markdown fence and trailing ``` fence', () => {

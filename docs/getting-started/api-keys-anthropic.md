@@ -52,15 +52,15 @@ If `CLAUDE_API_KEY` is unset or misspelled in `.env.local`, the activity log rep
 
 You can configure each pipeline stage's model independently in Settings (see [Model selection](/concepts/model-selection) for how each slot behaves). The table below shows the recommended all-Anthropic lineup:
 
-| Stage                                   | Model               |
-| --------------------------------------- | ------------------- |
-| Filter (`filterModel`)                  | `claude-haiku-5.5`  |
-| Scoring (`scoringModel`)                | `claude-sonnet-5.6` |
-| Post-processing (`postProcessingModel`) | `claude-sonnet-5.6` |
-| PDF analysis (`pdfModel`)               | `claude-opus-5.6`   |
-| Briefing (`briefingModel`)              | `claude-opus-5.6`   |
-| Quick summary (`quickSummaryModel`)     | `claude-haiku-5.5`  |
-| Podcast outline (`notebookLMModel`)     | `claude-opus-5.6`   |
+| Stage                                         | Model               |
+| --------------------------------------------- | ------------------- |
+| Filter (`filterModel`)                        | `claude-haiku-5.5`  |
+| Scoring (`scoringModel`)                      | `claude-sonnet-5.6` |
+| Post-processing (`postProcessingModel`)       | `claude-sonnet-5.6` |
+| PDF analysis (`pdfModel`)                     | `claude-opus-5.6`   |
+| Briefing (`briefingModel`)                    | `claude-opus-5.6`   |
+| Quick summary (`quickSummaryModel`)           | `claude-haiku-5.5`  |
+| Podcast script or outline (`notebookLMModel`) | `claude-opus-5.6`   |
 
 ::: warning Set the Review Model too
 Stage 3.5 post-processing uses `postProcessingModel`, which stays on its Google default (`gemini-helium`) when you change the other slots. Select `claude-sonnet-5.6` under **Review Model** inside **Enable Post-Processing** in Settings (or disable post-processing) so Stage 3.5 batches do not fail without a Google key.

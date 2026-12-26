@@ -1,0 +1,128 @@
+/* Podcast card (components/notebooklm, components/podcast), scoped to .podcast-*. */
+
+.podcast-card {
+  font-family: var(--aparture-font-sans);
+  font-size: var(--aparture-text-sm);
+  color: var(--aparture-ink);
+}
+
+.podcast-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 var(--aparture-space-3);
+  font-size: var(--aparture-text-xl);
+  font-weight: 600;
+}
+
+.podcast-card h2 svg {
+  color: var(--aparture-accent);
+}
+
+.podcast-card h3 {
+  margin: var(--aparture-space-6) 0 var(--aparture-space-2);
+  font-size: var(--aparture-text-base);
+  font-weight: 600;
+}
+
+.podcast-card h4 {
+  margin: var(--aparture-space-3) 0 var(--aparture-space-1);
+  font-weight: 600;
+}
+
+.podcast-progress {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--aparture-mute);
+}
+
+.podcast-note {
+  margin-bottom: var(--aparture-space-3);
+  color: var(--aparture-mute);
+}
+
+.podcast-warning {
+  margin-bottom: var(--aparture-space-3);
+  color: var(--aparture-warning-text);
+}
+
+.podcast-options,
+.podcast-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--aparture-space-3);
+  margin-bottom: var(--aparture-space-3);
+}
+
+.podcast-card a {
+  color: var(--aparture-accent-text);
+  text-decoration: underline;
+}
+
+.podcast-card details {
+  margin: var(--aparture-space-3) 0;
+}
+
+.podcast-card summary {
+  cursor: pointer;
+}
+
+.podcast-card summary h3 {
+  display: inline-block;
+}
+
+.podcast-card pre {
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.podcast-card ol,
+.podcast-card ul {
+  margin: var(--aparture-space-2) 0;
+  padding-left: var(--aparture-space-4);
+}
+
+.podcast-held ol {
+  list-style: decimal;
+}
+
+.podcast-held ul,
+.podcast-script ul {
+  list-style: disc;
+}
+
+.podcast-episode audio {
+  display: block;
+  width: 100%;
+  margin-bottom: var(--aparture-space-2);
+}
+
+.podcast-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.podcast-chapters button {
+  font-variant-numeric: tabular-nums;
+  color: var(--aparture-accent-text);
+  text-decoration: underline;
+}
+
+.podcast-held {
+  margin-top: var(--aparture-space-3);
+  padding: var(--aparture-space-3);
+  border: 1px solid var(--aparture-hairline);
+  border-radius: 4px;
+}
+
+.podcast-script {
+  max-height: 420px;
+  overflow: auto;
+}
+
+.podcast-script p {
+  margin-bottom: var(--aparture-space-2);
+}

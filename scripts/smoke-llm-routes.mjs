@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-// Minimal live smoke test for every LLM-backed API route for every provider.
+// Minimal live smoke test for the LLM-backed API routes, for every provider.
+// The podcast routes (podcast-script, podcast-speech, send-to-notebook) are left
+// out: they write episodes to disk, bill speech, or create notebooks.
 //
 // Usage:
 //   node scripts/smoke-llm-routes.mjs [flags...]

@@ -31,7 +31,7 @@ Every LLM stage reads from an independent model slot, with all-Google defaults c
 | `pdfModel`            | Deep PDF Analysis Model              | `gemini-helium` | Stage 4 full-text PDF analysis                                                                                                             |
 | `briefingModel`       | Briefing Model (synthesis + suggest) | `gemini-helium` | Stage 5 synthesis, hallucination audit, editor questions, and profile refinement                                                           |
 | `quickSummaryModel`   | Quick-Summary Model (briefing prep)  | `gemini-helium` | ~300-word per-paper summary generated in parallel just before synthesis                                                                    |
-| `notebookLMModel`     | (chosen on the Podcast card)         | `gemini-helium` | Optional podcast discussion guide bundle                                                                                                   |
+| `notebookLMModel`     | (chosen on the Podcast card)         | `gemini-helium` | Optional podcast scripts and discussion guides                                                                                             |
 
 In the Settings UI, `postProcessingModel` (**Review Model**) appears only when **Enable Post-Processing** is checked. Because `postProcessingModel` does not follow `scoringModel`, users running without a Google API key should either assign `postProcessingModel` to their active provider or uncheck **Enable Post-Processing**. The `notebookLMModel` slot is selected directly on the Podcast card inside the briefing view. All model dropdowns are locked while a pipeline run is in progress.
 

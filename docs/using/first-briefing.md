@@ -163,7 +163,7 @@ The Pipeline and Briefing views organize the run output into the Analysis Result
 | **Analysis Results** | Pipeline view            | Interactive ranked paper list with scores (0.0–10.0; see [how scoring works](/concepts/pipeline#stage-3-score-abstracts)), justifications, and deep summaries |
 | **Download Report**  | Pipeline view            | Flat Markdown compilation of the per-paper deep analyses (see [report vs briefing](/concepts/pipeline#the-download-report-vs-the-briefing))                   |
 | **Briefing**         | Briefing view (archived) | Editorial reading surface containing the executive summary, thematic clusters, and paper cards                                                                |
-| **Podcast**          | Briefing view            | Optional audio briefing bundle generator (see [Generating a podcast](/add-ons/podcast))                                                                       |
+| **Podcast**          | Briefing view            | Optional two-host audio version of the briefing (see [Generating a podcast](/add-ons/podcast))                                                                |
 
 ::: tip Expect the first briefing to be rough
 On a first run, the pipeline operates on an unrefined starter profile without prior feedback or gate overrides. As you mark stars, dismissals, comments, and overrides across subsequent runs, the profile refinement loop sharpens both selection and synthesis.

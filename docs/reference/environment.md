@@ -26,34 +26,36 @@ Next.js reads `.env.local` once when the development server starts. Whenever you
 
 ## Quick reference
 
-| Variable                                | Required                  | Read by                                                                                         | Default                                  |
-| --------------------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| `ACCESS_PASSWORD`                       | Yes                       | Every route in `pages/api/`                                                                     | None (unset causes every request to 401) |
-| `CLAUDE_API_KEY`                        | At least one provider key | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                     | Anthropic models unavailable if unset    |
-| `OPENAI_API_KEY`                        | At least one provider key | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                     | OpenAI models unavailable if unset       |
-| `GOOGLE_AI_API_KEY`                     | At least one provider key | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                     | Google models unavailable if unset       |
-| `XAI_API_KEY`                           | At least one provider key | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                     | xAI models unavailable if unset          |
-| `OPENROUTER_API_KEY`                    | At least one provider key | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                     | OpenRouter models unavailable if unset   |
-| `APARTURE_OPENROUTER_MODELS`            | No                        | `pages/api/named-models.js`                                                                     | Unset (no extra models in the menus)     |
-| `APARTURE_LLM_URL`                      | For your own server       | `lib/llm/ownServer.js`                                                                          | Unset                                    |
-| `APARTURE_LLM_MODELS`                   | For your own server       | `pages/api/named-models.js`                                                                     | Unset                                    |
-| `APARTURE_LLM_CONTEXT`                  | For your own server       | `lib/llm/ownServer.js`                                                                          | Unset                                    |
-| `APARTURE_LLM_IMAGES`                   | No                        | `lib/llm/ownServer.js`                                                                          | `0`                                      |
-| `APARTURE_LLM_KEY`                      | No                        | `lib/llm/ownServer.js`                                                                          | Unset                                    |
-| `PORT`                                  | No                        | Next.js CLI, from the shell only                                                                | `3000`                                   |
-| `NODE_ENV`                              | No                        | `lib/llm/resolveCallModelMode.js` · `pages/api/analyze-pdf.js` (test gates)                     | `development` (set by Next)              |
-| `ARXIV_CONTACT_EMAIL`                   | No                        | `pages/api/harvest-arxiv.js` · `fetch-arxiv.js` · `bin/aparture.mjs`                            | Unset (no `From` header sent)            |
-| `APARTURE_REPORTS_DIR`                  | No                        | `lib/persistence/coldStore.js` · `pages/api/{briefings,sessions}/*.js` · `lib/figures/store.js` | `<cwd>/reports`                          |
-| `APARTURE_TEST_PROMPT_OVERRIDE`         | Test only                 | Most LLM-calling routes · `lib/llm/loadRubricPrompt.js`                                         | Unset                                    |
-| `APARTURE_TEST_PDF_OVERRIDE`            | Test only                 | `lib/llm/callModel.js`                                                                          | Unset                                    |
-| `APARTURE_TEST_SUGGEST_PROMPT_OVERRIDE` | Test only                 | `pages/api/suggest-profile.js`                                                                  | Unset                                    |
-| `APARTURE_TEST_CHECK_PROMPT_OVERRIDE`   | Test only                 | `pages/api/check-briefing.js`                                                                   | Unset                                    |
+| Variable                                | Required                  | Read by                                                                                                                  | Default                                                 |
+| --------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| `ACCESS_PASSWORD`                       | Yes                       | Every route in `pages/api/`                                                                                              | None (unset causes every request to 401)                |
+| `CLAUDE_API_KEY`                        | At least one provider key | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                                              | Anthropic models unavailable if unset                   |
+| `OPENAI_API_KEY`                        | At least one provider key | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                                              | OpenAI models unavailable if unset                      |
+| `GOOGLE_AI_API_KEY`                     | At least one provider key | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                                              | Google models unavailable if unset                      |
+| `XAI_API_KEY`                           | At least one provider key | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                                              | xAI models unavailable if unset                         |
+| `OPENROUTER_API_KEY`                    | At least one provider key | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                                              | OpenRouter models unavailable if unset                  |
+| `APARTURE_OPENROUTER_MODELS`            | No                        | `pages/api/named-models.js`                                                                                              | Unset (no extra models in the menus)                    |
+| `APARTURE_LLM_URL`                      | For your own server       | `lib/llm/ownServer.js`                                                                                                   | Unset                                                   |
+| `APARTURE_LLM_MODELS`                   | For your own server       | `pages/api/named-models.js`                                                                                              | Unset                                                   |
+| `APARTURE_LLM_CONTEXT`                  | For your own server       | `lib/llm/ownServer.js`                                                                                                   | Unset                                                   |
+| `APARTURE_LLM_IMAGES`                   | No                        | `lib/llm/ownServer.js`                                                                                                   | `0`                                                     |
+| `APARTURE_LLM_KEY`                      | No                        | `lib/llm/ownServer.js`                                                                                                   | Unset                                                   |
+| `PORT`                                  | No                        | Next.js CLI, from the shell only                                                                                         | `3000`                                                  |
+| `NODE_ENV`                              | No                        | `lib/llm/resolveCallModelMode.js` · `pages/api/analyze-pdf.js` (test gates)                                              | `development` (set by Next)                             |
+| `ARXIV_CONTACT_EMAIL`                   | No                        | `pages/api/harvest-arxiv.js` · `fetch-arxiv.js` · `bin/aparture.mjs`                                                     | Unset (no `From` header sent)                           |
+| `APARTURE_REPORTS_DIR`                  | No                        | `lib/persistence/coldStore.js` · `pages/api/{briefings,sessions}/*.js` · `lib/figures/store.js` · `lib/podcast/store.js` | `<cwd>/reports`                                         |
+| `GOOGLE_CLOUD_PROJECT`                  | No                        | `lib/notebooklm/googleCredentials.js`                                                                                    | The quota project saved with your `gcloud` sign-in      |
+| `GOOGLE_APPLICATION_CREDENTIALS`        | No                        | `lib/notebooklm/googleCredentials.js`                                                                                    | The file `gcloud auth application-default login` writes |
+| `APARTURE_TEST_PROMPT_OVERRIDE`         | Test only                 | Most LLM-calling routes · `lib/llm/loadRubricPrompt.js`                                                                  | Unset                                                   |
+| `APARTURE_TEST_PDF_OVERRIDE`            | Test only                 | `lib/llm/callModel.js`                                                                                                   | Unset                                                   |
+| `APARTURE_TEST_SUGGEST_PROMPT_OVERRIDE` | Test only                 | `pages/api/suggest-profile.js`                                                                                           | Unset                                                   |
+| `APARTURE_TEST_CHECK_PROMPT_OVERRIDE`   | Test only                 | `pages/api/check-briefing.js`                                                                                            | Unset                                                   |
 
 ## Required
 
 ### `ACCESS_PASSWORD`
 
-`ACCESS_PASSWORD` gates every API route in the application. The web UI sends this password in the `password` field of the JSON request body on `POST` and `PATCH` calls, and in the percent-encoded `x-aparture-password` HTTP header on `GET` and `DELETE` calls (keeping the password out of URL query strings so it never appears in server logs or browser history). Each route compares the supplied value against `process.env.ACCESS_PASSWORD` in constant time and returns `401 Invalid password` on a mismatch. The check fails closed: when `ACCESS_PASSWORD` is unset or empty, every request is rejected. After ten wrong passwords in quick succession, the server checks one password per second and answers every other attempt with the same `401`, so wait a few seconds before trying again. The server never sends `ACCESS_PASSWORD` to the browser; the client stores only what the user entered at login.
+`ACCESS_PASSWORD` gates every API route in the application. The web UI sends this password in the `password` field of the JSON request body on `POST`, `PUT`, and `PATCH` calls, and in the percent-encoded `x-aparture-password` HTTP header on `GET` and `DELETE` calls (keeping the password out of URL query strings so it never appears in server logs or browser history). Each route compares the supplied value against `process.env.ACCESS_PASSWORD` in constant time and returns `401 Invalid password` on a mismatch. The check fails closed: when `ACCESS_PASSWORD` is unset or empty, every request is rejected. After ten wrong passwords in quick succession, the server checks one password per second and answers every other attempt with the same `401`, so wait a few seconds before trying again. The server never sends `ACCESS_PASSWORD` to the browser; the client stores only what the user entered at login.
 
 ```bash
 ACCESS_PASSWORD=correct-horse-battery-staple
@@ -61,7 +63,7 @@ ACCESS_PASSWORD=correct-horse-battery-staple
 
 A random passphrase of 12 or more characters is well suited for a single-user local or LAN deployment. Because `npm run dev` and `npm start` bind to `127.0.0.1` by default, only the local machine can reach the server unless you pass `npm run dev -- -H 0.0.0.0` to listen on your local network. Do not expose the server directly to the public internet without an external authentication proxy.
 
-The API routes also refuse requests that a page on another website sends through your browser. The server compares the browser's `Sec-Fetch-Site` header, or its `Origin` and `Host` headers, and answers `403` when they show another site. `POST` and `PATCH` requests must have the `application/json` content type. Scripts that send neither header need the password alone. The comparison cannot recognize a site whose domain name has been pointed at your computer (DNS rebinding), and there the password is the only protection. A reverse proxy must forward the original `Host` or set `X-Forwarded-Host` when it serves the app over plain HTTP.
+The API routes also refuse requests that a page on another website sends through your browser. The server compares the browser's `Sec-Fetch-Site` header, or its `Origin` and `Host` headers, and answers `403` when they show another site. `POST`, `PUT`, and `PATCH` requests must have the `application/json` content type. Scripts that send neither header need the password alone. The comparison cannot recognize a site whose domain name has been pointed at your computer (DNS rebinding), and there the password is the only protection. A reverse proxy must forward the original `Host` or set `X-Forwarded-Host` when it serves the app over plain HTTP.
 
 When the headless runner (`node bin/aparture.mjs`, documented in [Running as an agent skill](/add-ons/agent-skill)) invokes the arXiv proxy routes in-process and `ACCESS_PASSWORD` is unset, it generates a random in-memory password for its own process automatically.
 
@@ -71,7 +73,7 @@ You must configure at least one LLM provider key or your own model server, and y
 
 Each API route resolves the key for its selected model's provider at request time; if a stage is assigned to a provider whose key is unset, that stage fails when called.
 
-API routes also accept a client-supplied provider key in the `apiKey` request body field in place of `password` to support the planned Phase 2 desktop application. Because `/api/analyze-pdf` downloads the manuscript PDF before calling the LLM, a client-supplied `apiKey` on that route must have the general form of its provider's keys if `password` is not used. Anthropic keys start with `sk-ant-`, OpenAI keys with `sk-`, xAI keys with `xai-`, and OpenRouter keys with `sk-or-`. A Google key can be a legacy `AIza...` key or a newer auth key, so the route accepts any string of 30 or more letters, digits, dots, hyphens, and underscores that does not start with `sk-` or `xai-`.
+API routes also accept a client-supplied provider key in the `apiKey` request body field in place of `password` to support the planned Phase 2 desktop application. The podcast routes `podcast-script`, `podcast-speech`, and `send-to-notebook` always require the password, because they save recordings on this computer or act in your Google account. Because `/api/analyze-pdf` downloads the manuscript PDF before calling the LLM, a client-supplied `apiKey` on that route must have the general form of its provider's keys if `password` is not used. Anthropic keys start with `sk-ant-`, OpenAI keys with `sk-`, xAI keys with `xai-`, and OpenRouter keys with `sk-or-`. A Google key can be a legacy `AIza...` key or a newer auth key, so the route accepts any string of 30 or more letters, digits, dots, hyphens, and underscores that does not start with `sk-` or `xai-`.
 
 ### `CLAUDE_API_KEY`
 
@@ -155,10 +157,11 @@ ARXIV_CONTACT_EMAIL=you@example.edu
 
 ### `APARTURE_REPORTS_DIR`
 
-Base directory on disk for cold runtime persistence across briefings, cropped figures, and analyzer sessions:
+Base directory on disk for cold runtime persistence across briefings, cropped figures, podcast episodes, and analyzer sessions:
 
 - **Briefings:** Saved to `<APARTURE_REPORTS_DIR>/briefings/<id>.json`.
 - **Key figures:** Cropped images are written to `<APARTURE_REPORTS_DIR>/figures/<arxivId>.png` alongside label and caption metadata in `<arxivId>.json`.
+- **Podcast episodes:** Recordings and their details are written to `<APARTURE_REPORTS_DIR>/episodes/<briefing id>/`.
 - **Analyzer sessions:** Full session state (`allPapers`, `scoredPapers`, and filter verdicts) is saved to `<APARTURE_REPORTS_DIR>/sessions/<sessionId>.json`, while browser `localStorage` retains a compact summary under ~600 KB.
 
 When unset, `APARTURE_REPORTS_DIR` defaults to `<cwd>/reports`:
@@ -170,6 +173,10 @@ APARTURE_REPORTS_DIR=/path/to/alternate/reports
 
 In tests, Vitest points `APARTURE_REPORTS_DIR` at a temporary directory so integration tests do not write to the repository's `reports/` folder; in the planned desktop application, it points to `~/aparture/`.
 
+### `GOOGLE_CLOUD_PROJECT` and `GOOGLE_APPLICATION_CREDENTIALS`
+
+<span class="ui-action">Send to Gemini Notebook</span> acts through the sign-in that Google's `gcloud` tool keeps on your computer ([Generating a podcast](/add-ons/podcast#send-the-files-with-one-click)). `GOOGLE_CLOUD_PROJECT` selects a different project for the API's quota than the one saved with that sign-in, and `GOOGLE_APPLICATION_CREDENTIALS` points to a different credentials file. The API accepts a personal Google account's sign-in and refuses service accounts. Most setups need neither variable. `CLOUDSDK_CONFIG` is honored when you keep `gcloud`'s configuration folder somewhere else.
+
 ## Test-only overrides
 
 ::: danger Do not set these in a real dev environment
@@ -180,7 +187,7 @@ The variables below exist exclusively so the Vitest integration suite can comput
 
 Replaces the variable tail of each LLM prompt with this literal string prior to hashing so fixture keys remain deterministic across test runs, and disables Anthropic prompt caching (`cachePrefix` and `cacheable` are omitted) so fixture behavior does not depend on cache state.
 
-This variable is read by `pages/api/synthesize.js`, `score-abstracts.js`, `rescore-abstracts.js`, `quick-filter.js`, `analyze-pdf.js`, `analyze-pdf-quick.js`, `generate-notebooklm.js`, `editor-questions.js`, and `lib/llm/loadRubricPrompt.js` during `tests/integration/` runs.
+This variable is read by `pages/api/synthesize.js`, `score-abstracts.js`, `rescore-abstracts.js`, `quick-filter.js`, `analyze-pdf.js`, `analyze-pdf-quick.js`, `lib/notebooklm/buildBundleFiles.js`, `editor-questions.js`, and `lib/llm/loadRubricPrompt.js` during `tests/integration/` runs.
 
 ### `APARTURE_TEST_PDF_OVERRIDE`
 

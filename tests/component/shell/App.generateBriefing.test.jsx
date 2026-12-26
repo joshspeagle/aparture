@@ -32,7 +32,6 @@ vi.mock('../../../lib/analyzer/pipeline.js', () => ({
       mockAPITesterRef.current = sentinelTester;
     }),
     runMinimalTest: vi.fn(),
-    generateNotebookLM: vi.fn(),
     skipRemainingGates: vi.fn(),
   }),
 }));

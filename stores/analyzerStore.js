@@ -57,10 +57,19 @@ export function initialState() {
     notebookLM: {
       podcastDuration: DEFAULT_PODCAST_LENGTH,
       notebookLMModel: DEFAULT_STAGE_MODELS.notebookLMModel,
-      notebookLMStatus: '',
-      notebookLMContent: null,
-      notebookLMGenerating: false,
     },
+
+    // --- podcast slice (session-only) ---
+    // Lives here and not in the card so that leaving the briefing view while
+    // an episode is being made keeps its progress, and can't start a second.
+    podcast: {
+      busyId: null, // id of the briefing being worked on
+      status: '',
+      error: null, // { briefingId, message }
+      done: null, // { briefingId, message }: what the last work came to
+      sent: null, // { briefingId, ...result }: the last notebook filled
+    },
+
     // --- briefingUI slice ---
     briefingUI: {
       synthesizing: false,
@@ -195,12 +204,7 @@ export const useAnalyzerStore = create((set) => ({
     set((state) => ({ notebookLM: { ...state.notebookLM, podcastDuration: value } })),
   setNotebookLMModel: (value) =>
     set((state) => ({ notebookLM: { ...state.notebookLM, notebookLMModel: value } })),
-  setNotebookLMStatus: (value) =>
-    set((state) => ({ notebookLM: { ...state.notebookLM, notebookLMStatus: value } })),
-  setNotebookLMContent: (value) =>
-    set((state) => ({ notebookLM: { ...state.notebookLM, notebookLMContent: value } })),
-  setNotebookLMGenerating: (value) =>
-    set((state) => ({ notebookLM: { ...state.notebookLM, notebookLMGenerating: value } })),
+  patchPodcast: (patch) => set((state) => ({ podcast: { ...state.podcast, ...patch } })),
 
   // --- briefingUI slice actions ---
   setSynthesizing: (value) =>

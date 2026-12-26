@@ -14,7 +14,7 @@ Aparture provides six pipeline model slots plus one slot for the optional podcas
 | `pdfModel`            | Stage 4 full-text PDF analysis                                                                                                                              | `gemini-helium` |
 | `briefingModel`       | Stage 5 synthesis, hallucination audit, editor questions, and profile refinement                                                                            | `gemini-helium` |
 | `quickSummaryModel`   | Per-paper ~300-word summary compression (text-only), executed immediately before synthesis                                                                  | `gemini-helium` |
-| `notebookLMModel`     | Discussion guide generation for the podcast bundle                                                                                                          | `gemini-helium` |
+| `notebookLMModel`     | Podcast episode scripts and the Gemini Notebook discussion guide                                                                                            | `gemini-helium` |
 
 Because `quickSummaryModel` compresses the text of each Stage 4 report rather than reading raw PDF bytes, a small model such as `claude-haiku-5.5` or `gpt-6-luna` is also well suited for that slot. If you run exclusively on Anthropic, OpenAI, xAI, or OpenRouter without a Google API key, set every slot to that provider's model from the [stage table](#models-by-stage-and-provider) below (a missing key on `quickSummaryModel` omits the inline quick-summary expansions without halting synthesis). For details on how `scoringModel` evaluates abstracts, see [Stage 3 scoring](/concepts/pipeline#stage-3-score-abstracts).
 
