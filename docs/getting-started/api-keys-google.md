@@ -59,15 +59,15 @@ If `GOOGLE_AI_API_KEY` is unset or misspelled in `.env.local`, the activity log 
 
 You can configure each stage's model independently in Settings (see [Model selection](/concepts/model-selection)). For an all-Google configuration, Aparture's built-in defaults already match the recommended lineup:
 
-| Stage                                   | Model           |
-| --------------------------------------- | --------------- |
-| Filter (`filterModel`)                  | `gemini-helium` |
-| Scoring (`scoringModel`)                | `gemini-helium` |
-| Post-processing (`postProcessingModel`) | `gemini-helium` |
-| PDF analysis (`pdfModel`)               | `gemini-helium` |
-| Briefing (`briefingModel`)              | `gemini-helium` |
-| Quick summary (`quickSummaryModel`)     | `gemini-helium` |
-| Podcast outline (`notebookLMModel`)     | `gemini-helium` |
+| Stage                                         | Model           |
+| --------------------------------------------- | --------------- |
+| Filter (`filterModel`)                        | `gemini-helium` |
+| Scoring (`scoringModel`)                      | `gemini-helium` |
+| Post-processing (`postProcessingModel`)       | `gemini-helium` |
+| PDF analysis (`pdfModel`)                     | `gemini-helium` |
+| Briefing (`briefingModel`)                    | `gemini-helium` |
+| Quick summary (`quickSummaryModel`)           | `gemini-helium` |
+| Podcast script or outline (`notebookLMModel`) | `gemini-helium` |
 
 You can also adjust the default lineup for stronger reasoning or lower cost:
 

@@ -25,6 +25,16 @@ describe('callModel', () => {
     ).rejects.toThrow(/no fixture/i);
   });
 
+  it('refuses text from a provider of voices, and speech from a provider of text', async () => {
+    const turns = [{ speaker: 'A', text: 'Hello.' }];
+    await expect(callModel({ provider: 'elevenlabs', model: 'm', prompt: 'p' })).rejects.toThrow(
+      'text is not supported for provider: elevenlabs'
+    );
+    await expect(
+      callModel({ provider: 'xai', model: 'm', speech: { turns, voices: { A: 'v' } } })
+    ).rejects.toThrow('speech is not supported for provider: xai');
+  });
+
   it('rejects unknown providers', async () => {
     await expect(
       callModel({ provider: 'bogus', model: 'x', prompt: 'y' }, { mode: 'fixture', fixturesDir })

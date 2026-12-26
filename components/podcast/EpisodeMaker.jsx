@@ -5,6 +5,15 @@ import { formatUsd } from '../../lib/analyzer/costEstimate.js';
 import { estimateEpisodeCost } from '../../lib/podcast/cost.js';
 import { OWN_SERVICE_ID, SPEECH_MODELS, SPEECH_VOICES } from '../../utils/speechModels.js';
 
+function costNote(cost, speechModel) {
+  if (cost === null) {
+    return 'There is no cost estimate, because this text model has no listed price.';
+  }
+  return speechModel === OWN_SERVICE_ID
+    ? `The script would cost about ${formatUsd(cost)}, and your speech service may charge for the voices.`
+    : `This episode would cost about ${formatUsd(cost)}.`;
+}
+
 // The controls for making a new episode of the briefing on screen.
 export default function EpisodeMaker({
   podcast,
@@ -22,18 +31,14 @@ export default function EpisodeMaker({
     speechModel: settings.speechModel,
   });
 
-  const ownService = settings.speechModel === OWN_SERVICE_ID;
   const { envVoices, note } = SPEECH_MODELS[settings.speechModel] ?? {};
 
   return (
     <div>
       <p className="podcast-note">
         A two-host conversation about the day&apos;s papers, written from the briefing and the full
-        reports. The script is checked against the papers before the voices read it.
-        {cost !== null &&
-          (ownService
-            ? ` The script would cost about ${formatUsd(cost)}, and your speech service may charge for the voices.`
-            : ` This episode would cost about ${formatUsd(cost)}.`)}
+        reports. The script is checked against the papers before the voices read it.{' '}
+        {costNote(cost, settings.speechModel)}
       </p>
       <div className="podcast-options">
         {(envVoices ? [] : ['A', 'B']).map((host) => (

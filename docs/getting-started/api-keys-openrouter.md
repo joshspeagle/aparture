@@ -35,15 +35,15 @@ Restart `npm run dev` if the server is already running so Next.js loads the upda
 
 ## 5. Recommended models
 
-| Stage                                 | Model                            |
-| ------------------------------------- | -------------------------------- |
-| Filter (`filterModel`)                | `openrouter/meta/muse-ember-1.1` |
-| Scoring (`scoringModel`)              | `openrouter/meta/muse-spark-1.3` |
-| Review Model (`postProcessingModel`)  | `openrouter/meta/muse-spark-1.3` |
-| PDF analysis (`pdfModel`)             | `openrouter/meta/muse-spark-1.3` |
-| Briefing (`briefingModel`)            | `openrouter/meta/muse-spark-1.3` |
-| Quick summaries (`quickSummaryModel`) | `openrouter/meta/muse-ember-1.1` |
-| Discussion guide (`notebookLMModel`)  | `openrouter/meta/muse-spark-1.3` |
+| Stage                                         | Model                            |
+| --------------------------------------------- | -------------------------------- |
+| Filter (`filterModel`)                        | `openrouter/meta/muse-ember-1.1` |
+| Scoring (`scoringModel`)                      | `openrouter/meta/muse-spark-1.3` |
+| Review Model (`postProcessingModel`)          | `openrouter/meta/muse-spark-1.3` |
+| PDF analysis (`pdfModel`)                     | `openrouter/meta/muse-spark-1.3` |
+| Briefing (`briefingModel`)                    | `openrouter/meta/muse-spark-1.3` |
+| Quick summaries (`quickSummaryModel`)         | `openrouter/meta/muse-ember-1.1` |
+| Podcast script or outline (`notebookLMModel`) | `openrouter/meta/muse-spark-1.3` |
 
 Meta describes Muse Ember as its model for high-volume work. `openrouter/deepseek/deepseek-v4.1-flash-1214` costs less than Muse Spark and can fill any slot. Set the Review Model as well, because it stays on `gemini-helium` when you change the other slots.
 
