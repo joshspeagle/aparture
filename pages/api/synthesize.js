@@ -1,9 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { callModel } from '../../lib/llm/callModel.js';
+import { openModelRequest } from '../../lib/llm/modelRequest.js';
 import { resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
-import { sendProviderErrorResponse, unusableReply } from '../../lib/llm/ProviderError.js';
-import { sendRefusalErrorResponse } from '../../lib/llm/RefusalError.js';
+import { unusableReply } from '../../lib/llm/ProviderError.js';
 import { renderSynthesisPrompt } from '../../lib/synthesis/renderPrompt.js';
 import { renderReaderNotesSection } from '../../lib/synthesis/readerNotes.js';
 import { BriefingSchema, toJsonSchema } from '../../lib/synthesis/schema.js';
@@ -68,6 +67,7 @@ export default async function handler(req, res) {
   // pass raw apiIds keep working.
   const modelApiId = MODEL_REGISTRY[model]?.apiId ?? model;
 
+  const { signal, callModel, send, fail } = openModelRequest(res);
   try {
     // Load the synthesis prompt template
     const templatePath = path.resolve(process.cwd(), 'prompts', 'synthesis.md');
@@ -121,7 +121,7 @@ export default async function handler(req, res) {
     const estimatedTokens = estimateTokens({ provider, model: modelApiId, text: finalPrompt });
     const preflight = budgetPreflight({ estimatedTokens, thresholds: budgetThresholds });
     if (preflight.action === 'block' && !allowOverBudget) {
-      res.status(400).json({
+      send(400, {
         error: 'synthesis prompt exceeds token budget',
         estimatedTokens,
         action: 'block',
@@ -156,11 +156,8 @@ export default async function handler(req, res) {
     const normalized = normalizeBriefing(response.structured, papers);
     const validation = validateBriefing(normalized.briefing, papers);
     if (validation.ok) {
-      res.status(200).json({
+      send(200, {
         briefing: normalized.briefing,
-        tokensIn: response.tokensIn,
-        tokensOut: response.tokensOut,
-        cacheReadTok: response.cacheReadTok ?? 0,
         repaired: false,
         corrections: normalized.corrections,
         preflight,
@@ -176,11 +173,8 @@ export default async function handler(req, res) {
         callModel: (input) => callModel(input, callMode),
         llmConfig: { provider, model: modelApiId, apiKey },
       });
-      res.status(200).json({
+      send(200, {
         briefing: repair.briefing,
-        tokensIn: response.tokensIn + (repair.tokensIn ?? 0),
-        tokensOut: response.tokensOut + (repair.tokensOut ?? 0),
-        cacheReadTok: (response.cacheReadTok ?? 0) + (repair.cacheReadTok ?? 0),
         repaired: repair.repaired,
         corrections: [...normalized.corrections, ...(repair.corrections ?? [])],
         preflight,
@@ -188,6 +182,7 @@ export default async function handler(req, res) {
       });
       return;
     } catch (repairErr) {
+      if (signal.aborted) throw repairErr;
       // A provider rate limit, refusal or 5xx during repair, a text-only
       // repair, or a repair that still fails validation: rather than throw
       // away the briefing after all the per-paper spend, salvage the best
@@ -204,11 +199,8 @@ export default async function handler(req, res) {
         `[synthesize] repair failed (${repairErr?.message ?? repairErr}); salvaged deterministically:`,
         salvage.actions
       );
-      res.status(200).json({
+      send(200, {
         briefing: salvage.briefing,
-        tokensIn: response.tokensIn + (repairErr?.tokensIn ?? 0),
-        tokensOut: response.tokensOut + (repairErr?.tokensOut ?? 0),
-        cacheReadTok: (response.cacheReadTok ?? 0) + (repairErr?.cacheReadTok ?? 0),
         // true when the salvaged candidate is the LLM-repaired briefing,
         // false when repair produced nothing usable and the first pass was used.
         repaired: candidate === repairErr?.briefing,
@@ -221,8 +213,6 @@ export default async function handler(req, res) {
       return;
     }
   } catch (err) {
-    if (sendRefusalErrorResponse(res, err)) return;
-    if (sendProviderErrorResponse(res, err)) return;
-    res.status(500).json({ error: 'synthesis failed', details: String(err?.message ?? err) });
+    fail(err, 'synthesis failed');
   }
 }

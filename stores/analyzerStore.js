@@ -98,12 +98,11 @@ export function initialState() {
       seenPapersReady: false,
     },
     // --- costTracking slice ---
-    // Per-stage token usage accumulated from live API responses during a run.
-    // Keys of byStage are stage ids (filter, scoring, postProcessing, pdf,
-    // quickSummary, briefing); each value is { model, tokensIn, tokensOut,
-    // cacheReadTok, calls }. Cost is computed at render time from registry
-    // pricing (lib/analyzer/costEstimate.js). Stays empty on dry runs — mock
-    // calls report no usage — so the UI shows nothing rather than $0.00.
+    // Token usage of the run's billed calls, failed ones included. byStage maps
+    // stage ids (filter, scoring, postProcessing, pdf, quickSummary, briefing)
+    // to a list with one { model, tokensIn, tokensOut, cacheReadTok,
+    // cacheCreateTok } per call, because the price depends on the call's model
+    // and prompt size. Priced at render time (lib/analyzer/costEstimate.js).
     // Reset at every run start.
     costTracking: {
       byStage: {},
@@ -224,34 +223,12 @@ export const useAnalyzerStore = create((set) => ({
     set((state) => ({ reactContext: applyPatch(state.reactContext, updater) })),
 
   // --- costTracking slice actions ---
-  // Accumulate one API response's token usage into a stage's running totals.
-  // The model is recorded on first write (and kept thereafter) so render-time
-  // pricing matches the model that actually ran, even if config changes later.
-  addStageUsage: (stage, model, usage) =>
-    set((state) => {
-      const prev = state.costTracking.byStage[stage] ?? {
-        model,
-        tokensIn: 0,
-        tokensOut: 0,
-        cacheReadTok: 0,
-        calls: 0,
-      };
-      return {
-        costTracking: {
-          ...state.costTracking,
-          byStage: {
-            ...state.costTracking.byStage,
-            [stage]: {
-              model: prev.model ?? model,
-              tokensIn: prev.tokensIn + (usage?.tokensIn ?? 0),
-              tokensOut: prev.tokensOut + (usage?.tokensOut ?? 0),
-              cacheReadTok: prev.cacheReadTok + (usage?.cacheReadTok ?? 0),
-              calls: prev.calls + 1,
-            },
-          },
-        },
-      };
-    }),
+  addStageUsage: (stage, model, call) =>
+    set(({ costTracking: { byStage } }) => ({
+      costTracking: {
+        byStage: { ...byStage, [stage]: [...(byStage[stage] ?? []), { model, ...call }] },
+      },
+    })),
   resetCostTracking: () => set({ costTracking: initialState().costTracking }),
 
   // --- skippedDueToRecaptcha slice actions ---

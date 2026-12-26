@@ -555,10 +555,10 @@ export function useAnalyzerPersistence({
         }
         // The reader cleared the results while this GET was in flight.
         if (sessionIdRef.current !== parsed.sessionId) return;
-        // Staleness guard: if a new run started while this GET was in flight,
-        // merging the PREVIOUS run's heavy data over the in-flight run's
-        // state would corrupt it. The new run repopulates everything itself.
-        if (useAnalyzerStore.getState().processing.isRunning) return;
+        // A new run put its papers in place while this GET was in flight. A
+        // run without papers yet, or a briefing written on request, still
+        // needs the merge: the next save would write empty lists to the file.
+        if (useAnalyzerStore.getState().results.allPapers?.length > 0) return;
         // Merge cold heavy fields into the existing hot finalRanking so
         // we don't overwrite it with whatever the cold tier had (cold may
         // be slightly stale if save was mid-flight at refresh time).

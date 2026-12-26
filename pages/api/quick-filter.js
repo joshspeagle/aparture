@@ -1,11 +1,8 @@
-import { callModel } from '../../lib/llm/callModel.js';
 import { correctBatchRows, readBatchRows } from '../../lib/llm/batchRows.js';
 import { extractParsed } from '../../lib/llm/structured/extractParsed.js';
 import { loadRubricPrompt, buildRetryPrompt } from '../../lib/llm/loadRubricPrompt.js';
-import { sendProviderErrorResponse } from '../../lib/llm/ProviderError.js';
-import { sendRefusalErrorResponse } from '../../lib/llm/RefusalError.js';
+import { openModelRequest } from '../../lib/llm/modelRequest.js';
 import { resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
-import { createUsageAccumulator } from '../../lib/llm/usageAccumulator.js';
 import { DEFAULT_MODEL_ID, MODEL_REGISTRY } from '../../utils/models.js';
 
 // Object-rooted schema (OpenAI strict json_schema rejects top-level arrays).
@@ -106,16 +103,11 @@ export default async function handler(req, res) {
     schema: filterResponseJsonSchema(),
   };
 
+  const { signal, callModel, send, fail } = openModelRequest(res);
   try {
     let responseText;
-    let reply;
     const readRows = (result) =>
       readBatchRows(extractParsed(result), 'verdicts', expectedCount, rowErrors);
-
-    // Token usage summed across every provider call this request makes
-    // (initial + backend auto-correction), returned on the 200 body so the
-    // client can accumulate per-stage cost.
-    const { usage, addUsage } = createUsageAccumulator();
 
     // Normal path: cached prefix + variable tail.
     const { cachePrefix, variableTail } = await loadRubricPrompt(
@@ -144,14 +136,13 @@ export default async function handler(req, res) {
       callMode
     );
     responseText = result.text;
-    addUsage(result);
 
     // Backend auto-correction: if the first response fails validation, re-run
     // with the ORIGINAL prompt body (papers + profile) plus an error hint so
     // the model still has the full context. The old design passed only the
     // broken prose to the correction call, which forced it to fabricate
     // verdicts blindly.
-    reply = await correctBatchRows(readRows(result), async (errors) => {
+    const reply = await correctBatchRows(readRows(result), signal, async (errors) => {
       console.log('Initial filter response validation failed:', errors);
       const errorHint = [
         '',
@@ -180,14 +171,13 @@ export default async function handler(req, res) {
         callMode
       );
       responseText = correctedResult.text;
-      addUsage(correctedResult);
       return readRows(correctedResult);
     });
 
     // The corrective call above is the route's one retry. Papers without a valid
     // row are left out of the reply, and the stage decides about them.
     if (reply.rows.length === 0) {
-      return res.status(502).json({
+      return send(502, {
         error: 'filter validation failed after correction',
         code: 'VALIDATION_FAILED',
         errors: reply.errors,
@@ -195,20 +185,11 @@ export default async function handler(req, res) {
       });
     }
 
-    res.status(200).json({
+    send(200, {
       verdicts: reply.rows,
       rawResponse: responseText,
-      tokensIn: usage.tokensIn,
-      tokensOut: usage.tokensOut,
-      cacheReadTok: usage.cacheReadTok,
     });
   } catch (error) {
-    console.error('Error filtering papers:', error);
-    if (sendRefusalErrorResponse(res, error)) return;
-    if (sendProviderErrorResponse(res, error)) return;
-    res.status(500).json({
-      error: 'Failed to filter papers',
-      details: error.message,
-    });
+    fail(error, 'Failed to filter papers');
   }
 }

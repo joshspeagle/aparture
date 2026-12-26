@@ -82,7 +82,7 @@ describe('analyze-pdf — Playwright unavailable', () => {
     expect(statusCode).toBe(422);
     expect(jsonBody).toEqual(
       expect.objectContaining({
-        error: 'PLAYWRIGHT_UNAVAILABLE_RECAPTCHA',
+        code: 'PLAYWRIGHT_UNAVAILABLE_RECAPTCHA',
         arxivId: '2501.12345',
         title: 'Test paper',
       })

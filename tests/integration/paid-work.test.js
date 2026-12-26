@@ -164,6 +164,7 @@ async function runPipeline(count, provider = {}, config = {}) {
   vi.useFakeTimers({ toFake: FAKED, now: new Date('2026-12-23T12:00:00Z') });
   const startedAt = Date.now();
   const calls = [];
+  const billed = { tokensIn: 0, tokensOut: 0 };
   let stage;
   let limit;
   vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => (limit = new AbortController()).signal);
@@ -178,7 +179,13 @@ async function runPipeline(count, provider = {}, config = {}) {
       limit.abort();
       throw limit.signal.reason;
     }
-    return new Response(JSON.stringify(reply.body), { status: reply.status });
+    if (reply.status !== 200) {
+      return new Response(JSON.stringify(reply.body), { status: reply.status });
+    }
+    const usageMetadata = { promptTokenCount: 1000 + calls.length, candidatesTokenCount: 10 };
+    billed.tokensIn += usageMetadata.promptTokenCount;
+    billed.tokensOut += usageMetadata.candidatesTokenCount;
+    return new Response(JSON.stringify({ ...reply.body, usageMetadata }));
   });
   // One route at a time, so that `stage` names the route behind each call.
   let queue = Promise.resolve();
@@ -223,6 +230,8 @@ async function runPipeline(count, provider = {}, config = {}) {
   return {
     calls,
     minutes,
+    billed,
+    recorded: Object.values(state.costTracking.byStage).flat(),
     saved,
     state,
     errors: state.processing.errors.join('\n'),
@@ -256,6 +265,50 @@ describe('a run without failures', () => {
     expect([of('filter').length, of('score').length, of('pdf').length]).toEqual([3, 3, 3]);
     expect(seenIds(saved[0])).toHaveLength(9);
     expect(saved[0].generationMetadata.coverage.through).toBe(THROUGH);
+  });
+});
+
+describe('the recorded token usage', () => {
+  const refused = { status: 200, body: { promptFeedback: { blockReason: 'SAFETY' } } };
+  const unusable = ok('not JSON');
+  const onFirst = (reply) => (_prompt, nth) => (nth === 1 ? reply : null);
+
+  it('covers every billed call, of failed replies too', async () => {
+    const { of, billed, recorded, saved } = await runPipeline(
+      30,
+      {
+        filter: onFirst(ok({ verdicts: [] })), // invalid, then corrected
+        // Refused by the scoring model, refused again by the fallback, split up.
+        score: (_prompt, nth) => (nth <= 2 ? refused : nth === 5 ? serverError : null),
+        pdf: (_prompt, nth) => ({ 1: cutOff, 2: ok({}), 3: ok({}) })[nth], // 2 and 3 fail validation
+        quick: onFirst(cutOff),
+        synthesize: (_prompt, nth) => (nth === 1 ? ok({}) : nth === 2 ? refused : null),
+        check: onFirst(unusable),
+      },
+      { refusalPolicy: 'fallback', refusalFallbackModel: 'gemini-2.5-pro' }
+    );
+    expect(of('synthesize')).toHaveLength(2);
+    expect(saved).toHaveLength(0);
+    const sum = (field) => recorded.reduce((total, call) => total + call[field], 0);
+    expect({ tokensIn: sum('tokensIn'), tokensOut: sum('tokensOut') }).toEqual(billed);
+    expect(new Set(recorded.map((call) => call.model))).toContain('gemini-2.5-pro');
+  });
+
+  it('covers the claims check', async () => {
+    const { of, billed, recorded, saved } = await runPipeline(3, {
+      check: (_prompt, nth) => (nth === 1 ? unusable : ok({ verdict: 'PERHAPS' })),
+    });
+    expect(saved).toHaveLength(1);
+    expect(of('check').length).toBeGreaterThan(1);
+    expect(recorded.reduce((total, call) => total + call.tokensIn, 0)).toBe(billed.tokensIn);
+  });
+});
+
+describe('Final Shortlist below Papers to Analyze', () => {
+  it('says how many of the analyzed papers the briefing leaves out', async () => {
+    const { log, saved } = await runPipeline(9, {}, { maxDeepAnalysis: 8, finalOutputCount: 3 });
+    expect(saved[0].briefing.papers).toHaveLength(3);
+    expect(log).toMatch(/Final Shortlist keeps 3 of 8 analyzed papers for the briefing/);
   });
 });
 

@@ -594,7 +594,7 @@ describe('useAnalyzerPersistence — reload-time cold-tier clobber guard', () =>
     vi.useRealTimers();
   });
 
-  it('skips the cold-tier merge when a run is already in progress at GET-resolve time', async () => {
+  it('skips the cold-tier merge once a new run has its papers at GET-resolve time', async () => {
     seedTieredHotBlob();
     let resolvedColdGet = false;
     global.fetch.mockImplementation(async (url) => {
@@ -611,10 +611,8 @@ describe('useAnalyzerPersistence — reload-time cold-tier clobber guard', () =>
       }
       return { ok: true, status: 200, json: async () => ({}) };
     });
-    // A new run started before the GET resolved.
-    useAnalyzerStore.setState({
-      processing: { ...useAnalyzerStore.getState().processing, isRunning: true },
-    });
+    // A new run fetched its papers before the GET resolved.
+    useAnalyzerStore.getState().setResults({ allPapers: [{ id: 'new' }] });
 
     const props = makeProps();
     renderHook(() => useAnalyzerPersistence(props));

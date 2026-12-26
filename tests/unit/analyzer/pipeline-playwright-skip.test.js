@@ -38,6 +38,7 @@ function build422Response(paper) {
     status: 422,
     json: async () => ({
       error: 'PLAYWRIGHT_UNAVAILABLE_RECAPTCHA',
+      code: 'PLAYWRIGHT_UNAVAILABLE_RECAPTCHA',
       arxivId: paper.arxivId ?? paper.id,
       title: paper.title,
     }),

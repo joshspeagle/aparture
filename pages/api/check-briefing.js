@@ -1,10 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { callModel } from '../../lib/llm/callModel.js';
+import { openModelRequest } from '../../lib/llm/modelRequest.js';
 import { checkRoutePassword, resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
-import { sendProviderErrorResponse, unusableReply } from '../../lib/llm/ProviderError.js';
-import { sendRefusalErrorResponse } from '../../lib/llm/RefusalError.js';
+import { unusableReply } from '../../lib/llm/ProviderError.js';
 import { renderCheckCorpus } from '../../lib/synthesis/checkCorpus.js';
 import { MODEL_REGISTRY } from '../../utils/models.js';
 
@@ -163,6 +162,7 @@ export default async function handler(req, res) {
   const registryEntry = MODEL_REGISTRY[briefingModel];
   const modelApiId = registryEntry?.apiId ?? briefingModel;
 
+  const { callModel, send, fail } = openModelRequest(res);
   try {
     const templatePath = path.resolve(process.cwd(), 'prompts', 'check-briefing.md');
     const template = await fs.readFile(templatePath, 'utf8');
@@ -213,13 +213,10 @@ export default async function handler(req, res) {
     const firstCheck = CheckBriefingSchema.safeParse(response.structured);
     if (firstCheck.success) {
       const data = firstCheck.data;
-      res.status(200).json({
+      send(200, {
         verdict: data.verdict,
         justification: data.justification,
         flaggedClaims: data.flaggedClaims,
-        tokensIn: response.tokensIn,
-        tokensOut: response.tokensOut,
-        cacheReadTok: response.cacheReadTok ?? 0,
         repaired: false,
       });
       return;
@@ -250,7 +247,7 @@ export default async function handler(req, res) {
     );
 
     if (!repaired?.structured) {
-      res.status(500).json({
+      send(500, {
         error: 'repair callModel returned no structured output',
         originalValidationErrors: firstErrors,
       });
@@ -262,7 +259,7 @@ export default async function handler(req, res) {
       const secondErrors = secondCheck.error.issues.map(
         (i) => `schema: ${i.path.join('.')} ${i.message}`
       );
-      res.status(500).json({
+      send(500, {
         error: 'check-briefing validation failed after repair',
         originalValidationErrors: firstErrors,
         repairValidationErrors: secondErrors,
@@ -271,19 +268,14 @@ export default async function handler(req, res) {
     }
 
     const data = secondCheck.data;
-    res.status(200).json({
+    send(200, {
       verdict: data.verdict,
       justification: data.justification,
       flaggedClaims: data.flaggedClaims,
-      tokensIn: (response.tokensIn ?? 0) + (repaired.tokensIn ?? 0),
-      tokensOut: (response.tokensOut ?? 0) + (repaired.tokensOut ?? 0),
-      cacheReadTok: (response.cacheReadTok ?? 0) + (repaired.cacheReadTok ?? 0),
       repaired: true,
       originalValidationErrors: firstErrors,
     });
   } catch (err) {
-    if (sendRefusalErrorResponse(res, err)) return;
-    if (sendProviderErrorResponse(res, err)) return;
-    res.status(500).json({ error: 'check-briefing failed', details: String(err?.message ?? err) });
+    fail(err, 'check-briefing failed');
   }
 }
