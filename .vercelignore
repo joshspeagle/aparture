@@ -20,12 +20,14 @@ docs/
 
 # Repo-only tooling (not needed at runtime)
 scripts/
-.claude/
+.claude/*
+!.claude/skills/
 .husky/
 .github/
 
 # IMPORTANT: do NOT list these — they ARE needed at runtime
 #   prompts/   — API routes load these via fs.readFile at request time
+#   .claude/skills/aparture/podcast/ — the podcast's text, which the agent skill shares
 #   pages/, lib/, components/, hooks/, stores/, styles/, utils/ — Next.js app code
 
 # Editor / OS

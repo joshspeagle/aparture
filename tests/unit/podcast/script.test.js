@@ -9,10 +9,11 @@ import {
 import {
   countSpokenWords,
   findUnspeakable,
-  MAX_CHAPTER_WORDS,
   scriptAsBriefing,
   validateScript,
 } from '../../../lib/podcast/script.js';
+import { MAX_CHAPTER_WORDS } from '../../../lib/notebooklm/podcastLength.js';
+import SPOKEN from '../../fixtures/podcast/spoken.json' with { type: 'json' };
 
 const IDS = ['2611.40777', '2612.27730'];
 
@@ -91,61 +92,13 @@ it('keeps the space before a decimal without a leading zero', () => {
 });
 
 describe('findUnspeakable', () => {
-  it.each([
-    ['$\\sigma_8$', 'a symbol'],
-    ['σ₈ is lower', 'a symbol'],
-    ['0.81 ± 0.02', 'a symbol'],
-    ['0.81 +/- 0.02', 'a symbol'],
-    ['30° away', 'a symbol'],
-    ['one M☉', 'a symbol'],
-    ['5 µm', 'a symbol'],
-    ['the mean ⟨v⟩', 'a symbol'],
-    ['𝜎 is lower', 'a symbol'],
-    ['**bold**', 'a symbol'],
-    ['[laughs] right', 'a symbol'],
-    ['right 🙂', 'a symbol'],
-    ['about 3e-21', 'a power of ten in notation'],
-    ['1e12 solar masses', 'a power of ten in notation'],
-    ['10–21 grams', 'a power of ten in notation'],
-    ['10-21 grams', 'a power of ten in notation'],
-    ['300 km s-1', 'a unit with an exponent'],
-    ['5 mJy beam-1', 'a unit with an exponent'],
-    ['a box of 3 cm3', 'a unit with an exponent'],
-    ['at 5000 Å', 'a symbol'],
-    ['the mass Mₓ', 'a symbol'],
-    ['the [O III] line', 'a symbol'],
-    ['a density of 10 cm-3', 'a unit with an exponent'],
-    ['see https://arxiv.org', 'a web address'],
-    ['the code is at github.com/foo/bar', 'a web address'],
-    ['paper 2612.27730 says', 'an arXiv ID outside [[ ]]'],
-    ['paper 2612.27730v2 says', 'an arXiv ID outside [[ ]]'],
-    ['paper astro-ph/0601001 says', 'an arXiv ID outside [[ ]]'],
-    ['<cough> right', 'a sound the voices do not have'],
-    ['<LAUGH> right', 'a sound the voices do not have'],
-    ['a < b', 'a symbol'],
-    [
-      'it fell |36 percent?| more',
-      'a reaction between bars that is over 30 characters, or has a number or symbol in it',
-    ],
-    ['the odds |ratio', 'a symbol'],
-    ['(laughs) right', 'a stage direction'],
-    ['Speaker B: hello', 'a speaker label'],
-    ['A: hello', 'a speaker label'],
-  ])('refuses %s', (text, what) => {
+  // tests/skill/test_podcast.py holds the skill's checker to the same lines.
+  it.each(SPOKEN.refused)('refuses %s', (text, what) => {
     expect(findUnspeakable(text)?.what).toBe(what);
   });
 
   it.each([
-    'It drops by 36 percent, from 2.6 million to 80,000.',
-    'Müller, Özel, and D’Angelo use H beta at a redshift of 3.4.',
-    'The signal-to-noise ratio of GW150914 is 24.',
-    'That is [[2612.27730]] and [[astro-ph/0601001]].',
-    'PSR J1748-2446ad and 1E 0657-558 were seen in 2020-2024.',
-    'The CO(2-1) line of Kepler-16 b, and WASP-12b; and/or both.',
-    'PSR J0030+0451, WD 1145+017, and ʻOumuamua at 1420.4058 megahertz.',
-    'The muon g-2 anomaly, the K-2 and J-1 levels, and CO(10-9).',
-    'A gain of 10-20 percent (beating the baseline by three points) in 10-15 minutes.',
-    'A type-2 error, an F-1 car… and “that” is it!',
+    ...SPOKEN.accepted,
     '<sigh> It took a month |a month?| to run. <long pause> Then it failed.',
   ])('accepts %s', (text) => {
     expect(findUnspeakable(text)).toBeNull();

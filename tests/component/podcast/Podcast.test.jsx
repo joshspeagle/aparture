@@ -18,6 +18,11 @@ const entry = {
         title: 'One',
         finalScore: 9,
         authors: ['A. Talts'],
+        deepAnalysis: {
+          summary: 'It works.',
+          relevanceAssessment: 'Up from the original score of 8.5/10.',
+          keyFigure: 'Figure 3',
+        },
       },
     ],
   },
@@ -91,6 +96,7 @@ beforeEach(() => {
       return json({ episode });
     },
     notebook: () => json({ sources: [] }),
+    bundle: () => new Response('zip'),
   };
   vi.stubGlobal('fetch', async (url, init) => {
     const body = init?.body ? JSON.parse(init.body) : undefined;
@@ -103,7 +109,7 @@ beforeEach(() => {
     if (url === '/api/check-briefing') return server.check(body);
     if (url === '/api/podcast-speech') return server.speech(body);
     if (url === '/api/send-to-notebook') return server.notebook(body);
-    if (url === '/api/generate-notebooklm') return new Response('zip');
+    if (url === '/api/generate-notebooklm') return server.bundle();
     throw new Error(`unexpected request: ${url}`);
   });
   URL.createObjectURL = vi.fn(() => 'blob:episode');
@@ -471,13 +477,28 @@ describe('sending to Gemini Notebook', () => {
     expect(sent('/api/generate-notebooklm')).toEqual([body]);
     // The session's newer run has the same paper with another analysis.
     expect(body.papers).toEqual([
-      {
-        ...entry.pipelineArchive.finalRanking[1],
+      expect.objectContaining({
+        arxivId: '2612.00001',
+        title: 'One',
+        authors: ['A. Talts'],
         engagement: { starred: true, dismissed: false },
-      },
+        // Without the paragraph that gives the score.
+        fullReport: '## Summary\n\nIt works.',
+      }),
     ]);
     expect(body.profile).toBe('I study priors.');
     await act(async () => {});
+  });
+
+  it('says when the plan in the ZIP was not checked', async () => {
+    vi.spyOn(window.HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const headers = { 'X-Aparture-Check-Error': encodeURIComponent('the model’s reply was empty') };
+    server.bundle = () => new Response('zip', { headers });
+    await renderCard();
+    fireEvent.click(button('Generate podcast bundle'));
+    expect(
+      await screen.findByText(/not checked against the papers \(the model’s reply was empty\)/)
+    ).toBeInTheDocument();
   });
 
   it('shows the setup step when the Google sign-in is missing', async () => {

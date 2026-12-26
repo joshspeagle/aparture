@@ -254,14 +254,15 @@ def add_reading(
     path = folder / "notes" / f"{file_stem(paper_id)}.md"
     older = path.read_text(encoding="utf-8-sig") if path.exists() else ""
     readings = older.strip().removeprefix("# ").split(BETWEEN_READINGS)
-    # The lines below the title name the run. The title can hold a date too.
-    name = re.compile(rf"(?<![\d-]){run_id}(?!-?\d)")
-    kept = [
-        reading
-        for reading in readings
-        if reading and not name.search("\n".join(reading.split("\n")[1:5]))
-    ]
+    kept = [r for r in readings if r and not is_from(r, run_id)]
     write_text(path, BETWEEN_READINGS.join([text, *kept]) + "\n")
+
+
+def is_from(reading: str, run_id: str) -> bool:
+    """Return whether a run wrote a reading, by the lines below its title."""
+    # The title can hold a date too.
+    header = "\n".join(reading.split("\n")[1:5])
+    return bool(re.search(rf"(?<![\d-]){run_id}(?!-?\d)", header))
 
 
 def add_event(folder: pathlib.Path, event: Record) -> None:

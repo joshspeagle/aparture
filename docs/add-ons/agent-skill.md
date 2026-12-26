@@ -2,7 +2,7 @@
 
 The agent skill writes an arXiv briefing inside a chat or coding product that you already use, such as Claude Code. It needs no provider API key, because the product's own model does the reading and writing under your subscription.
 
-The skill is the folder `.claude/skills/aparture/` in the repository. It holds instructions for the model, two command-line scripts, and the briefing's page template. It runs apart from the web application, and each keeps its own memory of the papers it has covered.
+The skill is the folder `.claude/skills/aparture/` in the repository. It holds instructions for the model, command-line scripts, and the briefing's page template. It runs apart from the web application, and each keeps its own memory of the papers it has covered. Both make podcasts from the same texts, which are in the skill's `podcast/` folder.
 
 ## What a run does
 
@@ -15,6 +15,16 @@ The skill is the folder `.claude/skills/aparture/` in the repository. It holds i
 7. **Save the run:** The grades, notes, and briefing go into the memory folder.
 
 You can star a paper, skip it with a reason, or add a note on the page. The <span class="ui-action">Copy for the chat</span> button copies these reactions, and pasting them into the chat saves them. When three or more reactions from at least two briefings point the same way, the next briefing proposes one edit to your profile or your rules. The edit is made after you accept it.
+
+## Make a podcast
+
+Ask for `"a podcast of this briefing"`, or of an earlier one by its date. The skill plans an episode, checks the plan against its notes on the papers, and gives you a ZIP file for [Gemini Notebook](https://notebook.google.com), whose hosts do the talking. `INSTRUCTIONS.md` in the ZIP file has the three steps to take there. You can edit the plan, `discussion-guide.md`, before you upload it.
+
+Name a length if you want another than 10 to 15 minutes: short is 5 to 8 minutes, and long is 20 to 30.
+
+The files hold the briefing and the skill's notes on its papers. Your profile stays out of them, but the briefing can mention your work and papers that you starred.
+
+You can also ask for the two hosts' script. It is a text file, and the skill has no voices of its own. The [podcast add-on](/add-ons/podcast) describes the format.
 
 ## Install
 
@@ -40,7 +50,7 @@ The folder is usually named `aparture-memory` and sits in your working folder or
 | File or folder     | What it holds                                                                  |
 | ------------------ | ------------------------------------------------------------------------------ |
 | `profile.md`       | What you work on, in your words                                                |
-| `learned.md`       | Your rules for choosing papers and for writing the briefing                    |
+| `learned.md`       | Your rules for choosing papers, for writing the briefing, and for podcasts     |
 | `config.json`      | Your arXiv `categories`, and `fullReads`, the number of papers to read in full |
 | `runs/`            | Every past run, with each paper's grades and reason                            |
 | `notes/`           | Notes on the papers read in full                                               |
@@ -53,7 +63,7 @@ The folder shows what you read and what you thought of it, so keep it private. G
 
 ## Customize it
 
-- **Rules:** Add a bullet under `## Selection` or `## Writing` in `learned.md`, or tell the skill in the chat. Your rules take priority over the skill's own instructions, apart from the five commitments at the top of `SKILL.md`.
+- **Rules:** Add a bullet under `## Selection`, `## Writing`, or `## Podcast` in `learned.md`, or tell the skill in the chat. Your rules take priority over the skill's own instructions, apart from the five commitments at the top of `SKILL.md`.
 - **Categories and length:** Edit `categories` and `fullReads` in `config.json`.
 - **The page:** Copy `page/template.html` into the memory folder, change the copy, and add `"pageTemplate": "my-page.html"` with its name to `config.json`. You can also ask the skill to make the change. An update of the skill leaves your copy alone.
 
@@ -63,7 +73,7 @@ The skill ran from start to finish on two real arXiv days, with Claude in a clou
 
 It has not been run in another product, such as ChatGPT or Gemini, on Windows, or as a scheduled task. The instructions have a section for unattended runs. A scheduled run needs a memory folder that lasts between runs.
 
-The [podcast add-on](/add-ons/podcast) packages briefings from the web application for Gemini Notebook, or voices them itself. It does not read this skill's briefings.
+The podcast files were made from the briefing of one of these days. No Gemini Notebook audio has been made from them yet.
 
 ## Moving from the earlier skill
 

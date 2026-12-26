@@ -69,6 +69,17 @@ export function papersOfBriefing(entry) {
   return (entry.briefing.papers ?? []).map((p) => byId.get(p.arxivId)).filter(Boolean);
 }
 
+// The paragraph on relevance gives the paper's score, and the hosts could say
+// it. They can't show the key figure.
+const forTheHosts = (paper) => ({
+  ...paper,
+  deepAnalysis: paper.deepAnalysis && {
+    ...paper.deepAnalysis,
+    relevanceAssessment: undefined,
+    keyFigure: undefined,
+  },
+});
+
 const NOTHING = { episode: null, held: null };
 
 export function usePodcast(entry) {
@@ -112,13 +123,13 @@ export function usePodcast(entry) {
   // Read at click time, so the card doesn't follow every store update.
   const inputs = () => {
     const { notebookLM, reactContext } = useAnalyzerStore.getState();
-    const papers = papersOfBriefing(entry);
+    const papers = papersOfBriefing(entry).map(forTheHosts);
     return {
-      papers,
-      // The same papers as the prompts take them, with the reader's feedback.
-      promptPapers: mapFinalRankingToBriefingPapers(papers, reactContext.feedback?.events ?? [], {
+      // As the prompts take them, with the reader's feedback. The hosts name
+      // papers by their authors.
+      papers: mapFinalRankingToBriefingPapers(papers, reactContext.feedback?.events ?? [], {
         includeTestFeedback: isTestRunEntry(entry),
-      }),
+      }).map((p, i) => ({ ...p, authors: formatAuthorsForPrompt(papers[i].authors) })),
       length: resolvePodcastLength(notebookLM.podcastDuration),
       model: notebookLM.notebookLMModel,
       profile: reactContext.profile?.content,
@@ -138,15 +149,10 @@ export function usePodcast(entry) {
 
   const makeEpisode = (settings) =>
     run(async (onStatus) => {
-      const { papers, promptPapers, ...options } = inputs();
       const prepared = await prepareEpisode({
-        ...options,
+        ...inputs(),
         episodeId: briefingId,
         briefing: entry.briefing,
-        papers: promptPapers.map((p, i) => ({
-          ...p,
-          authors: formatAuthorsForPrompt(papers[i].authors),
-        })),
         speechModel: settings.speechModel,
         date: entry.date,
         password,
@@ -162,12 +168,12 @@ export function usePodcast(entry) {
 
   // Both notebook routes build the same files from the same request.
   const requestFiles = (url) => {
-    const { papers, promptPapers, length, model, profile, podcastNotes } = inputs();
+    const { papers, length, model, profile, podcastNotes } = inputs();
     return send(
       url,
       {
         briefing: entry.briefing,
-        papers: papers.map((p, i) => ({ ...p, engagement: promptPapers[i].engagement })),
+        papers,
         profile,
         podcastDuration: length,
         podcastNotes,
@@ -182,18 +188,21 @@ export function usePodcast(entry) {
   const sendToNotebook = () =>
     run(async (onStatus) => {
       patch({ sent: null });
-      onStatus('Writing the discussion guide and adding the files to Gemini Notebook…');
+      onStatus('Planning the episode and adding the files to Gemini Notebook…');
       const response = await requestFiles('/api/send-to-notebook');
       patch({ sent: { briefingId, ...(await response.json()) } });
     });
 
   const downloadBundle = () =>
     run(async (onStatus) => {
-      onStatus('Writing the discussion guide and building the bundle…');
+      onStatus('Planning the episode and building the bundle…');
       const response = await requestFiles('/api/generate-notebooklm');
       const filename = `aparture-notebooklm-${entry.date}.zip`;
       downloadBlob(await response.blob(), filename, 'application/zip');
-      return `Downloaded ${filename}.`;
+      const checkError = response.headers.get('X-Aparture-Check-Error');
+      return checkError
+        ? `Downloaded ${filename}. The plan of the episode, discussion-guide.md, was not checked against the papers (${decodeURIComponent(checkError)}). Read it before you upload it.`
+        : `Downloaded ${filename}.`;
     });
 
   const busy = podcast.busyId !== null;

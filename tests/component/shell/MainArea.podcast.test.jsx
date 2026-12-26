@@ -38,6 +38,6 @@ describe('MainArea: the podcast card', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send to Gemini Notebook' }));
     await act(async () => {});
     const { body } = requests.find((r) => r.url === '/api/send-to-notebook');
-    expect(body.papers.map((p) => p.id)).toEqual(['2612.00001']);
+    expect(body.papers.map((p) => p.arxivId)).toEqual(['2612.00001']);
   });
 });

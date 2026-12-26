@@ -16,10 +16,10 @@ describe('renderBriefingMarkdown', () => {
     expect(md).toContain('## Theme 1 — Interpretability converges on attention heads');
     expect(md).toContain('Papers: 2504.01234, 2504.02345');
     expect(md).toContain('## Papers');
-    expect(md).toContain('### [P1] Circuit-level analysis of reasoning');
-    expect(md).toContain('- arXiv: 2504.01234');
-    expect(md).toContain('- Score: 9.2/10');
-    expect(md).toContain('### [P2] Head pruning ablations');
+    expect(md).toContain('### Circuit-level analysis of reasoning\n- arXiv: 2504.01234');
+    expect(md).toContain('### Head pruning ablations');
+    // The hosts of a podcast could read a score aloud.
+    expect(md).not.toContain('9.2');
   });
 
   it('handles briefing with no themes or papers gracefully', () => {

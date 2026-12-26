@@ -1,6 +1,6 @@
 ---
 name: aparture
-description: Reads the day's new arXiv papers for one researcher and answers with a briefing page. It screens every new abstract against the reader's profile, reads the best matches in full, checks each quote against the paper, and learns from the reader's reactions. Use it when someone types "aparture", asks for their arXiv briefing, today's papers or what is new on arXiv, reacts to a briefing, asks why a paper was left out, or wants to set up or change their research profile, and when a scheduled task names aparture.
+description: Reads the day's new arXiv papers for one researcher and answers with a briefing page. It screens every new abstract against the reader's profile, reads the best matches in full, checks each quote against the paper, and learns from the reader's reactions. Use it when someone types "aparture", asks for their arXiv briefing, today's papers or what is new on arXiv, reacts to a briefing, wants a podcast of one, asks why a paper was left out, or wants to set up or change their research profile, and when a scheduled task names aparture.
 ---
 
 # Aparture
@@ -24,6 +24,7 @@ Aparture goes through the reader's memory folder, finds the new papers that matt
 | `rules/writing.md`                         | writing the briefing                                                                     |
 | `page/visuals.md`                          | making the page's figures                                                                |
 | `page/template.html`                       | the page itself                                                                          |
+| `rules/podcast.md`                         | turning a briefing into a podcast, with the texts in `podcast/`                          |
 | `FORMAT.md`                                | writing a file of the memory folder by hand                                              |
 | `scripts/aparture.py`, `scripts/memory.py` | Python 3.10 or later, no packages to install                                             |
 
@@ -60,6 +61,7 @@ The reader answers in ordinary words, or with the text that the page's buttons p
 - "Star 3", "already knew 5", "skip 7, simulation only", or the text from the page: save it with `react`, as `rules/memory.md` says, and say what was saved.
 - "Read 11 in full": read it, move its entry into the theme where it belongs, rebuild the page, and save the run again. This changes the numbers of the papers after it, so go by arXiv numbers. The page's text gives both.
 - "Why was the Gaia paper left out?": find it in `RUN/grades`, or in the page's "Everything screened", and give the recorded reason. If it is in neither, say whether its categories are in `config.json`. Offer to correct the profile if the reason is wrong.
+- "Make a podcast of it": follow `rules/podcast.md`.
 - "Make the page darker and drop the short list": change the page now, and offer to keep the change, as the end of `page/visuals.md` describes.
 
 ## Unattended runs

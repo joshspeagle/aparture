@@ -53,8 +53,9 @@ const nextConfig = {
   // tracer usually catches these but we force-include the directory to be
   // safe across all routes that touch it (synthesize, check-briefing,
   // suggest-profile, analyze-pdf-quick, generate-notebooklm, loadRubricPrompt).
+  // The podcast's shared text is in the agent skill's folder.
   outputFileTracingIncludes: {
-    '/api/**': ['./prompts/**/*'],
+    '/api/**': ['./prompts/**/*', './.claude/skills/aparture/podcast/*'],
   },
 
   // Webpack dev mode (`next dev --webpack`): exclude these directories from

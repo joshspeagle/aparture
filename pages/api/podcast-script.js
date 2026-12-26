@@ -7,70 +7,20 @@
 // Nothing is voiced here: /api/podcast-speech does that, after
 // /api/check-briefing has audited the script against the papers.
 
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import { checkAccessPassword } from '../../lib/auth/checkAccessPassword.js';
 import { openModelRequest } from '../../lib/llm/modelRequest.js';
-import { renderTemplate } from '../../lib/llm/renderTemplate.js';
 import { unusableReply } from '../../lib/llm/ProviderError.js';
 import { resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
-import { DEFAULT_PODCAST_LENGTH, podcastLengthInfo } from '../../lib/notebooklm/podcastLength.js';
-import { renderBriefingMarkdown } from '../../lib/notebooklm/renderBriefingMarkdown.js';
-import { MAX_CHAPTER_WORDS, SCRIPT_JSON_SCHEMA, wordBudget } from '../../lib/podcast/script.js';
-import {
-  cleanPodcastNotes,
-  renderListenerNotes,
-  renderListenerProfile,
-} from '../../lib/podcast/notes.js';
+import { DEFAULT_PODCAST_LENGTH } from '../../lib/notebooklm/podcastLength.js';
+import { podcastPrompt } from '../../lib/podcast/prompts.js';
+import { SCRIPT_JSON_SCHEMA } from '../../lib/podcast/script.js';
 import { resolveSpeechService } from '../../lib/podcast/speechService.js';
-import { renderCheckCorpus } from '../../lib/synthesis/checkCorpus.js';
 import { getModel, providerKeyForModel } from '../../utils/models.js';
 
 export const config = { api: { bodyParser: { sizeLimit: '20mb' } } };
 
 // Each step, and what it needs from the one before.
 const STEPS = { plan: null, script: 'plan', edit: 'draft' };
-const PROMPTS_DIR = path.join(process.cwd(), 'prompts');
-
-function promptSlots({
-  briefing,
-  papers,
-  date,
-  length,
-  profile,
-  podcastNotes,
-  plan,
-  draft,
-  problems,
-}) {
-  const info = podcastLengthInfo(length);
-  const words = wordBudget(length);
-  return {
-    themes_budget: info.episodeThemes,
-    papers_budget: info.episodePapers,
-    lead_pace: info.episodeLeadPace,
-    min_words: words.min,
-    max_words: words.max,
-    max_chapter_words: MAX_CHAPTER_WORDS,
-    profile: renderListenerProfile(profile),
-    notes: renderListenerNotes(cleanPodcastNotes(podcastNotes)),
-    briefing: renderBriefingMarkdown(briefing, { date }),
-    papers: renderCheckCorpus(papers),
-    plan,
-    draft: JSON.stringify(draft),
-    problems: renderProblems(problems),
-  };
-}
-
-async function renderPrompt(name, slots) {
-  const template = await fs.readFile(path.join(PROMPTS_DIR, `${name}.md`), 'utf8');
-  return renderTemplate(template, slots);
-}
-
-const renderProblems = (problems) =>
-  problems?.length > 0
-    ? `Code checked the draft and found problems that you have to fix as well:\n\n${problems.map((p) => `- ${p}`).join('\n')}`
-    : '';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -109,11 +59,9 @@ export default async function handler(req, res) {
 
   const { callModel, send, fail } = openModelRequest(res);
   try {
-    const slots = promptSlots({ ...input, length });
     // Every step opens with the same sources and rules, so that Anthropic
     // reads them from its cache after the first one.
-    const common = `${await renderPrompt('podcast-common', slots)}\n\n`;
-    const task = await renderPrompt(`podcast-${step}`, slots);
+    const { common, task } = await podcastPrompt(step, { ...input, length });
     const useCaching = provider === 'anthropic';
     const { structured } = await callModel(
       {

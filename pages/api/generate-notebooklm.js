@@ -78,7 +78,7 @@ export default async function handler(req, res) {
     // synthesize.js — callModel sends the apiId to the provider.
     const modelApiId = modelCfg.apiId ?? notebookLMModel;
 
-    const files = await buildBundleFiles({
+    const { files, checkError } = await buildBundleFiles({
       briefing,
       papers,
       profile,
@@ -98,6 +98,8 @@ export default async function handler(req, res) {
       'Content-Disposition',
       `attachment; filename="aparture-notebooklm-${runDate}.zip"`
     );
+    // The reply is the file itself, so the card learns this from a header.
+    if (checkError) res.setHeader('X-Aparture-Check-Error', encodeURIComponent(checkError));
     return res.status(200).send(zipBuf);
   } catch (err) {
     console.error('[notebooklm] generation failed:', err);

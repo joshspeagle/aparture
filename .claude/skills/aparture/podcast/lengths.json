@@ -1,0 +1,33 @@
+{
+  "wordsPerMinute": 150,
+  "maxChapterWords": 900,
+  "lengths": {
+    "short": {
+      "label": "Short",
+      "minMinutes": 5,
+      "maxMinutes": 8,
+      "notebookOption": "Shorter",
+      "themes": "one or two",
+      "papers": "2 or 3 papers",
+      "leadPace": "about 2 minutes"
+    },
+    "default": {
+      "label": "Default",
+      "minMinutes": 10,
+      "maxMinutes": 15,
+      "notebookOption": "Default",
+      "themes": "two or three",
+      "papers": "4 to 6 papers",
+      "leadPace": "about 3 minutes"
+    },
+    "long": {
+      "label": "Long",
+      "minMinutes": 20,
+      "maxMinutes": 30,
+      "notebookOption": "Longer",
+      "themes": "three or four",
+      "papers": "8 to 11 papers",
+      "leadPace": "4 to 5 minutes"
+    }
+  }
+}

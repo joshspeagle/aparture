@@ -50,7 +50,7 @@ export default async function handler(req, res) {
   try {
     // Sign-in problems surface before the discussion guide is paid for.
     const credentials = await getNotebookCredentials();
-    const files = await buildBundleFiles({
+    const { files, checkError } = await buildBundleFiles({
       briefing,
       papers,
       profile,
@@ -70,6 +70,7 @@ export default async function handler(req, res) {
     return res.status(200).json({
       title,
       sources,
+      checkError,
       focusPrompt: files['focus-prompt.txt'],
       notebookOption: podcastLengthInfo(podcastDuration).notebookOption,
     });

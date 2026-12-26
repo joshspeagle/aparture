@@ -68,9 +68,10 @@ describe('generate-notebooklm API route (fixture mode)', () => {
         {
           arxivId: '2504.01234',
           title: 'Paper One',
-          finalScore: 9.0,
-          scoreJustification: 'matches interests',
-          deepAnalysis: { summary: 'Long analysis body.' },
+          authors: ['Ada Lovelace'],
+          scoringJustification: 'matches interests',
+          readStatus: 'full PDF',
+          fullReport: 'Long analysis body.',
         },
       ],
       date: '2026-04-16',
@@ -98,7 +99,7 @@ describe('generate-notebooklm API route (fixture mode)', () => {
 
     const focus = await zip.file('focus-prompt.txt').async('string');
     // A minute count from an older client maps onto its preset.
-    expect(focus).toContain('Target length: Default, about 10–15 minutes');
+    expect(focus).toContain('Default, about 10–15 minutes, which is 1,500 to 2,250 spoken words');
     const instructions = await zip.file('INSTRUCTIONS.md').async('string');
     expect(instructions).toContain('choose **Default**');
     // Focus prompt should point at the uploaded sources rather than
@@ -106,7 +107,7 @@ describe('generate-notebooklm API route (fixture mode)', () => {
     expect(focus).toContain('discussion-guide.md');
     expect(focus).toContain('briefing.md');
     // Pace scaled to the preset
-    expect(focus).toContain('about 2 minutes each');
+    expect(focus).toContain('The lead paper gets about 3 minutes');
 
     const guide = await zip.file('discussion-guide.md').async('string');
     expect(guide).toContain('Podcast Outline');
