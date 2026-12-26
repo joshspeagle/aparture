@@ -4,6 +4,7 @@
 import { useTheme } from '../../hooks/useTheme.js';
 import Button from '../ui/Button.jsx';
 import SidebarBriefingList from './SidebarBriefingList.jsx';
+import Wordmark from './Wordmark.jsx';
 
 const sectionLabel = {
   fontFamily: 'var(--aparture-font-sans)',
@@ -128,28 +129,7 @@ export default function Sidebar({
           paddingBottom: 'var(--aparture-space-3)',
         }}
       >
-        <div
-          style={{
-            fontFamily: 'var(--aparture-font-serif)',
-            fontSize: 'var(--aparture-text-lg)',
-            fontWeight: 700,
-            letterSpacing: '-0.01em',
-            color: 'var(--aparture-ink)',
-          }}
-        >
-          <span>Ap</span>
-          <span
-            style={{
-              color: 'var(--aparture-accent)',
-              fontWeight: 700,
-              borderBottom: '2px solid var(--aparture-accent)',
-              paddingBottom: '1px',
-            }}
-          >
-            ar
-          </span>
-          <span>ture</span>
-        </div>
+        <Wordmark height={50} />
       </div>
 
       {/* + New Briefing button */}

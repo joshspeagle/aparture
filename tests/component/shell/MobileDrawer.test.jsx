@@ -23,7 +23,7 @@ describe('MobileTopBar', () => {
   it('renders the hamburger button and wordmark', () => {
     render(<MobileTopBar onMenuClick={() => {}} />);
     expect(screen.getByRole('button', { name: 'Open menu' })).toBeInTheDocument();
-    expect(screen.getByText('ture')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Aparture' })).toBeInTheDocument();
   });
 
   it('fires onMenuClick when the hamburger is clicked', () => {
