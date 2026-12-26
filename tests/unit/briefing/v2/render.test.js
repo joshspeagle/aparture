@@ -117,7 +117,7 @@ describe('figure licensing', () => {
   });
 
   it('recognizes Creative Commons and public-domain licenses', async () => {
-    const { figureReuseAllowed } = await import('../../../../lib/briefing/v2/render.js');
+    const { figureReuseAllowed } = await import('../../../../lib/arxiv/license.js');
     expect(figureReuseAllowed('CC BY 4.0')).toBe(true);
     expect(figureReuseAllowed('http://creativecommons.org/licenses/by-nc-sa/4.0/')).toBe(true);
     expect(figureReuseAllowed('Public Domain')).toBe(true);

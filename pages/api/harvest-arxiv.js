@@ -6,6 +6,7 @@
 // See spec §3.4.
 
 import { proxyFailure } from '../../lib/arxiv/errors.js';
+import { arxivHeaders } from '../../lib/arxiv/headers.js';
 import { checkAccessPassword } from '../../lib/auth/checkAccessPassword.js';
 
 const OAI_HOST = 'https://oaipmh.arxiv.org/oai';
@@ -45,16 +46,12 @@ export default async function handler(req, res) {
   const url = `${OAI_HOST}?${params.toString()}`;
   console.log(`Proxying OAI-PMH request: ${url}`);
 
-  const headers = { 'User-Agent': 'Aparture/1.0 (arXiv paper discovery tool)' };
-  const contactEmail = process.env.ARXIV_CONTACT_EMAIL;
-  if (contactEmail) headers.From = contactEmail;
-
   let response;
   let xml;
   try {
     // OAI pages can be slow under load, but a stalled upstream should not pin
     // the route for undici's ~5 min default.
-    response = await fetch(url, { headers, signal: AbortSignal.timeout(60_000) });
+    response = await fetch(url, { headers: arxivHeaders(), signal: AbortSignal.timeout(60_000) });
     xml = await response.text();
   } catch (err) {
     console.error('OAI proxy network error:', err);

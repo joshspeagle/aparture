@@ -2,7 +2,7 @@
 
 The agent skill writes an arXiv briefing inside a chat or coding product that you already use, such as Claude Code. It needs no provider API key, because the product's own model does the reading and writing under your subscription.
 
-The skill is the folder `.claude/skills/aparture/` in the repository. It holds instructions for the model, command-line scripts, and the briefing's page template. It runs apart from the web application, and each keeps its own record of the papers it has covered. You can [copy your profile and feedback](#copy-from-the-web-app) from the web application into the skill's memory. Both make podcasts from the same texts, which are in the skill's `podcast/` folder.
+The skill is the folder `.claude/skills/aparture/` in the repository. It holds instructions for the model, command-line scripts, and the briefing's page template. It runs apart from the web application, and each keeps its own record of the papers it has covered. The headless runner's [`brief` command](/add-ons/headless-runner#a-daily-briefing) follows the same rules with the provider you choose, and shares the skill's memory folder. You can [copy your profile and feedback](#copy-from-the-web-app) from the web application into the skill's memory. Both make podcasts from the same texts, which are in the skill's `podcast/` folder.
 
 ## What a run does
 

@@ -391,7 +391,7 @@ $('#page').innerHTML = `
 <h1>${inline(D.headline)}</h1>
 <p class="status">${main.length} papers explained from ${Number(D.counts.screened)} screened. About ${total} minutes. Written by an AI${D.updated ? `, updated ${day(D.updated, { month: 'long', day: 'numeric', year: 'numeric' })}` : ''}.</p>
 <div class="lede text">${text(D.lede, place())}</div>
-${D.gaps?.length ? `<p class="gaps">Not covered: ${D.gaps.map(inline).join(' ')}</p>` : ''}
+${D.gaps?.length ? `<p class="gaps">About this run: ${D.gaps.map(inline).join(' ')}</p>` : ''}
 ${main.length > 2 ? `<nav class="toc" aria-label="Papers in this briefing">${themes.map((t) => `<h2>${inline(t.title)}</h2><ol>${t.papers.map((p) => `<li><span>${numberOf.get(p.id)}</span><a href="#p-${esc(p.id)}">${inline(p.short ?? p.title)}</a><span>${p.fit == null ? '' : `${Number(p.fit).toFixed(1)} · ${Number(p.strength).toFixed(1)}`}</span></li>`).join('')}</ol>`).join('')}${main.some((p) => p.fit != null) ? '<p>Numbers on the right are fit and strength, out of 10.</p>' : ''}</nav>` : ''}
 ${themes.map((t) => `<section class="theme"><header><h2>${inline(t.title)}</h2><div class="text">${text(t.intro, place())}</div></header>${t.papers.map(paper).join('')}</section>`).join('')}
 ${also.length ? `<section class="rest"><h2>Also worth knowing</h2><p>These come from their abstracts alone.</p>${list(also, 'line')}</section>` : ''}

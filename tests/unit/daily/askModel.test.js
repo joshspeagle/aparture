@@ -85,6 +85,21 @@ describe('openModels', () => {
     expect(sent).toBe(1);
   });
 
+  it('returns the text of a reply when there is no schema', async () => {
+    const { ask } = await openModels({ usageFile: usageFile(), limit: 5 });
+    expect(await ask({ ...request, schema: undefined })).toBe('{"ok":true}');
+  });
+
+  it('says how many calls the limit pays for beside the ones that are held back', async () => {
+    const { ask, callsLeft } = await openModels({ usageFile: usageFile(), limit: 1 });
+    await ask(request); // $0.75
+    const [small, large] = [10_000, 20_000].map((replyTokens) => ({ ...request, replyTokens }));
+    expect(callsLeft([small, small, small, small])).toBe(3);
+    expect(callsLeft([small, small], [large])).toBe(1);
+    expect(callsLeft([small], [large, large])).toBe(0);
+    expect(callsLeft([])).toBe(0);
+  });
+
   it('does not repeat a call with a refused key', async () => {
     reply = () => [401, { error: { message: 'bad key' } }];
     const { ask } = await openModels({ usageFile: usageFile(), limit: 5 });
@@ -98,6 +113,9 @@ describe('chooseModels', () => {
     expect(chooseModels(null)).toEqual({
       grading: STAGE_MODELS.Google.scoringModel,
       ranking: STAGE_MODELS.Google.briefingModel,
+      reading: STAGE_MODELS.Google.pdfModel,
+      writing: STAGE_MODELS.Google.briefingModel,
+      checking: STAGE_MODELS.Google.scoringModel,
     });
   });
 
@@ -107,6 +125,12 @@ describe('chooseModels', () => {
     expect(chooseModels({ grading: filterModel }).grading).toBe(filterModel);
     expect(() => chooseModels({ ranking: 'no-such-model' })).toThrow('unknown ranking model');
     expect(() => chooseModels({ ranking: STAGE_MODELS.xAI.pdfModel })).toThrow('XAI_API_KEY');
+  });
+
+  it('asks for no model that the command does not use', () => {
+    const named = { grading: STAGE_MODELS.Google.pdfModel, writing: 'unknown' };
+    expect(chooseModels(named, ['grading'])).toEqual({ grading: named.grading });
+    expect(() => chooseModels(named)).toThrow('unknown writing model');
   });
 
   it('says so when there is no key', () => {

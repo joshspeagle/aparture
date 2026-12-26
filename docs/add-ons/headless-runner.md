@@ -2,20 +2,20 @@
 
 `bin/aparture.mjs` runs the mechanical steps of a briefing from the command line, without the web application. It harvests arXiv, saves full texts, checks a briefing against its sources, and renders a page. These commands make no model calls, so you or an agent have to write the grades, reports, and briefing between their steps.
 
-`choose` calls the models of your provider, and grades and chooses the day's papers by the rules of the [agent skill](/add-ons/agent-skill) ([Choosing papers](#choosing-papers)).
+Two commands call the models of your provider and follow the rules of the [agent skill](/add-ons/agent-skill). `brief` runs a whole day, from arXiv's list to a finished page ([A daily briefing](#a-daily-briefing)). `choose` does the first half of that and stops after choosing the papers to read ([Choosing papers](#choosing-papers)).
 
 The earlier [agent skill](/add-ons/agent-skill) worked through these commands. The current skill has its own scripts and does not use them.
 
 ## Setup
 
-Complete the Node.js and `npm ci` steps in [Install](/getting-started/install). The runner needs the full installation, because it uses `jsdom`, `pdf.js`, and `@napi-rs/canvas`. It does not need `ACCESS_PASSWORD`. Only `choose` needs a provider API key.
+Complete the Node.js and `npm ci` steps in [Install](/getting-started/install). The runner needs the full installation, because it uses `jsdom`, `pdf.js`, and `@napi-rs/canvas`. It does not need `ACCESS_PASSWORD`. Only `choose` and `brief` need a provider API key.
 
 - **`ARXIV_CONTACT_EMAIL` (optional):** Set it in the shell, and the runner sends the address to arXiv with each request ([Environment variables](/reference/environment#arxiv-contact-email)).
 - **`pdftotext` (optional):** Install Poppler, and `enrich` also extracts text from papers that arXiv offers as a PDF alone.
 
 ## Commands
 
-Every command writes JSON to `--out` or to standard output, and its progress to standard error. `render` writes HTML, and `choose` writes its files to the run's folder. `node bin/aparture.mjs help` prints this list in the terminal.
+Every command writes JSON to `--out` or to standard output, and its progress to standard error. `render` writes HTML, and `choose` and `brief` write their files to the run's folder. `node bin/aparture.mjs help` prints this list in the terminal.
 
 | Command    | Flags                                                                                                                                     | What it does                                                                                                                                                             |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -27,6 +27,7 @@ Every command writes JSON to `--out` or to standard output, and its progress to 
 | `ingest`   | `--docs`, `--state`                                                                                                                       | Adds feedback documents from a published page to `feedback.jsonl`. Running it again adds nothing twice.                                                                  |
 | `notes`    | `--state`, `--scope`, `--init`                                                                                                            | Prints the editorial notes in `learned.md`, or creates its three sections.                                                                                               |
 | `choose`   | `--run`, `--memory`, `--latest`, `--limit`, `--now`                                                                                       | Fetches the new papers, grades every abstract, and chooses the ones to read in full. It calls paid models.                                                               |
+| `brief`    | `--run`, `--memory`, `--latest`, `--limit`, `--now`, `--spacing-ms`                                                                       | Runs `choose`, reads the chosen papers in full, writes and checks the briefing, builds its page, and saves the run in the memory folder. It calls paid models.           |
 | `figure`   | `--pdf`, `--label`, `--out`                                                                                                               | Crops a labelled figure from a PDF and prints its page and caption.                                                                                                      |
 
 ## A run
@@ -124,7 +125,26 @@ The models get the text of the skill's own `rules/grading.md`, so a change to th
 - **Cost:** `--limit` sets the most that a run can spend, $5 by default. A call that could pass the limit is not sent. The check allows 10,000 tokens for each reply, so a longer one can still take the run over it. A model without a known price is not counted.
 - **Files:** The run's folder is `reports/runs/<today>`, or the one that you give with `--run`. [`APARTURE_REPORTS_DIR`](/reference/environment#aparture-reports-dir) moves the `reports` folder. It holds the papers, the grades, the choice in `choice.json`, and the tokens of every call in `usage.json`. When a run stops, the same command goes on from the grades that it saved. On another day, add `--run` with the folder that the message names.
 
-`choose` does not write a briefing or save the run in the memory folder yet, so the next run fetches the same papers again.
+`choose` does not save the run in the memory folder, so the next run fetches the same papers again. `brief` goes on from the same folder and saves it.
+
+## A daily briefing
+
+```bash
+node bin/aparture.mjs brief
+```
+
+`brief` does what `choose` does, and then four more steps:
+
+1. **Read:** It gets the chosen papers from arXiv, 15 seconds apart, and a model writes notes on each. It takes the web version, or the text of the PDF when there is none. A text over 300,000 characters is cut, and the page then says that the paper was read in part.
+2. **Write:** A model writes the briefing from the notes, the abstracts of the next papers, and your notes on earlier papers that are close to today's.
+3. **Check:** Code looks for every number, quote and arXiv ID of the briefing in the notes and the papers, by the same rules as the skill. One model then compares the text with its sources, and another call sees the page alone and says where it lost the thread. The writer corrects what they find. A quote that still isn't in its paper is removed. The page names every other problem that is left.
+4. **Save:** It builds the page `aparture-<date>.html` in the run's folder, and saves the grades, the notes and the briefing in the memory folder. The next run starts after the announcements that this one covered.
+
+The page is the skill's, so its reactions work through the chat of the agent that has the skill. It shows a paper's own figure when the license allows a copy, and links to it otherwise. Drawings made for the page, proposed edits to your profile, and questions come from the skill alone.
+
+- **Models:** The full reads use the PDF model of [the provider's defaults](/concepts/model-selection), the briefing uses the briefing model, and the checks use the scoring model. In `config.json`, `models` can also name `reading`, `writing` and `checking`.
+- **Cost:** The same `--limit` covers the whole run. The check allows 5,000 tokens for the notes on a paper and 20,000 for the briefing and for each correction of it. Before the first full read, `brief` sets money aside for the briefing and its checks. When the rest pays for fewer than 10 of the chosen papers, or for fewer than all of a shorter list, it stops and says so. When it pays for 10 or more, it reads those and names the others on the page.
+- **After a stop:** The same command goes on from the last finished step. When arXiv cannot be reached for more than half of the chosen papers, or the model writes no usable notes on more than half of them, the run stops, and you can start it again later. Nothing is saved in the memory folder until the page is built.
 
 ## What `validate` checks
 

@@ -1,6 +1,7 @@
 // API route to proxy arXiv requests (avoids CORS issues)
 
 import { proxyFailure } from '../../lib/arxiv/errors.js';
+import { arxivHeaders } from '../../lib/arxiv/headers.js';
 import { checkAccessPassword } from '../../lib/auth/checkAccessPassword.js';
 
 export default async function handler(req, res) {
@@ -31,17 +32,12 @@ export default async function handler(req, res) {
 
     console.log(`Proxying arXiv request: ${query}`);
 
-    const headers = {
-      'User-Agent': 'Aparture/1.0 (arXiv paper discovery tool)',
-    };
-    const contactEmail = process.env.ARXIV_CONTACT_EMAIL;
-    if (contactEmail) {
-      headers.From = contactEmail;
-    }
-
     // A stalled upstream would otherwise pin this route for undici's ~5 min
     // default; an Atom page normally returns in seconds.
-    const response = await fetch(url, { headers, signal: AbortSignal.timeout(30_000) });
+    const response = await fetch(url, {
+      headers: arxivHeaders(),
+      signal: AbortSignal.timeout(30_000),
+    });
 
     if (response.status === 429 || response.status >= 500) {
       const retryAfter = response.headers.get('retry-after');

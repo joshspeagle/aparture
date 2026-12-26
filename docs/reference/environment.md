@@ -42,7 +42,7 @@ Next.js reads `.env.local` once when the development server starts. Whenever you
 | `APARTURE_LLM_KEY`                      | No                        | `lib/llm/ownServer.js`                                                                                                   | Unset                                                   |
 | `PORT`                                  | No                        | Next.js CLI, from the shell only                                                                                         | `3000`                                                  |
 | `NODE_ENV`                              | No                        | `lib/llm/resolveCallModelMode.js` · `pages/api/analyze-pdf.js` (test gates)                                              | `development` (set by Next)                             |
-| `ARXIV_CONTACT_EMAIL`                   | No                        | `pages/api/harvest-arxiv.js` · `fetch-arxiv.js` · `bin/aparture.mjs`                                                     | Unset (no `From` header sent)                           |
+| `ARXIV_CONTACT_EMAIL`                   | No                        | `lib/arxiv/headers.js`                                                                                                   | Unset (no `From` header sent)                           |
 | `APARTURE_REPORTS_DIR`                  | No                        | `lib/persistence/coldStore.js` · `pages/api/{briefings,sessions}/*.js` · `lib/figures/store.js` · `lib/podcast/store.js` | `<cwd>/reports`                                         |
 | `APARTURE_MEMORY_DIR`                   | No                        | `lib/memory/folder.js`                                                                                                   | `<cwd>/aparture-memory`                                 |
 | `GOOGLE_CLOUD_PROJECT`                  | No                        | `lib/notebooklm/googleCredentials.js`                                                                                    | The quota project saved with your `gcloud` sign-in      |
@@ -156,7 +156,7 @@ Set automatically by `next dev` (`development`), `next start` (`production`), an
 
 ### `ARXIV_CONTACT_EMAIL`
 
-Contact email address sent in the HTTP `From` header on every request to arXiv across the OAI-PMH proxy (`pages/api/harvest-arxiv.js`), the Atom proxy (`pages/api/fetch-arxiv.js`), and the headless runner (`bin/aparture.mjs`). arXiv's API documentation asks automated clients to include a contact address so operations staff can reach the maintainer if traffic patterns cause issues, and arXiv's rate-limit heuristics treat identified clients (especially institutional `.edu` and `.ac.*` addresses) more leniently than anonymous traffic. When `ARXIV_CONTACT_EMAIL` is unset, requests omit the `From` header:
+Contact email address sent in the HTTP `From` header on every request to arXiv across the OAI-PMH proxy (`pages/api/harvest-arxiv.js`), the Atom proxy (`pages/api/fetch-arxiv.js`), and the headless runner (`lib/daily/`, `bin/aparture.mjs`). arXiv's API documentation asks automated clients to include a contact address so operations staff can reach the maintainer if traffic patterns cause issues, and arXiv's rate-limit heuristics treat identified clients (especially institutional `.edu` and `.ac.*` addresses) more leniently than anonymous traffic. When `ARXIV_CONTACT_EMAIL` is unset, requests omit the `From` header:
 
 ```bash
 ARXIV_CONTACT_EMAIL=you@example.edu
@@ -169,7 +169,7 @@ Base directory on disk for cold runtime persistence across briefings, cropped fi
 - **Briefings:** Saved to `<APARTURE_REPORTS_DIR>/briefings/<id>.json`.
 - **Key figures:** Cropped images are written to `<APARTURE_REPORTS_DIR>/figures/<arxivId>.png` alongside label and caption metadata in `<arxivId>.json`.
 - **Podcast episodes:** Recordings and their details are written to `<APARTURE_REPORTS_DIR>/episodes/<briefing id>/`.
-- **Runs of the `choose` command:** Saved to `<APARTURE_REPORTS_DIR>/runs/<date>/` ([The headless runner](/add-ons/headless-runner#choosing-papers)).
+- **Runs of the `choose` and `brief` commands:** Saved to `<APARTURE_REPORTS_DIR>/runs/<date>/` ([The headless runner](/add-ons/headless-runner#choosing-papers)).
 - **Analyzer sessions:** Full session state (`allPapers`, `scoredPapers`, and filter verdicts) is saved to `<APARTURE_REPORTS_DIR>/sessions/<sessionId>.json`, while browser `localStorage` retains a compact summary under ~600 KB.
 
 When unset, `APARTURE_REPORTS_DIR` defaults to `<cwd>/reports`:
@@ -183,7 +183,7 @@ In tests, Vitest points `APARTURE_REPORTS_DIR` at a temporary directory so integ
 
 ### `APARTURE_MEMORY_DIR`
 
-The [agent skill](/add-ons/agent-skill)'s memory folder, to which **Settings → Memory folder** copies your profile, editorial notes, and feedback. The headless runner's `choose` command reads it. Set it when the skill keeps its folder outside this repository. When unset, it defaults to `<cwd>/aparture-memory`:
+The [agent skill](/add-ons/agent-skill)'s memory folder, to which **Settings → Memory folder** copies your profile, editorial notes, and feedback. The headless runner's `choose` and `brief` commands read it, and `brief` saves its runs there. Set it when the skill keeps its folder outside this repository. When unset, it defaults to `<cwd>/aparture-memory`:
 
 ```bash
 APARTURE_MEMORY_DIR=/path/to/aparture-memory

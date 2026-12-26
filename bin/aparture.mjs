@@ -6,7 +6,7 @@
 //   node bin/aparture.mjs fetch --categories stat.ML,astro-ph.GA --days 1 --out run/candidates.json
 //   node bin/aparture.mjs help
 //
-// Every command except choose writes JSON to --out (or stdout), and logs go to stderr,
+// Every command except choose and brief writes JSON to --out (or stdout), and logs go to stderr,
 // so stdout stays machine-readable.
 
 import { execFileSync } from 'node:child_process';
@@ -192,11 +192,6 @@ async function cmdFetch(flags) {
 
 // --- enrich ----------------------------------------------------------------
 
-const ARXIV_HEADERS = () => ({
-  'User-Agent': 'Aparture/1.0 (arXiv paper discovery tool)',
-  ...(process.env.ARXIV_CONTACT_EMAIL ? { From: process.env.ARXIV_CONTACT_EMAIL } : {}),
-});
-
 // Plain text from a PDF via poppler's pdftotext when it is installed, so
 // quotes from PDF-only papers can still be checked. Returns null otherwise.
 function pdfToText(pdfPath) {
@@ -220,6 +215,9 @@ function pdfToText(pdfPath) {
 function pageSpacing(flags, defaultSpacing) {
   if (flags['spacing-ms'] === undefined) return defaultSpacing;
   const ms = Number(flags['spacing-ms']);
+  if (!/^\d+$/.test(flags['spacing-ms'])) {
+    throw new Error('--spacing-ms takes a whole number of milliseconds.');
+  }
   return () => ms;
 }
 
@@ -258,6 +256,7 @@ function paperMarkdown(meta, parsed, { withAppendix }) {
 }
 
 async function cmdEnrich(flags) {
+  const { arxivHeaders } = await import('../lib/arxiv/headers.js');
   const { ensureDomParser } = await import('../lib/headless/runtime.js');
   const { parseArxivHtml } = await import('../lib/arxiv/html.js');
   const { arxivPageSpacingMs, arxivSleep } = await import('../lib/arxiv/spacing.js');
@@ -294,7 +293,7 @@ async function cmdEnrich(flags) {
     let parsed = null;
     try {
       const res = await fetch(meta.links.html, {
-        headers: ARXIV_HEADERS(),
+        headers: arxivHeaders(),
         signal: AbortSignal.timeout(60_000),
       });
       if (res.ok) parsed = parseArxivHtml(await res.text(), { id, url: res.url });
@@ -311,7 +310,7 @@ async function cmdEnrich(flags) {
       await politely();
       try {
         const res = await fetch(meta.links.pdf, {
-          headers: ARXIV_HEADERS(),
+          headers: arxivHeaders(),
           signal: AbortSignal.timeout(90_000),
         });
         const buf = Buffer.from(await res.arrayBuffer());
@@ -337,7 +336,7 @@ async function cmdEnrich(flags) {
         await politely();
         try {
           const res = await fetch(src, {
-            headers: ARXIV_HEADERS(),
+            headers: arxivHeaders(),
             signal: AbortSignal.timeout(60_000),
           });
           if (!res.ok) continue;
@@ -492,7 +491,9 @@ const MIME_BY_EXT = {
 };
 
 async function cmdRender(flags) {
-  const { renderBriefingHtml, figureReuseAllowed } = await import('../lib/briefing/v2/render.js');
+  const { renderBriefingHtml } = await import('../lib/briefing/v2/render.js');
+  const { figureReuseAllowed } = await import('../lib/arxiv/license.js');
+  const { arxivHeaders } = await import('../lib/arxiv/headers.js');
   const { normalizeForQuote } = await import('../lib/briefing/v2/validate.js');
   const { arxivPageSpacingMs, arxivSleep } = await import('../lib/arxiv/spacing.js');
   const spacing = pageSpacing(flags, arxivPageSpacingMs);
@@ -596,7 +597,7 @@ async function cmdRender(flags) {
       fetched += 1;
       try {
         const res = await fetch(fig.images[0], {
-          headers: ARXIV_HEADERS(),
+          headers: arxivHeaders(),
           signal: AbortSignal.timeout(60_000),
         });
         if (res.ok) {
@@ -829,6 +830,13 @@ Commands:
             --limit N           stop before a call that could pass N US dollars
                                 for the whole run (default 5)
             --now <time>        leave out what was announced after this time
+  brief     A whole daily run: what choose does, then read the chosen papers in
+            full, write and check the briefing, build its page, and save the run
+            in the memory folder. It goes on from a finished choose, and after a
+            stop. It prints where the page is to standard error.
+            --run, --memory, --latest, --limit, --now   as for choose
+            --spacing-ms N      gap between arxiv.org requests (default 15 s,
+                                per arxiv.org/robots.txt)
   help      Show this message.
 `;
 
@@ -842,12 +850,13 @@ const COMMANDS = {
   figure: cmdFigure,
   notes: cmdNotes,
   choose: cmdChoose,
+  brief: cmdBrief,
 };
 
 // --- choose ----------------------------------------------------------------
 
-async function cmdChoose(flags) {
-  const { chooseToday } = await import('../lib/daily/run.js');
+/** Runs `work` with the options that `choose` and `brief` share. */
+async function runToday(command, flags, work) {
   const { getMemoryDir } = await import('../lib/memory/folder.js');
   const { localDateStr } = await import('../lib/dates.js');
   const { getColdStoreDir } = await import('../lib/persistence/coldStore.js');
@@ -855,19 +864,19 @@ async function cmdChoose(flags) {
   if (fs.existsSync('.env.local')) process.loadEnvFile('.env.local');
 
   for (const name of ['run', 'memory']) {
-    if (flags[name] === true) throw new Error(`choose: --${name} needs a folder`);
+    if (flags[name] === true) throw new Error(`${command}: --${name} needs a folder`);
   }
   // A flag without its value is `true`, which Number and Date would accept.
   const limit = flags.limit === true ? NaN : Number(flags.limit ?? 5);
-  if (!(limit > 0)) throw new Error('choose: --limit is an amount in US dollars, such as 5');
+  if (!(limit > 0)) throw new Error(`${command}: --limit is an amount in US dollars, such as 5`);
   const now = new Date(flags.now === true ? NaN : (flags.now ?? Date.now()));
   if (Number.isNaN(now.getTime())) {
-    throw new Error('choose: --now is a time, such as 2026-12-22T12:00:00Z');
+    throw new Error(`${command}: --now is a time, such as 2026-12-22T12:00:00Z`);
   }
   const runDir = flags.run ?? path.join(getColdStoreDir('runs'), localDateStr(now));
   let result;
   try {
-    result = await chooseToday({
+    result = await work({
       memoryDir: flags.memory ?? getMemoryDir(),
       runDir,
       limit,
@@ -881,11 +890,15 @@ async function cmdChoose(flags) {
       log(`To go on with this run, add --run ${runDir}`);
     throw err;
   }
-  if (!result) {
-    log('No new papers since the last run.');
-    return;
-  }
-  const { day, choice, grades } = result;
+  if (!result) log('No new papers since the last run.');
+  return result && { ...result, runDir };
+}
+
+async function cmdChoose(flags) {
+  const { chooseToday } = await import('../lib/daily/run.js');
+  const result = await runToday('choose', flags, chooseToday);
+  if (!result) return;
+  const { day, choice, grades, runDir } = result;
   const titles = new Map(day.papers.map((p) => [p.id, p.title]));
   const lines = choice.order.flatMap((id, i) => {
     const { fit, strength, reason } = grades.get(id);
@@ -902,6 +915,22 @@ async function cmdChoose(flags) {
     ...lines,
     ...choice.gaps,
     `Cost: $${choice.spent.toFixed(2)}. Files: ${runDir}`,
+  ];
+  console.error(text.join('\n'));
+}
+
+// --- brief -----------------------------------------------------------------
+
+async function cmdBrief(flags) {
+  const { briefToday } = await import('../lib/daily/brief.js');
+  const spacing = pageSpacing(flags); // Without the flag, openArxivPages has its own.
+  const result = await runToday('brief', flags, (options) => briefToday({ ...options, spacing }));
+  if (!result) return;
+  const { briefing, page, spent } = result;
+  const text = [
+    briefing.headline,
+    ...briefing.gaps,
+    `Cost: $${spent.toFixed(2)}. The briefing: ${page}`,
   ];
   console.error(text.join('\n'));
 }
