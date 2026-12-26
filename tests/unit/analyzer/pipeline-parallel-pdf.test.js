@@ -145,7 +145,7 @@ describe('pipeline — parallel PDF analysis', () => {
     await pipeline.startProcessing(false, true);
     const notes = useAnalyzerStore
       .getState()
-      .processing.statusLog.filter((line) => line.includes('extracted text'));
+      .processing.statusLog.filter((line) => line.includes('without its figures'));
     expect(notes).toHaveLength(1);
     expect(notes[0]).toContain(titles[0]);
   });

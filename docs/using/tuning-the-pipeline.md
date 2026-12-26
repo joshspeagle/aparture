@@ -90,7 +90,7 @@ Aparture coordinates rate-limit recovery across workers automatically. Whenever 
 
 ### When a provider declines on content grounds
 
-Provider safety-classifier refusals usually arrive as HTTP 200 responses whose payload declines to generate content (`stop_reason: "refusal"` on Anthropic, `content_filter` or a `refusal` field on OpenAI, and `blockReason` or a safety `finishReason` on Google). xAI also returns a `refusal` block. When xAI declines a prompt before generation, it returns HTTP 403, and Aparture identifies the refusal from the error text.
+Provider safety-classifier refusals usually arrive as HTTP 200 responses whose payload declines to generate content (`stop_reason: "refusal"` on Anthropic, `content_filter` or a `refusal` field on OpenAI, and `blockReason` or a safety `finishReason` on Google). xAI also returns a `refusal` block. When xAI declines a prompt before generation, it returns HTTP 403, and Aparture identifies the refusal from the error text. OpenRouter also answers HTTP 403 when a host's moderation declines a prompt.
 
 Because safety-classifier refusals are deterministic for a given prompt and model, retrying the identical call would waste `maxRetries` attempts and bill input tokens each time for the same refusal. Aparture bypasses the retry ladder on safety refusals and applies the policy selected under **Settings → Advanced Options → Query Options → On Safety Refusal**:
 

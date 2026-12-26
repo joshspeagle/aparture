@@ -10,6 +10,7 @@ import {
   DEFAULT_STAGE_MODELS,
   STAGE_MODELS,
   effectivePricing,
+  getModel,
   supportsAdaptiveThinkingByApiId,
 } from '../../../utils/models.js';
 import { RETIRED_MODEL_REMAP } from '../../../hooks/useAnalyzerPersistence.js';
@@ -38,7 +39,7 @@ describe('utils/models.js — STAGE_MODELS', () => {
 
 describe('utils/models.js — per-entry required fields', () => {
   it('every registry entry has a non-empty apiId and a known provider', () => {
-    const knownProviders = new Set(['Anthropic', 'OpenAI', 'Google', 'xAI']);
+    const knownProviders = new Set(['Anthropic', 'OpenAI', 'Google', 'xAI', 'OpenRouter']);
     for (const [id, entry] of Object.entries(MODEL_REGISTRY)) {
       expect(typeof entry.apiId, `apiId missing for "${id}"`).toBe('string');
       expect(entry.apiId.length, `apiId empty for "${id}"`).toBeGreaterThan(0);
@@ -183,6 +184,30 @@ describe('RETIRED_MODEL_REMAP', () => {
         `"${from}" is still registered; drop it from the remap`
       ).toBeUndefined();
       expect(MODEL_REGISTRY[to], `"${from}" maps to unregistered "${to}"`).toBeDefined();
+    }
+  });
+});
+
+describe('utils/models.js: models named in .env.local', () => {
+  it('builds an entry from the id', () => {
+    expect(getModel('own-server/qwen3.8:27b')).toMatchObject({
+      id: 'own-server/qwen3.8:27b',
+      apiId: 'qwen3.8:27b',
+      name: 'qwen3.8:27b (your server)',
+      provider: 'Own-server',
+      inputPerMTok: 0,
+    });
+    expect(getModel('openrouter/z-ai/glm-5.4')).toMatchObject({
+      apiId: 'z-ai/glm-5.4',
+      provider: 'OpenRouter',
+      inputPerMTok: null,
+    });
+  });
+
+  it('prefers a registered entry and knows no other id', () => {
+    expect(getModel('openrouter/meta/muse-ember-1.1').inputPerMTok).toBe(0.07);
+    for (const id of ['own-server/', 'other/x', 'constructor', undefined, null]) {
+      expect(getModel(id), String(id)).toBeUndefined();
     }
   });
 });

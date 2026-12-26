@@ -1,7 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { checkRoutePassword, resolveRouteAuth } from '../../../lib/llm/resolveRouteAuth.js';
 
-const ENV_KEYS = ['ACCESS_PASSWORD', 'CLAUDE_API_KEY', 'GOOGLE_AI_API_KEY', 'OPENAI_API_KEY'];
+const ENV_KEYS = [
+  'ACCESS_PASSWORD',
+  'CLAUDE_API_KEY',
+  'GOOGLE_AI_API_KEY',
+  'OPENAI_API_KEY',
+  'APARTURE_LLM_URL',
+  'APARTURE_LLM_KEY',
+  'APARTURE_LLM_CONTEXT',
+];
 let savedEnv;
 
 beforeEach(() => {
@@ -110,6 +118,18 @@ describe('resolveRouteAuth (phase 2)', () => {
       'Invalid password'
     );
     expect(resolveRouteAuth({ provider: 'google', messages }).error).toBe('missing credentials');
+  });
+
+  it("opens the user's own server with the password alone, with or without a key", () => {
+    const own = (credentials) => resolveRouteAuth({ provider: 'own-server', ...credentials });
+    expect(own({ password: 'test-pw' }).error).toContain('APARTURE_LLM_URL');
+    process.env.APARTURE_LLM_URL = 'http://localhost:11434/v1';
+    expect(own({ password: 'test-pw' }).error).toContain('APARTURE_LLM_CONTEXT');
+    process.env.APARTURE_LLM_CONTEXT = '32768';
+    expect(own({ password: 'test-pw' })).toMatchObject({ ok: true, apiKey: undefined });
+    expect(own({ apiKey: 'client-key' })).toMatchObject({ ok: false, status: 401 });
+    process.env.APARTURE_LLM_KEY = 'server-key';
+    expect(own({ password: 'test-pw', apiKey: 'client-key' }).apiKey).toBe('server-key');
   });
 
   it('skips the missing-credentials 401 in fixture mode', () => {

@@ -222,14 +222,17 @@ When a request passes the `ACCESS_PASSWORD` check and returns `no API key for <p
 
 Check that your key matches the expected variable name and prefix:
 
-| Provider  | Env var             | Prefix                    |
-| --------- | ------------------- | ------------------------- |
-| Anthropic | `CLAUDE_API_KEY`    | `sk-ant-api03-...`        |
-| OpenAI    | `OPENAI_API_KEY`    | `sk-proj-...` or `sk-...` |
-| Google    | `GOOGLE_AI_API_KEY` | `AIza...` (standard keys) |
-| xAI       | `XAI_API_KEY`       | `xai-...`                 |
+| Provider   | Env var              | Prefix                    |
+| ---------- | -------------------- | ------------------------- |
+| Anthropic  | `CLAUDE_API_KEY`     | `sk-ant-api03-...`        |
+| OpenAI     | `OPENAI_API_KEY`     | `sk-proj-...` or `sk-...` |
+| Google     | `GOOGLE_AI_API_KEY`  | `AIza...` (standard keys) |
+| xAI        | `XAI_API_KEY`        | `xai-...`                 |
+| OpenRouter | `OPENROUTER_API_KEY` | `sk-or-...`               |
 
-Pasting an OAuth token or organization ID instead of an API key causes a `401` error (`400` from xAI). For Google, note that auth keys issued by AI Studio since 2026-05-28 use a different format from legacy `AIza...` standard keys and work as issued, whereas legacy `AIza...` keys labeled **Unrestricted** in AI Studio must be restricted to the Gemini API ([Google setup](/getting-started/api-keys-google#_2-create-an-api-key)). See the provider setup guides for full details: [Anthropic](/getting-started/api-keys-anthropic), [OpenAI](/getting-started/api-keys-openai), [Google](/getting-started/api-keys-google), and [xAI](/getting-started/api-keys-xai).
+With [your own server](/getting-started/local-models), `no model server: set APARTURE_LLM_URL` means that `.env.local` holds no address, and `nothing answers at` followed by the address means that the server is not running or listens elsewhere.
+
+Pasting an OAuth token or organization ID instead of an API key causes a `401` error (`400` from xAI). For Google, note that auth keys issued by AI Studio since 2026-05-28 use a different format from legacy `AIza...` standard keys and work as issued, whereas legacy `AIza...` keys labeled **Unrestricted** in AI Studio must be restricted to the Gemini API ([Google setup](/getting-started/api-keys-google#_2-create-an-api-key)). See the provider setup guides for full details: [Anthropic](/getting-started/api-keys-anthropic), [OpenAI](/getting-started/api-keys-openai), [Google](/getting-started/api-keys-google), [xAI](/getting-started/api-keys-xai), and [OpenRouter](/getting-started/api-keys-openrouter).
 
 Run the [API Setup Check](/getting-started/verify-setup#step-0-api-setup-check-free) and [Minimal API Test](/getting-started/verify-setup#minimal-api-test) to inspect the exact error message returned by the provider.
 
@@ -349,6 +352,7 @@ In the activity log, HTTP 429 responses appear as `<provider>: rate limited (429
   - _"You exceeded your current quota":_ Indicates a zero prepaid credit balance or reached monthly spend cap, which [stops the stage](#exhausted-quotas); check billing status at [platform.openai.com](https://platform.openai.com).
 - **Google 429** (`google: rate limited (429)` with `RESOURCE_EXHAUSTED`): The raw error body names the specific quota reached. Because Google enforces rate limits per Cloud project and per model (visible at [aistudio.google.com](https://aistudio.google.com/)), a free-tier project runs out of requests during a normal run (see [Google setup](/getting-started/api-keys-google#free-tier)). A daily limit [stops the stage](#exhausted-quotas); link a billing account, or wait for the limit to reset at midnight Pacific time. For a per-minute limit on a paid project, lower concurrency.
 - **xAI 429** (`xai: rate limited (429)`): The code `slow_down` means that usage rose too quickly. The retry loop handles it. Lower concurrency if the error repeats.
+- **OpenRouter 429** (`openrouter: rate limited (429)`): The limit can come from OpenRouter or from the company that hosts the model. Aparture also reports a rate limit when OpenRouter answers `402` with a `Retry-After` header, because the credit is then held by calls that are still running. Add credit or lower concurrency if the error repeats.
 - **HTTP 429 during Stage 4 (PDF analysis):** Stage 4 defaults to 3 concurrent workers (`pdfAnalysisConcurrency`). If 429 errors occur on PDF calls, lower **Settings → Parallel PDF Calls** to `2` or `1` (or raise it up to `20` on high-tier paid accounts).
 - **HTTP 429 during quick-summary fan-out:** Briefing preparation runs quick summaries at concurrency 5 (`quickSummaryConcurrency`). If 429 errors occur during quick summaries, lower **Parallel Quick-Summary Calls** under **Settings → Advanced Options → Briefing Options**.
 
@@ -376,10 +380,10 @@ A call that gets no reply within 20 minutes, or whose reply is cut off at the mo
 
 Deterministic request errors fail immediately on the first attempt without retrying because repeating the identical request would fail again and waste tokens:
 
-- **HTTP 401, 402, or 403:** Missing, malformed, or revoked API key, lacked model access, or a billing problem ([API key format issues](#api-key-format-issues)). xAI reports a wrong key with HTTP 400 and an empty credit balance with HTTP 403.
+- **HTTP 401, 402, or 403:** Missing, malformed, or revoked API key, lacked model access, or a billing problem ([API key format issues](#api-key-format-issues)). xAI reports a wrong key with HTTP 400 and an empty credit balance with HTTP 403. OpenRouter answers 402 when the credit does not cover [the longest reply the call may give](/getting-started/api-keys-openrouter#per-model-pricing).
 - **HTTP 400 or 404:** Unrecognized model ID or malformed request payload; verify your model slots in Settings and run the [API Setup Check](/getting-started/verify-setup#step-0-api-setup-check-free).
-- **HTTP 413:** Request payload exceeds the provider's size limit; lower the stage's batch size or select a model with a larger context window.
-- **HTTP 422** (other than a content-safety refusal or reCAPTCHA fallback notice). With a Grok model, `could not convert this PDF for Grok` means that the PDF is damaged or unreadable.
+- **HTTP 413:** Request payload exceeds the provider's size limit; lower the stage's batch size or select a model with a larger context window. With [your own server](/getting-started/local-models#how-aparture-guards-the-context-length), Aparture gives this error itself when a prompt and its reply would not fit in `APARTURE_LLM_CONTEXT`, or when the server appears to have cut the prompt.
+- **HTTP 422** (other than a content-safety refusal or reCAPTCHA fallback notice). With a Grok or OpenRouter model, or on your own server, `could not convert this PDF` means that the PDF is damaged or unreadable, and `too little readable text` means that it is a scan and the model gets no page images.
 
 When a batch fails with a non-retryable error, the stage logs the provider's error message and continues with the remaining batches. A refused key or model [stops the stage](#exhausted-quotas), because every other batch would fail in the same way.
 
@@ -423,6 +427,7 @@ Aparture displays projected stage costs at the score-review and pre-briefing gat
 - **OpenAI:** [platform.openai.com/usage](https://platform.openai.com/usage).
 - **Google:** [aistudio.google.com](https://aistudio.google.com) (free tier) or `console.cloud.google.com` (paid billing accounts).
 - **xAI:** [console.x.ai](https://console.x.ai) → Usage explorer.
+- **OpenRouter:** [openrouter.ai/activity](https://openrouter.ai/activity).
 
 Higher-than-expected token usage typically comes from one of three sources:
 
@@ -500,7 +505,7 @@ The terminal running `npm run dev` logs every backend LLM call and arXiv request
 - **LLM dispatch lines:**
   - `Sending request to Anthropic: { model, promptLength, structured, cacheable?, hasPdf? }` logs at the start of every LLM request.
   - `[anthropic cache] read=N create=N` reports Anthropic prompt-cache token counts (`read > 0` on call 2 and later confirms that the `cachePrefix` split is hitting the cache).
-  - `[openai cache] read=N` and `[xai cache] read=N` report automatic prefix-cache hits.
+  - `[openai cache] read=N` and `[xai cache] read=N` report automatic prefix-cache hits. OpenRouter and your own server get the same line when they report cached tokens.
 - **Route and download lines:**
   - `Proxying OAI-PMH request: <url>` (and `Proxying arXiv request: <query>` on the Atom fallback) logs each metadata harvest page.
   - `OAI 429…` / `arXiv 429, Retry-After: X` logs upstream arXiv rate-limit responses and the wait that arXiv asked for.

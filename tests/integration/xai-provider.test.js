@@ -163,7 +163,7 @@ describe('routes with a Grok model', () => {
     seen = null;
     const { status, json } = await analyze(Buffer.from('%PDF-1.4 broken').toString('base64'));
     expect(NON_RETRYABLE_STATUSES.has(status)).toBe(true);
-    expect(json.details).toMatch(/could not convert this PDF for Grok/);
+    expect(json.details).toMatch(/could not convert this PDF/);
     expect(seen).toBeNull();
   });
 
@@ -172,7 +172,7 @@ describe('routes with a Grok model', () => {
     expect((await analyze(PDF)).json.error).toMatch(/set XAI_API_KEY in \.env\.local/);
     const slots = [{ slot: 'Filter', model: 'grok-4.3' }];
     const { json } = await post(validateSetup, { slots });
-    expect(json.results[0].message).toBe('No XAI_API_KEY key is set on the server.');
+    expect(json.results[0].message).toMatch(/set XAI_API_KEY in \.env\.local/);
   });
 
   it('checks the setup with the server key', async () => {

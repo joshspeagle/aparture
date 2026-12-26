@@ -4,7 +4,7 @@ import { loadRubricPrompt, buildRetryPrompt } from '../../lib/llm/loadRubricProm
 import { openModelRequest } from '../../lib/llm/modelRequest.js';
 import { formatPaperBatch } from '../../lib/llm/paperBatch.js';
 import { resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
-import { DEFAULT_MODEL_ID, MODEL_REGISTRY } from '../../utils/models.js';
+import { DEFAULT_MODEL_ID, getModel, providerKeyForModel } from '../../utils/models.js';
 
 // Object-rooted schema (OpenAI strict json_schema rejects top-level arrays).
 // Portable subset only; rowErrors enforces the value constraints.
@@ -66,8 +66,8 @@ export default async function handler(req, res) {
   } = req.body ?? {};
 
   const modelToUse = model || DEFAULT_MODEL_ID;
-  const modelConfig = MODEL_REGISTRY[modelToUse];
-  const provider = (modelConfig?.provider ?? 'Google').toLowerCase();
+  const modelConfig = getModel(modelToUse);
+  const provider = providerKeyForModel(modelToUse);
   const modelApiId = modelConfig?.apiId ?? modelToUse;
 
   const auth = resolveRouteAuth({

@@ -2,7 +2,7 @@
 
 Aparture reads its authentication secrets and runtime configuration flags from `.env.local` in the repository root. This file is gitignored; if you have not created it yet, follow the steps in [Install](/getting-started/install).
 
-For standard local use, you configure `ACCESS_PASSWORD` and at least one provider API key (`CLAUDE_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_AI_API_KEY`, or `XAI_API_KEY`), alongside optional runtime settings (`NODE_ENV`, `ARXIV_CONTACT_EMAIL`, and `APARTURE_REPORTS_DIR`). The table below also documents test-only overrides used by the automated Vitest suite.
+For standard local use, you configure `ACCESS_PASSWORD` and at least one provider API key (`CLAUDE_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_AI_API_KEY`, `XAI_API_KEY`, or `OPENROUTER_API_KEY`) or [your own model server](#your-own-model-server), alongside optional runtime settings (`NODE_ENV`, `ARXIV_CONTACT_EMAIL`, and `APARTURE_REPORTS_DIR`). The table below also documents test-only overrides used by the automated Vitest suite.
 
 ```bash
 # .env.local (gitignored, repository root)
@@ -11,9 +11,13 @@ CLAUDE_API_KEY=
 OPENAI_API_KEY=
 GOOGLE_AI_API_KEY=
 XAI_API_KEY=
+OPENROUTER_API_KEY=
 
 # Optional
 # ARXIV_CONTACT_EMAIL=you@example.edu
+# APARTURE_LLM_URL=http://localhost:11434/v1
+# APARTURE_LLM_MODELS=qwen3.8:27b
+# APARTURE_LLM_CONTEXT=64000
 ```
 
 ::: warning Restart after editing
@@ -29,6 +33,13 @@ Next.js reads `.env.local` once when the development server starts. Whenever you
 | `OPENAI_API_KEY`                        | At least one provider key | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                     | OpenAI models unavailable if unset       |
 | `GOOGLE_AI_API_KEY`                     | At least one provider key | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                     | Google models unavailable if unset       |
 | `XAI_API_KEY`                           | At least one provider key | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                     | xAI models unavailable if unset          |
+| `OPENROUTER_API_KEY`                    | At least one provider key | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                     | OpenRouter models unavailable if unset   |
+| `APARTURE_OPENROUTER_MODELS`            | No                        | `pages/api/named-models.js`                                                                     | Unset (no extra models in the menus)     |
+| `APARTURE_LLM_URL`                      | For your own server       | `lib/llm/ownServer.js`                                                                          | Unset                                    |
+| `APARTURE_LLM_MODELS`                   | For your own server       | `pages/api/named-models.js`                                                                     | Unset                                    |
+| `APARTURE_LLM_CONTEXT`                  | For your own server       | `lib/llm/ownServer.js`                                                                          | Unset                                    |
+| `APARTURE_LLM_IMAGES`                   | No                        | `lib/llm/ownServer.js`                                                                          | `0`                                      |
+| `APARTURE_LLM_KEY`                      | No                        | `lib/llm/ownServer.js`                                                                          | Unset                                    |
 | `PORT`                                  | No                        | Next.js CLI, from the shell only                                                                | `3000`                                   |
 | `NODE_ENV`                              | No                        | `lib/llm/resolveCallModelMode.js` · `pages/api/analyze-pdf.js` (test gates)                     | `development` (set by Next)              |
 | `ARXIV_CONTACT_EMAIL`                   | No                        | `pages/api/harvest-arxiv.js` · `fetch-arxiv.js` · `bin/aparture.mjs`                            | Unset (no `From` header sent)            |
@@ -56,11 +67,11 @@ When the headless runner (`node bin/aparture.mjs`, documented in [Running as an 
 
 ## API keys (at least one required)
 
-You must configure at least one LLM provider key, and you can set keys for multiple providers to mix models across pipeline stages (for example, pairing Google Gemini or Anthropic Haiku on filtering with Anthropic Opus or OpenAI GPT-6.2 Sol on PDF analysis and briefing synthesis).
+You must configure at least one LLM provider key or your own model server, and you can set keys for multiple providers to mix models across pipeline stages (for example, pairing Google Gemini or Anthropic Haiku on filtering with Anthropic Opus or OpenAI GPT-6.2 Sol on PDF analysis and briefing synthesis).
 
 Each API route resolves the key for its selected model's provider at request time; if a stage is assigned to a provider whose key is unset, that stage fails when called.
 
-API routes also accept a client-supplied provider key in the `apiKey` request body field in place of `password` to support the planned Phase 2 desktop application. Because `/api/analyze-pdf` downloads the manuscript PDF before calling the LLM, a client-supplied `apiKey` on that route must have the general form of its provider's keys if `password` is not used. Anthropic keys start with `sk-ant-`, OpenAI keys with `sk-`, and xAI keys with `xai-`. A Google key can be a legacy `AIza...` key or a newer auth key, so the route accepts any string of 30 or more letters, digits, dots, hyphens, and underscores that does not start with `sk-` or `xai-`.
+API routes also accept a client-supplied provider key in the `apiKey` request body field in place of `password` to support the planned Phase 2 desktop application. Because `/api/analyze-pdf` downloads the manuscript PDF before calling the LLM, a client-supplied `apiKey` on that route must have the general form of its provider's keys if `password` is not used. Anthropic keys start with `sk-ant-`, OpenAI keys with `sk-`, xAI keys with `xai-`, and OpenRouter keys with `sk-or-`. A Google key can be a legacy `AIza...` key or a newer auth key, so the route accepts any string of 30 or more letters, digits, dots, hyphens, and underscores that does not start with `sk-` or `xai-`.
 
 ### `CLAUDE_API_KEY`
 
@@ -94,7 +105,33 @@ xAI (Grok) API key, prefixed with `xai-`, used whenever a pipeline slot is set t
 XAI_API_KEY=xai-...
 ```
 
+### `OPENROUTER_API_KEY`
+
+OpenRouter API key, prefixed with `sk-or-`, used whenever a pipeline slot is set to a model whose ID starts with `openrouter/`. See [OpenRouter setup](/getting-started/api-keys-openrouter).
+
+```bash
+OPENROUTER_API_KEY=sk-or-...
+```
+
+## Your own model server
+
+These variables connect Aparture to one server with an OpenAI-compatible API, such as Ollama, LM Studio, or vLLM. [Your own model server](/getting-started/local-models) describes the setup and each variable. The browser cannot set the address, and every call to the server requires `ACCESS_PASSWORD`. Aparture refuses an address that contains a user name or password, so write a key in `APARTURE_LLM_KEY`.
+
+```bash
+APARTURE_LLM_URL=http://localhost:11434/v1
+APARTURE_LLM_MODELS=qwen3.8:27b
+APARTURE_LLM_CONTEXT=64000
+```
+
 ## Optional
+
+### `APARTURE_OPENROUTER_MODELS`
+
+Extra OpenRouter models to offer in Settings, as OpenRouter writes their names, with commas between names. They need `OPENROUTER_API_KEY`:
+
+```bash
+APARTURE_OPENROUTER_MODELS=qwen/qwen4-max,z-ai/glm-5.4
+```
 
 ### `PORT`
 

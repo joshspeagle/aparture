@@ -8,7 +8,7 @@ import { unusableReply } from '../../lib/llm/ProviderError.js';
 import { normalizeArxivId } from '../../lib/arxiv/ids.js';
 import { verdictFromClaims } from '../../lib/synthesis/audit.js';
 import { renderCheckCorpus } from '../../lib/synthesis/checkCorpus.js';
-import { MODEL_REGISTRY } from '../../utils/models.js';
+import { getModel } from '../../utils/models.js';
 
 // Zod schema for the hallucination check structured output
 const CheckBriefingSchema = z.object({
@@ -175,7 +175,7 @@ export default async function handler(req, res) {
   const { apiKey, callMode } = auth;
 
   // Model ID translation (user-facing → apiId)
-  const registryEntry = MODEL_REGISTRY[briefingModel];
+  const registryEntry = getModel(briefingModel);
   const modelApiId = registryEntry?.apiId ?? briefingModel;
 
   const { callModel, send, fail } = openModelRequest(res);

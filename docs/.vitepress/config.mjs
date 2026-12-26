@@ -89,6 +89,8 @@ export default defineConfig({
                 { text: 'Google AI', link: '/getting-started/api-keys-google' },
                 { text: 'OpenAI', link: '/getting-started/api-keys-openai' },
                 { text: 'xAI (Grok)', link: '/getting-started/api-keys-xai' },
+                { text: 'OpenRouter', link: '/getting-started/api-keys-openrouter' },
+                { text: 'Your own server', link: '/getting-started/local-models' },
               ],
             },
             { text: 'Verify your setup', link: '/getting-started/verify-setup' },

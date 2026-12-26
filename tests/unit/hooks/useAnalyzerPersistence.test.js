@@ -1145,6 +1145,15 @@ describe('migrateLegacyConfig — retired-model remaps (v8 → v9 → v10)', () 
     expect(DEFAULT_CONFIG.autoProposals).toBe(true);
   });
 
+  it('keeps a model that .env.local names, whether or not it is still named there', () => {
+    const named = { filterModel: 'own-server/qwen3.8:27b', pdfModel: 'openrouter/z-ai/glm-5.4' };
+    expect(migrateLegacyConfig({ version: 12, ...named })).toMatchObject(named);
+    // The prefix alone names no model.
+    expect(migrateLegacyConfig({ version: 12, pdfModel: 'own-server/' }).pdfModel).toBe(
+      DEFAULT_CONFIG.pdfModel
+    );
+  });
+
   it('chains from older versions through the remap (v7 with a retired model)', () => {
     const v7Config = { version: 7, pdfModel: 'claude-opus-4.1' };
     const result = migrateLegacyConfig(v7Config);

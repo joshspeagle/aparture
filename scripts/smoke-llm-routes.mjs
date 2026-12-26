@@ -11,15 +11,19 @@
 //   --model-google=<user-facing-id>      override batch + briefing model for Google
 //   --model-openai=<user-facing-id>      override batch + briefing model for OpenAI
 //   --model-xai=<user-facing-id>         override batch + briefing model for xAI
+//   --model-openrouter=<user-facing-id>  override batch + briefing model for OpenRouter
+//   --model-own-server=<user-facing-id>  override the first model in APARTURE_LLM_MODELS
 //   --batch-model-<provider>=<id>     override only the batch model for <provider>
 //   --briefing-model-<provider>=<id>  override only the briefing model for <provider>
 //
-// Model overrides accept user-facing IDs from utils/models.js MODEL_REGISTRY
-// (e.g. 'claude-opus-5.6', 'gemini-helium', 'gpt-6.2-sol'). The smoke script
-// passes them through to the API routes; each route's handler resolves the
-// apiId via MODEL_REGISTRY before calling the provider.
+// Model overrides accept the user-facing IDs that getModel in utils/models.js
+// resolves (e.g. 'claude-opus-5.6', 'gemini-helium', 'openrouter/z-ai/glm-5.4').
+// The smoke script passes them through to the API routes.
 //
 // Examples:
+//   # test only your own server (free; needs APARTURE_LLM_URL and APARTURE_LLM_MODELS)
+//   node scripts/smoke-llm-routes.mjs --providers=own-server
+//
 //   # test only Anthropic with Sonnet (has adaptive thinking) instead of
 //   # the default Haiku
 //   node scripts/smoke-llm-routes.mjs --providers=anthropic --model-anthropic=claude-sonnet-5.6
@@ -74,8 +78,8 @@ if (!password) {
   process.exit(1);
 }
 
-const MINIMAL_PDF_B64 = fs
-  .readFileSync(path.join(projectRoot, 'tests/fixtures/pdf/minimal.pdf'))
+const SMALL_PDF_B64 = fs
+  .readFileSync(path.join(projectRoot, 'tests/fixtures/pdf/figure.pdf'))
   .toString('base64');
 
 // ---- Arg parsing ----
@@ -97,6 +101,10 @@ function resolveModel(provider, role, defaultModel) {
   const bothKey = `model-${provider}`; // e.g. 'model-anthropic'
   return args[roleKey] ?? args[bothKey] ?? defaultModel;
 }
+
+const { listSetting } = await importRoute('lib/llm/ownServer.js');
+const [ownModel] = listSetting(process.env.APARTURE_LLM_MODELS);
+const ownServerModel = ownModel && `own-server/${ownModel}`;
 
 const PROVIDERS = [
   {
@@ -126,6 +134,20 @@ const PROVIDERS = [
     batchModel: resolveModel('xai', 'batch', 'grok-4.3'),
     briefingProvider: 'xai',
     briefingModel: resolveModel('xai', 'briefing', 'grok-4.3'),
+  },
+  {
+    name: 'openrouter',
+    envKey: 'OPENROUTER_API_KEY',
+    batchModel: resolveModel('openrouter', 'batch', 'openrouter/meta/muse-ember-1.1'),
+    briefingProvider: 'openrouter',
+    briefingModel: resolveModel('openrouter', 'briefing', 'openrouter/meta/muse-ember-1.1'),
+  },
+  {
+    name: 'own-server',
+    envKey: 'APARTURE_LLM_URL',
+    batchModel: resolveModel('own-server', 'batch', ownServerModel),
+    briefingProvider: 'own-server',
+    briefingModel: resolveModel('own-server', 'briefing', ownServerModel),
   },
 ];
 
@@ -231,6 +253,10 @@ for (const p of PROVIDERS) {
     console.log(`[${p.name}] SKIP (${p.envKey} not set)`);
     continue;
   }
+  if (!p.batchModel || !p.briefingModel) {
+    console.log(`[${p.name}] SKIP (no model named in APARTURE_LLM_MODELS)`);
+    continue;
+  }
   const callModelMode = { mode: 'live' };
 
   await runCase(
@@ -289,7 +315,7 @@ for (const p of PROVIDERS) {
       scoringCriteria: PROFILE_TEXT,
       originalScore: 7.5,
       model: p.batchModel,
-      _testPdfBase64: MINIMAL_PDF_B64,
+      _testPdfBase64: SMALL_PDF_B64,
       callModelMode,
     },
     (b) => `score=${b.analysis?.updatedScore}`

@@ -95,13 +95,15 @@ export function initialState() {
       seenPapersIndex: {},
       seenPapersReady: false,
     },
+    // Ids of the models named in .env.local (/api/named-models), for the menus.
+    namedModels: [],
     // --- costTracking slice ---
     // Token usage of the run's billed calls, failed ones included. byStage maps
     // stage ids (filter, scoring, postProcessing, pdf, quickSummary, briefing)
     // to a list with one { model, tokensIn, tokensOut, cacheReadTok,
-    // cacheCreateTok } per call, because the price depends on the call's model
-    // and prompt size. Priced at render time (lib/analyzer/costEstimate.js).
-    // Reset at every run start.
+    // cacheCreateTok, cost? } per call, because the price depends on the call's
+    // model and prompt size. `cost` is what the provider says it charged. Priced
+    // at render time (lib/analyzer/costEstimate.js). Reset at every run start.
     costTracking: {
       byStage: {},
     },
@@ -215,6 +217,8 @@ export const useAnalyzerStore = create((set) => ({
   // --- reactContext slice actions ---
   setReactContext: (updater) =>
     set((state) => ({ reactContext: applyPatch(state.reactContext, updater) })),
+
+  setNamedModels: (value) => set({ namedModels: value }),
 
   // --- costTracking slice actions ---
   addStageUsage: (stage, model, call) =>

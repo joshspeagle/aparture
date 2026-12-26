@@ -16,7 +16,7 @@ Aparture provides six pipeline model slots plus one slot for the optional podcas
 | `quickSummaryModel`   | Per-paper ~300-word summary compression (text-only), executed immediately before synthesis                                                                  | `gemini-helium` |
 | `notebookLMModel`     | Discussion guide generation for the podcast bundle                                                                                                          | `gemini-helium` |
 
-Because `quickSummaryModel` compresses the text of each Stage 4 report rather than reading raw PDF bytes, a small model such as `claude-haiku-5.5` or `gpt-6-luna` is also well suited for that slot. If you run exclusively on Anthropic, OpenAI, or xAI without a Google API key, set every slot to that provider's model from the [stage table](#models-by-stage-and-provider) below (a missing key on `quickSummaryModel` omits the inline quick-summary expansions without halting synthesis). For details on how `scoringModel` evaluates abstracts, see [Stage 3 scoring](/concepts/pipeline#stage-3-score-abstracts).
+Because `quickSummaryModel` compresses the text of each Stage 4 report rather than reading raw PDF bytes, a small model such as `claude-haiku-5.5` or `gpt-6-luna` is also well suited for that slot. If you run exclusively on Anthropic, OpenAI, xAI, or OpenRouter without a Google API key, set every slot to that provider's model from the [stage table](#models-by-stage-and-provider) below (a missing key on `quickSummaryModel` omits the inline quick-summary expansions without halting synthesis). For details on how `scoringModel` evaluates abstracts, see [Stage 3 scoring](/concepts/pipeline#stage-3-score-abstracts).
 
 ## Current lineup
 
@@ -85,6 +85,22 @@ xAI recommends Grok 4.7 for all text work and offers no low-cost model. Grok 4.3
 
 Aparture converts each PDF to page text and page images for Grok, because the Grok API only searches an attached PDF (see [xAI setup](/getting-started/api-keys-xai#how-grok-reads-a-paper)).
 
+### OpenRouter
+
+| User-facing ID                                 | API ID                              | Role  | Input / Output | Context |
+| ---------------------------------------------- | ----------------------------------- | ----- | -------------- | ------- |
+| `openrouter/meta/muse-spark-1.3`               | `meta/muse-spark-1.3`               | Main  | $1.25 / $4.25  | 1M      |
+| `openrouter/deepseek/deepseek-v4.1-flash-1214` | `deepseek/deepseek-v4.1-flash-1214` | Main  | $0.15 / $0.60  | 1M      |
+| `openrouter/meta/muse-ember-1.1`               | `meta/muse-ember-1.1`               | Small | $0.07 / $0.35  | 1M      |
+
+OpenRouter passes each request on to a company that hosts the model. The roles of these models follow their makers' descriptions, because Aparture has not been compared on them. Any other OpenRouter model works once you [name it in `.env.local`](/getting-started/api-keys-openrouter#other-models-on-openrouter).
+
+Aparture converts each PDF to page text for these models and adds page images for the ones in the table. After a run, the Download Report card adds up what OpenRouter charged in each stage.
+
+### Your own server
+
+A model that you run with Ollama, LM Studio, vLLM, or a similar program can fill any slot. It appears in the model menus once `.env.local` holds the server's address and the model's name (see [Your own model server](/getting-started/local-models)).
+
 ### Models removed from the registry
 
 | Removed                                                                  | Saved configs move to |
@@ -126,16 +142,16 @@ Each stage places different demands on throughput, calibration, and long-context
 
 This table is the lineup Aparture suggests when one provider runs every stage. The Google column is the default on a new install:
 
-| Slot                        | Google          | Anthropic           | OpenAI        | xAI        |
-| --------------------------- | --------------- | ------------------- | ------------- | ---------- |
-| `filterModel`               | `gemini-helium` | `claude-haiku-5.5`  | `gpt-6-luna`  | `grok-4.3` |
-| `scoringModel`              | `gemini-helium` | `claude-sonnet-5.6` | `gpt-6.2-sol` | `grok-4.7` |
-| `postProcessingModel`       | `gemini-helium` | `claude-sonnet-5.6` | `gpt-6.2-sol` | `grok-4.7` |
-| `pdfModel`                  | `gemini-helium` | `claude-opus-5.6`   | `gpt-6.2-sol` | `grok-4.7` |
-| `quickSummaryModel`         | `gemini-helium` | `claude-haiku-5.5`  | `gpt-6-luna`  | `grok-4.3` |
-| `briefingModel`             | `gemini-helium` | `claude-opus-5.6`   | `gpt-6.2-sol` | `grok-4.7` |
-| `notebookLMModel`           | `gemini-helium` | `claude-opus-5.6`   | `gpt-6.2-sol` | `grok-4.7` |
-| **100-paper reference run** | **~$1.85**      | **~$3.96**          | **~$2.14**    | **~$2.05** |
+| Slot                        | Google          | Anthropic           | OpenAI        | xAI        | OpenRouter                       |
+| --------------------------- | --------------- | ------------------- | ------------- | ---------- | -------------------------------- |
+| `filterModel`               | `gemini-helium` | `claude-haiku-5.5`  | `gpt-6-luna`  | `grok-4.3` | `openrouter/meta/muse-ember-1.1` |
+| `scoringModel`              | `gemini-helium` | `claude-sonnet-5.6` | `gpt-6.2-sol` | `grok-4.7` | `openrouter/meta/muse-spark-1.3` |
+| `postProcessingModel`       | `gemini-helium` | `claude-sonnet-5.6` | `gpt-6.2-sol` | `grok-4.7` | `openrouter/meta/muse-spark-1.3` |
+| `pdfModel`                  | `gemini-helium` | `claude-opus-5.6`   | `gpt-6.2-sol` | `grok-4.7` | `openrouter/meta/muse-spark-1.3` |
+| `quickSummaryModel`         | `gemini-helium` | `claude-haiku-5.5`  | `gpt-6-luna`  | `grok-4.3` | `openrouter/meta/muse-ember-1.1` |
+| `briefingModel`             | `gemini-helium` | `claude-opus-5.6`   | `gpt-6.2-sol` | `grok-4.7` | `openrouter/meta/muse-spark-1.3` |
+| `notebookLMModel`           | `gemini-helium` | `claude-opus-5.6`   | `gpt-6.2-sol` | `grok-4.7` | `openrouter/meta/muse-spark-1.3` |
+| **100-paper reference run** | **~$1.85**      | **~$3.96**          | **~$2.14**    | **~$2.05** | **~$1.23**                       |
 
 ## Example configurations
 
@@ -166,7 +182,7 @@ Combining several providers lets you assign each stage to a specialized tier (re
 | `briefingModel`       | `gemini-helium`     |
 | `quickSummaryModel`   | `gpt-6-luna`        |
 
-The estimated cost for the 100-paper reference run is approximately `$2.03` at list pricing, with prompt caching reducing repeated prefix costs on the Anthropic and OpenAI stages. Single-provider lineups with per-stage cost tables are detailed on the [Google](/getting-started/api-keys-google#_5-recommended-models), [Anthropic](/getting-started/api-keys-anthropic#_5-recommended-models), [OpenAI](/getting-started/api-keys-openai#_6-recommended-models), and [xAI](/getting-started/api-keys-xai#_5-recommended-models) setup pages.
+The estimated cost for the 100-paper reference run is approximately `$2.03` at list pricing, with prompt caching reducing repeated prefix costs on the Anthropic and OpenAI stages. Single-provider lineups with per-stage cost tables are detailed on the [Google](/getting-started/api-keys-google#_5-recommended-models), [Anthropic](/getting-started/api-keys-anthropic#_5-recommended-models), [OpenAI](/getting-started/api-keys-openai#_6-recommended-models), [xAI](/getting-started/api-keys-xai#_5-recommended-models), and [OpenRouter](/getting-started/api-keys-openrouter#_5-recommended-models) setup pages.
 
 ## Adaptive thinking on Anthropic
 
@@ -190,6 +206,7 @@ Whenever `utils/models.js` is refreshed, older models are retired and mapped aut
 - OpenAI: [developers.openai.com/api/docs/pricing](https://developers.openai.com/api/docs/pricing)
 - Google: [aistudio.google.com/docs/pricing](https://aistudio.google.com/docs/pricing)
 - xAI: [docs.grok.com/developers/pricing](https://docs.grok.com/developers/pricing)
+- OpenRouter: [openrouter.ai/models](https://openrouter.ai/models)
 
 ## Next
 
@@ -197,6 +214,6 @@ Continue to [The pipeline →](/concepts/pipeline) to see how each stage process
 
 Related guides:
 
-- [**API keys**](/getting-started/api-keys): Configure API keys for Anthropic, Google, OpenAI, and xAI.
+- [**API keys**](/getting-started/api-keys): Configure API keys for Anthropic, Google, OpenAI, xAI, and OpenRouter, or connect your own server.
 - [**Tuning the pipeline**](/using/tuning-the-pipeline): Adjust concurrency, batch sizes, candidate counts, and review gates alongside model slots.
 - [**Reading a briefing**](/using/reading-a-briefing): Inspect what `briefingModel` produces and compare configurations via Generation details.

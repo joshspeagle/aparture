@@ -12,7 +12,7 @@ import {
   renderEditorQuestionsPrompt,
   validateEditorQuestions,
 } from '../../lib/editorQuestions/questions.js';
-import { MODEL_REGISTRY } from '../../utils/models.js';
+import { getModel } from '../../utils/models.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -72,7 +72,7 @@ export default async function handler(req, res) {
     const response = await callModel(
       {
         provider,
-        model: MODEL_REGISTRY[model]?.apiId ?? model,
+        model: getModel(model)?.apiId ?? model,
         prompt: useCaching ? fullPrompt.slice(cachePrefix.length) : finalPrompt,
         apiKey,
         structuredOutput: {
