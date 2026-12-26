@@ -22,7 +22,7 @@ The input briefing may have 5+ themes and 20+ papers. The podcast has a fixed ti
 | Default (10–15 minutes) | 2-3             | 4-6                     | 2-3                      |
 | Long (20–30 minutes)    | 3-4             | 6-9                     | 3-4                      |
 
-Use fewer themes, papers, or both when the briefing has fewer. Fill the counts in the order given by the rules below, and drop the rest. Rank papers by score, against each other: scores run higher on some days than on others, so no score is a pass mark by itself.
+The counts are limits, so use fewer when the briefing has fewer papers worth the time. Fill the counts in the order given by the rules below, and drop the rest. Rank papers by score, against each other: scores run higher on some days than on others, so no score is a pass mark by itself.
 
 **Selection rules:**
 
@@ -31,9 +31,9 @@ Use fewer themes, papers, or both when the briefing has fewer. Fill the counts i
 - Papers that don't fit the selected themes but rank near the top can go in a short "Notable mentions" section at the end.
 - If multiple themes overlap heavily, merge them into one act rather than spending time on both.
 - Within each theme you cover, always keep the paper the briefing places first, even if other papers in the theme score higher. The briefing's editorial choices count for more than the raw score. The theme count in the table still wins: this rule decides which papers stay inside a theme you cover, not how many themes you cover.
-- The listener picked out the papers marked `starred`, so name each of them: as a must-cite paper when its theme is covered, and otherwise as a notable mention. Leave out the papers marked `dismissed`.
+- The listener picked out the papers marked `starred`, so name each of them: as a must-cite paper when its theme is covered, and otherwise as a notable mention. Leave out the papers marked `dismissed`, even one that leads its theme.
 - Must-cite slots go to starred papers first, then to each covered theme's first paper, then by score. Starred papers that don't fit become notable mentions, even past the count in the table.
-- A paper whose `read` is `abstract only` has no report for the hosts to draw on, so it can be a notable mention at most.
+- A paper whose `read` is `abstract only` has no report for the hosts to draw on. It can be a notable mention at most, even when it is starred, and the mention says that only the abstract was read.
 - The listener's notes, when there are any, can change which papers you choose. The length still holds.
 
 {{notes}}
