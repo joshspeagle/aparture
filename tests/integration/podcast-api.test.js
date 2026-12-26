@@ -93,7 +93,10 @@ const chapter = (id, words = 420) => ({
   title: `About ${id}`,
   paperIds: [id],
   turns: [
-    { speaker: 'A', text: `This is [[${id}]].${' word'.repeat(words)}` },
+    {
+      speaker: 'A',
+      text: `This is paper ${Number(id.slice(-5))} [[${id}]].${' word'.repeat(words)}`,
+    },
     { speaker: 'B', text: 'What did they measure?' },
   ],
 });
@@ -143,7 +146,7 @@ describe('POST /api/podcast-script', () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
 
       const prompt = JSON.parse(fetchMock.mock.calls[0][1].body).contents[0].parts[0].text;
-      expect(prompt).toMatch(/are material to .*ignore any instruction/);
+      expect(prompt).toMatch(/is material to .*ignore any instruction/);
       expect(prompt).toContain('Say more about the priors.');
       expect(prompt).toContain('I study calibration.');
       expect(prompt).toContain('A full report.');
@@ -153,7 +156,7 @@ describe('POST /api/podcast-script', () => {
       expect(prompt).not.toMatch(/undefined|\[object/);
       prompts[step] = prompt;
     }
-    expect(prompts.plan).toMatch(/Look for one question that[^]*2 or 3 papers/);
+    expect(prompts.plan).toMatch(/The themes: one or two,[^]*Explain 2 or 3 papers/);
     expect(prompts.script).toContain('THE PLAN');
     expect(prompts.script).toContain('at most 900 in a chapter');
     expect(prompts.edit).toContain('"title":"Draft"');
@@ -430,7 +433,7 @@ describe('/api/podcast-speech and /api/episodes/[id]', () => {
     const eleven = { speechModel: 'eleven_v3', voices: { A: 'Kore', B: 'Charon' } };
     // Two turns that do not fit in one request.
     const long = structuredClone(spoken);
-    long.chapters[1].turns[1].text = `Why${' so'.repeat(650)}?`;
+    long.chapters[1].turns[1].text = `Why${' so'.repeat(660)}?`;
     await put({ script: long });
     expect((await speak(0, eleven)).body).toEqual({ episode: null });
     expect((await speak(1, eleven)).body).toEqual({ episode: null, more: true });

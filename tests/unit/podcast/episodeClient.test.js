@@ -9,7 +9,7 @@ const scriptOf = (title, { words = 800, text = 'Why?' } = {}) => ({
       title: 'One',
       paperIds: ['2612.00001'],
       turns: [
-        { speaker: 'A', text: `This is [[2612.00001]].${' word'.repeat(words - 10)}` },
+        { speaker: 'A', text: `This is the paper [[2612.00001]].${' word'.repeat(words - 10)}` },
         { speaker: 'B', text },
       ],
     },

@@ -81,7 +81,10 @@ const chapter = {
   title: 'One',
   paperIds: ['2612.27730'],
   turns: [
-    { speaker: 'A', text: 'See [[2612.27730]].' },
+    {
+      speaker: 'A',
+      text: 'See the paper on calibration [[2612.27730]], which reruns the analysis.',
+    },
     { speaker: 'B', text: 'Why?' },
   ],
 };
@@ -128,11 +131,11 @@ async function voiceChapter(chapter, sound) {
 }
 
 describe('voicing with Google', () => {
-  it('sends one tagged part per turn, with IDs in words and one voice per host', async () => {
+  it('sends one tagged part per turn, without paper marks and with one voice per host', async () => {
     const fetchMock = vi.fn(async () => speechReply());
     providerPost.mockImplementation(fetchMock);
     const { wav, usage } = await voiceChapter(chapter, options);
-    expect(usage).toEqual({ tokensIn: 12, tokensOut: 34, characters: 67 });
+    expect(usage).toEqual({ tokensIn: 12, tokensOut: 34, characters: 60 });
     expect(readWav(wav).pcm.length).toBe(tone(4).length);
 
     const [url, request] = fetchMock.mock.calls[0];
@@ -140,7 +143,7 @@ describe('voicing with Google', () => {
     expect(request.headers['x-goog-api-key']).toBe('k');
     const body = JSON.parse(request.body);
     expect(body.contents[0].parts.map((p) => [p.speech_metadata.speaker, p.text])).toEqual([
-      ['A', 'See archive twenty-six twelve, dot, two seven seven three zero.'],
+      ['A', 'See the paper on calibration, which reruns the analysis.'],
       ['B', 'Why?'],
     ]);
     expect(body.generationConfig.responseModalities).toEqual(['AUDIO']);
@@ -177,7 +180,10 @@ describe('voicing with ElevenLabs', () => {
   const lively = {
     ...chapter,
     turns: [
-      { speaker: 'A', text: '<laugh> See |right| [[2612.27730]].' },
+      {
+        speaker: 'A',
+        text: '<laugh> See the paper on calibration |right| [[2612.27730]], which reruns the analysis.',
+      },
       { speaker: 'B', text: '|Right|.' },
       { speaker: 'B', text: 'Why?' },
     ],
@@ -197,7 +203,7 @@ describe('voicing with ElevenLabs', () => {
     const [url, request] = providerPost.mock.calls[0];
     expect(url).toBe('https://api.elevenlabs.io/v1/text-to-dialogue?output_format=pcm_24000');
     expect(request.headers).toEqual({ 'content-type': 'application/json', 'xi-api-key': 'secret' });
-    const text = '[laughs] See archive twenty-six twelve, dot, two seven seven three zero.';
+    const text = '[laughs] See the paper on calibration, which reruns the analysis.';
     expect(JSON.parse(request.body)).toEqual({
       model_id: 'eleven_v3',
       inputs: [
@@ -222,10 +228,10 @@ describe('voicing with ElevenLabs', () => {
     const texts = (parts) => parts.map(({ speech }) => speech.turns.map((t) => t.text));
     const [first, rest] = [`${'word '.repeat(300)}end.`, `${'more '.repeat(200)}end.`];
     expect(texts(long(`${first} ${rest}`))).toEqual([[first], [rest]]);
-    // The text as it is sent counts, and an ID grows when it is put in words.
-    const grown = texts(long(`[[2612.27730]] ${'word '.repeat(394)}`)).flat();
-    expect(grown.length).toBe(2);
-    expect(grown.join(' ').match(/word/g).length).toBe(394);
+    // The text as it is sent counts, and a paper mark is not sent.
+    const marked = `The fit [[2612.27730]] ${'word '.repeat(395)}end.`;
+    expect(marked.length).toBeGreaterThan(2000);
+    expect(long(marked).length).toBe(1);
     expect(lengthsOf(turnsOf(4100))).toEqual([[2000], [2000], [100]]);
     // A sound left over alone would be a request without words.
     expect(long(`${'w '.repeat(995)}done. <laugh>`).length).toBe(1);
@@ -271,7 +277,10 @@ describe('voicing with another speech service', () => {
   const lively = {
     ...chapter,
     turns: [
-      { speaker: 'A', text: '<laugh> See |right| [[2612.27730]].' },
+      {
+        speaker: 'A',
+        text: '<laugh> See the paper on calibration |right| [[2612.27730]], which reruns the analysis.',
+      },
       { speaker: 'B', text: '|Right|.' },
       { speaker: 'B', text: 'Why?' },
     ],
@@ -292,7 +301,7 @@ describe('voicing with another speech service', () => {
       {
         model: 'kokoro',
         voice: 'af_heart',
-        input: 'See archive twenty-six twelve, dot, two seven seven three zero.',
+        input: 'See the paper on calibration, which reruns the analysis.',
         response_format: 'pcm',
       },
       { model: 'kokoro', voice: 'am_michael', input: 'Why?', response_format: 'pcm' },
