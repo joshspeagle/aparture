@@ -212,6 +212,16 @@ describe('making an episode', () => {
     expect(JSON.stringify(sent('/api/check-briefing')[0].briefing)).toContain('Good night.');
   });
 
+  it('takes a model that is named in .env.local, and estimates no cost for it', async () => {
+    const notebookLMModel = 'openrouter/lab/model';
+    useAnalyzerStore.getState().setNotebookLMModel(notebookLMModel);
+    await renderCard({ notebookLMModel });
+    expect(screen.getByText(/There is no cost estimate/)).toBeInTheDocument();
+    fireEvent.click(button('Make episode'));
+    await screen.findByRole('heading', { name: 'One paper' });
+    expect(sent('/api/check-briefing')[0].provider).toBe('openrouter');
+  });
+
   it('starts once however often it is pressed, and locks the card meanwhile', async () => {
     let finish;
     server.script = () => new Promise((resolve) => (finish = resolve));

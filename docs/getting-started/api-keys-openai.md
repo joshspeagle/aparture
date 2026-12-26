@@ -59,15 +59,15 @@ If `OPENAI_API_KEY` is unset or misspelled in `.env.local`, the activity log rep
 
 You can configure each pipeline stage's model independently in Settings (see [Model selection](/concepts/model-selection)). The table below lists the recommended all-OpenAI lineup:
 
-| Stage                                   | Model         |
-| --------------------------------------- | ------------- |
-| Filter (`filterModel`)                  | `gpt-6-luna`  |
-| Scoring (`scoringModel`)                | `gpt-6.2-sol` |
-| Post-processing (`postProcessingModel`) | `gpt-6.2-sol` |
-| PDF analysis (`pdfModel`)               | `gpt-6.2-sol` |
-| Briefing (`briefingModel`)              | `gpt-6.2-sol` |
-| Quick summary (`quickSummaryModel`)     | `gpt-6-luna`  |
-| Podcast outline (`notebookLMModel`)     | `gpt-6.2-sol` |
+| Stage                                         | Model         |
+| --------------------------------------------- | ------------- |
+| Filter (`filterModel`)                        | `gpt-6-luna`  |
+| Scoring (`scoringModel`)                      | `gpt-6.2-sol` |
+| Post-processing (`postProcessingModel`)       | `gpt-6.2-sol` |
+| PDF analysis (`pdfModel`)                     | `gpt-6.2-sol` |
+| Briefing (`briefingModel`)                    | `gpt-6.2-sol` |
+| Quick summary (`quickSummaryModel`)           | `gpt-6-luna`  |
+| Podcast script or outline (`notebookLMModel`) | `gpt-6.2-sol` |
 
 ::: warning Set the Review Model too
 Stage 3.5 post-processing uses `postProcessingModel`, which stays on its Google default (`gemini-helium`) when you change the other slots. Select `gpt-6.2-sol` under **Review Model** inside **Enable Post-Processing** in Settings (or disable post-processing) so Stage 3.5 batches do not fail without a Google key.

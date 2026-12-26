@@ -39,15 +39,15 @@ If `XAI_API_KEY` is unset or misspelled, the activity log reports `no API key fo
 
 ## 5. Recommended models
 
-| Stage                                 | Model      |
-| ------------------------------------- | ---------- |
-| Filter (`filterModel`)                | `grok-4.3` |
-| Scoring (`scoringModel`)              | `grok-4.7` |
-| Review Model (`postProcessingModel`)  | `grok-4.7` |
-| PDF analysis (`pdfModel`)             | `grok-4.7` |
-| Briefing (`briefingModel`)            | `grok-4.7` |
-| Quick summaries (`quickSummaryModel`) | `grok-4.3` |
-| Discussion guide (`notebookLMModel`)  | `grok-4.7` |
+| Stage                                         | Model      |
+| --------------------------------------------- | ---------- |
+| Filter (`filterModel`)                        | `grok-4.3` |
+| Scoring (`scoringModel`)                      | `grok-4.7` |
+| Review Model (`postProcessingModel`)          | `grok-4.7` |
+| PDF analysis (`pdfModel`)                     | `grok-4.7` |
+| Briefing (`briefingModel`)                    | `grok-4.7` |
+| Quick summaries (`quickSummaryModel`)         | `grok-4.3` |
+| Podcast script or outline (`notebookLMModel`) | `grok-4.7` |
 
 xAI recommends `grok-4.7`, its most capable model, for all text work. `grok-4.3` costs less and reasons less by default. Set the Review Model as well, because it stays on `gemini-helium` when you change the other slots.
 

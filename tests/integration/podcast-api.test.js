@@ -63,6 +63,12 @@ const textReply = (text) =>
     candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }],
     usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 10 },
   });
+const NAMED_MODEL = 'openrouter/lab/model';
+const namedModelReply = (content) =>
+  ok({
+    choices: [{ message: { content }, finish_reason: 'stop' }],
+    usage: { prompt_tokens: 100, completion_tokens: 10, cost: 0.25 },
+  });
 const speechReply = (seconds) =>
   ok({
     candidates: [
@@ -234,6 +240,15 @@ describe('POST /api/podcast-script', () => {
       '# Your task: write the script',
       '# Your task: fix the script',
     ]);
+  });
+
+  it('writes with a model that is named in .env.local', async () => {
+    vi.stubEnv('OPENROUTER_API_KEY', 'k');
+    const text = JSON.stringify(plan);
+    providerPost.mockImplementation(async () => namedModelReply(text));
+    const reply = await post(scriptHandler, { ...body, model: NAMED_MODEL });
+    expect(reply.body).toMatchObject({ plan: 'THE PLAN', usage: [{ cost: 0.25 }] });
+    expect(JSON.parse(providerPost.mock.lastCall[1].body).model).toBe('lab/model');
   });
 
   it('names the missing Google key before paying for a script by another provider', async () => {
@@ -493,6 +508,20 @@ describe('POST /api/send-to-notebook', () => {
       notebookOption: 'Shorter',
     });
     expect(reply.focusPrompt).toContain('briefing.md');
+  });
+
+  it('writes the guide with a model that is named in .env.local', async () => {
+    await signIn();
+    vi.stubEnv('OPENROUTER_API_KEY', 'k');
+    vi.stubGlobal('fetch', async (url) =>
+      url.includes('oauth2')
+        ? ok({ access_token: 't', scope: 'https://www.googleapis.com/auth/notebook' })
+        : ok({ name: 'notebooks/n', state: 'ACTIVE' })
+    );
+    providerPost.mockImplementation(async () => namedModelReply('# Podcast Outline'));
+    const { status } = await post(notebookHandler, { ...body, notebookLMModel: NAMED_MODEL });
+    expect(status).toBe(200);
+    expect(JSON.parse(providerPost.mock.lastCall[1].body).model).toBe('lab/model');
   });
 
   it('stops at a missing sign-in before the guide is paid for', async () => {
