@@ -20,6 +20,7 @@ import { runInfoOf } from '../lib/analyzer/runInfo.js';
 import { postWithRetry } from '../lib/persistence/postWithRetry.js';
 import { safeSetItem } from '../lib/persistence/safeStorage.js';
 import { encodePasswordHeader } from '../lib/auth/passwordHeader.js';
+import { runLogOf, withRunLog } from '../lib/session/runLog.js';
 import { buildHotEntry, buildColdEntry } from '../lib/session/buildHotEntry.js';
 import { BLANK_PROFILE_TEMPLATE } from '../lib/profile/starterTemplates.js';
 import { useAnalyzerStore } from '../stores/analyzerStore.js';
@@ -510,6 +511,7 @@ export function useAnalyzerPersistence({
     // first render sees.
     if (parsed.results) setResults(parsed.results);
     restoreStage(parsed.results?.finalRanking);
+    if (parsed.runLog) useAnalyzerStore.setState((state) => withRunLog(state, parsed.runLog));
     if (parsed.filterResults) {
       // Legacy blob has yes/maybe/no arrays; tiered blob has only counts.
       // Either way, reset transient progress fields so a refresh mid-run
@@ -657,48 +659,75 @@ export function useAnalyzerPersistence({
   // otherwise land after the newer save and replace it.
   const coldSavesRef = useRef({ newest: 0, queue: Promise.resolve() });
 
+  const hasResults =
+    (results?.allPapers?.length ?? 0) > 0 ||
+    (results?.scoredPapers?.length ?? 0) > 0 ||
+    (results?.finalRanking?.length ?? 0) > 0 ||
+    (filterResults?.yes?.length ?? 0) > 0 ||
+    (filterResults?.maybe?.length ?? 0) > 0 ||
+    (filterResults?.no?.length ?? 0) > 0;
+  const hasStateToSave = hasResults || Boolean(password);
+
+  // Writes the hot tier and returns the session id.
+  const saveHotTier = () => {
+    // Lazy session-id allocation. Subsequent saves reuse the same id so
+    // the cold-tier file is overwritten in place rather than churning.
+    if (!sessionIdRef.current) sessionIdRef.current = generateSessionId();
+    const sessionId = sessionIdRef.current;
+
+    // Hot tier — bounded blob, safe under localStorage quota. A mid-edit
+    // '' from the Settings panel's integer inputs may be persisted here;
+    // readInitialConfig repairs it on the next load (see
+    // INTEGER_CONFIG_KEYS), so no save-side normalization is needed.
+    const hotEntry = buildHotEntry({
+      config,
+      sessionId,
+      runInfo: runInfoOf(results),
+      runLog: runLogOf(useAnalyzerStore.getState()),
+      finalRanking: results?.finalRanking,
+      filterResults,
+      processingTiming,
+      testState,
+      podcastDuration,
+      notebookLMModel,
+      notebookLMContent,
+      password,
+      isAuthenticated,
+    });
+    const ok = safeSetItem(STORAGE_KEY, JSON.stringify(hotEntry));
+    if (!ok) {
+      console.warn(
+        '[useAnalyzerPersistence] localStorage quota exceeded; analyzer state could not be persisted (in-memory state preserved for this session)'
+      );
+    }
+    return sessionId;
+  };
+  const saveHotTierRef = useRef(null);
+  useEffect(() => {
+    saveHotTierRef.current = saveHotTier;
+  });
+
+  // The run log changes more often than the results, and only the hot tier holds
+  // it. Saved on its own, a new line posts no session file, and the error of a
+  // failed post cannot start the next one.
+  const errors = useAnalyzerStore((s) => s.processing.errors);
+  const statusLog = useAnalyzerStore((s) => s.processing.statusLog);
+  const refusals = useAnalyzerStore((s) => s.refusals);
+  const skippedDueToRecaptcha = useAnalyzerStore((s) => s.skippedDueToRecaptcha);
+  const synthesisError = useAnalyzerStore((s) => s.briefingUI.synthesisError);
+  useEffect(() => {
+    if (!hasStateToSave) return undefined;
+    const timeout = setTimeout(() => saveHotTierRef.current(), SAVE_DEBOUNCE_MS);
+    return () => clearTimeout(timeout);
+  }, [hasStateToSave, errors, statusLog, refusals, skippedDueToRecaptcha, synthesisError]);
+
   const saveTimeoutRef = useRef(null);
   useEffect(() => {
-    const hasResults =
-      (results?.allPapers?.length ?? 0) > 0 ||
-      (results?.scoredPapers?.length ?? 0) > 0 ||
-      (results?.finalRanking?.length ?? 0) > 0 ||
-      (filterResults?.yes?.length ?? 0) > 0 ||
-      (filterResults?.maybe?.length ?? 0) > 0 ||
-      (filterResults?.no?.length ?? 0) > 0;
-    if (!hasResults && !password) return undefined;
+    if (!hasStateToSave) return undefined;
 
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
     saveTimeoutRef.current = setTimeout(() => {
-      // Lazy session-id allocation. Subsequent saves reuse the same id so
-      // the cold-tier file is overwritten in place rather than churning.
-      if (!sessionIdRef.current) sessionIdRef.current = generateSessionId();
-      const sessionId = sessionIdRef.current;
-
-      // Hot tier — bounded blob, safe under localStorage quota. A mid-edit
-      // '' from the Settings panel's integer inputs may be persisted here;
-      // readInitialConfig repairs it on the next load (see
-      // INTEGER_CONFIG_KEYS), so no save-side normalization is needed.
-      const hotEntry = buildHotEntry({
-        config,
-        sessionId,
-        runInfo: runInfoOf(results),
-        finalRanking: results?.finalRanking,
-        filterResults,
-        processingTiming,
-        testState,
-        podcastDuration,
-        notebookLMModel,
-        notebookLMContent,
-        password,
-        isAuthenticated,
-      });
-      const ok = safeSetItem(STORAGE_KEY, JSON.stringify(hotEntry));
-      if (!ok) {
-        console.warn(
-          '[useAnalyzerPersistence] localStorage quota exceeded; analyzer state could not be persisted (in-memory state preserved for this session)'
-        );
-      }
+      const sessionId = saveHotTierRef.current();
 
       // Cold tier — full payload, only POSTed when there's actual results
       // worth shipping to disk. Skips empty saves (password-only changes
@@ -775,6 +804,8 @@ export function useAnalyzerPersistence({
     };
   }, [
     config,
+    hasStateToSave,
+    hasResults,
     results,
     filterResults,
     processingTiming,

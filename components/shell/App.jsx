@@ -22,6 +22,7 @@ import {
 } from '../../hooks/useAnalyzerPersistence.js';
 import { useAnalyzerStore } from '../../stores/analyzerStore.js';
 import { useGateTitle } from '../../hooks/useGateTitle.js';
+import { usePipelineNotice } from '../../hooks/usePipelineNotice.js';
 import { useProfile } from '../../hooks/useProfile.js';
 import { useBriefing } from '../../hooks/useBriefing.js';
 import { buildReactionIndex, samePartition, useFeedback } from '../../hooks/useFeedback.js';
@@ -258,18 +259,15 @@ export default function App() {
   // the previous title when processing resumes or ends.
   useGateTitle(processing.stage);
   // What a reader on another page has to know about the run.
-  const isGateWaiting = processing.stage.endsWith('-review');
-  const errorCount = processing.errors.length;
-  const [seenErrorCount, setSeenErrorCount] = useState(0);
-  if (errorCount < seenErrorCount || (activeView === 'pipeline' && errorCount > seenErrorCount)) {
-    setSeenErrorCount(errorCount);
-  }
-  let pipelineNeeds = null;
-  if (activeView !== 'pipeline') {
-    if (isGateWaiting) pipelineNeeds = 'The run is waiting for your review.';
-    else if (errorCount > seenErrorCount) {
-      pipelineNeeds = `The Pipeline page shows ${errorCount === 1 ? 'an error' : `${errorCount} errors`}.`;
-    }
+  const pipelineNotice = usePipelineNotice(activeView === 'pipeline');
+
+  // Every run gets a new start time, which takes back the notice about an
+  // earlier briefing.
+  const runStart = processingTiming.startTime;
+  const [noticedRunStart, setNoticedRunStart] = useState(runStart);
+  if (runStart !== noticedRunStart) {
+    setNoticedRunStart(runStart);
+    if (runStart) setReadyBriefingId(null);
   }
 
   // MS (score-review gate) state.
@@ -347,7 +345,7 @@ export default function App() {
     setReadyBriefingId(newId);
     // The run's errors leave the view with this switch, and nobody may have been
     // at the screen while they were in it.
-    if (AUTO_SWITCH_VIEWS.has(activeView)) setSeenErrorCount(0);
+    if (AUTO_SWITCH_VIEWS.has(activeView)) pipelineNotice.announceAgain();
     // After a real briefing, maybe prepare profile proposals for the reader
     // (lib/profile/runProposalRound.js): one briefing-model call when the
     // pending feedback adds up; nothing changes until the reader accepts.
@@ -1155,7 +1153,7 @@ export default function App() {
                   width: '100%',
                   padding: '12px 16px',
                   background: 'var(--aparture-bg)',
-                  border: '1px solid var(--aparture-hairline)',
+                  border: '1px solid var(--aparture-field-border)',
                   borderRadius: '4px',
                   fontFamily: 'var(--aparture-font-sans)',
                   fontSize: 'var(--aparture-text-sm)',
@@ -1251,6 +1249,7 @@ export default function App() {
         onDeleteBriefing={handleDeleteBriefing}
         onToggleArchive={toggleArchive}
         mobileOpen={mobileSidebarOpen}
+        onMobileClose={closeMobileSidebar}
       />
 
       {/* Scrim behind the open drawer — tap to close (mobile only). */}
@@ -1274,13 +1273,13 @@ export default function App() {
               This browser holds the only copy, so keep its site data.
             </ShellNotice>
           )}
-          {pipelineNeeds && (
+          {pipelineNotice.text && (
             <ShellNotice
-              tone={isGateWaiting ? 'info' : 'danger'}
+              tone={pipelineNotice.isGate ? 'info' : 'danger'}
               actionLabel="Open Pipeline"
               onAction={() => setActiveView('pipeline')}
             >
-              {pipelineNeeds}
+              {pipelineNotice.text}
             </ShellNotice>
           )}
           {readyBriefingId !== null && briefingHistory.some((b) => b.id === readyBriefingId) && (

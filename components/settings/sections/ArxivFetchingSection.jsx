@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Checkbox from '../../ui/Checkbox.jsx';
 import Input from '../../ui/Input.jsx';
+import { focusByArrowKey } from '../../ui/arrowKeyFocus.js';
 import {
   integerInputPropsFor,
   SECTION_TITLE_STYLE,
@@ -16,6 +17,58 @@ function parseLookback(text) {
     .filter(Boolean);
   if (!parts.every((s) => /^\d+$/.test(s) && s >= 1 && s <= 365)) return null;
   return [...new Set(parts.map(Number))].sort((a, b) => a - b);
+}
+
+function Segments({ labelledBy, options, value, onSelect, disabled }) {
+  return (
+    <div
+      role="radiogroup"
+      aria-labelledby={labelledBy}
+      onKeyDown={(e) => focusByArrowKey(e)?.click()}
+      style={{
+        display: 'inline-flex',
+        border: '1px solid var(--aparture-hairline)',
+        borderRadius: '6px',
+      }}
+    >
+      {options.map((opt, idx) => {
+        const selected = opt.value === value;
+        const isFirst = idx === 0;
+        let corners = 0;
+        if (isFirst) corners = '5px 0 0 5px';
+        else if (idx === options.length - 1) corners = '0 5px 5px 0';
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            // One tab stop; the arrow keys reach the other options.
+            tabIndex={selected ? 0 : -1}
+            onClick={() => onSelect(opt.value)}
+            disabled={disabled}
+            style={{
+              padding: '6px 12px',
+              background: selected ? 'var(--aparture-accent)' : 'var(--aparture-bg)',
+              color: selected ? '#fff' : 'var(--aparture-ink)',
+              border: 'none',
+              // The corners are rounded here, because hiding the overflow of
+              // the group would also hide the focus ring.
+              borderRadius: corners,
+              borderLeft: isFirst ? 'none' : '1px solid var(--aparture-hairline)',
+              cursor: disabled ? 'not-allowed' : 'pointer',
+              fontFamily: 'var(--aparture-font-sans)',
+              fontSize: 'var(--aparture-text-sm)',
+              fontWeight: selected ? 600 : 400,
+              opacity: disabled ? 0.6 : 1,
+            }}
+          >
+            {opt.label}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 export default function ArxivFetchingSection({ config, setConfig, processing }) {
@@ -38,48 +91,17 @@ export default function ArxivFetchingSection({ config, setConfig, processing }) 
         <label id="setting-arxivIngestion-label" style={FIELD_LABEL_STYLE}>
           Ingestion Mode
         </label>
-        <div
-          role="radiogroup"
-          aria-labelledby="setting-arxivIngestion-label"
-          style={{
-            display: 'inline-flex',
-            border: '1px solid var(--aparture-hairline)',
-            borderRadius: '6px',
-            overflow: 'hidden',
-          }}
-        >
-          {[
+        <Segments
+          labelledBy="setting-arxivIngestion-label"
+          options={[
             { value: 'auto', label: 'Auto (recommended)' },
             { value: 'oai-only', label: 'OAI-PMH only' },
             { value: 'atom-only', label: 'Atom only' },
-          ].map((opt, idx) => {
-            const selected = (config.arxivIngestion ?? 'auto') === opt.value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                onClick={() => setConfig((prev) => ({ ...prev, arxivIngestion: opt.value }))}
-                disabled={processing.isRunning}
-                style={{
-                  padding: '6px 12px',
-                  background: selected ? 'var(--aparture-accent)' : 'var(--aparture-bg)',
-                  color: selected ? '#fff' : 'var(--aparture-ink)',
-                  border: 'none',
-                  borderLeft: idx === 0 ? 'none' : '1px solid var(--aparture-hairline)',
-                  cursor: processing.isRunning ? 'not-allowed' : 'pointer',
-                  fontFamily: 'var(--aparture-font-sans)',
-                  fontSize: 'var(--aparture-text-sm)',
-                  fontWeight: selected ? 600 : 400,
-                  opacity: processing.isRunning ? 0.6 : 1,
-                }}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
+          ]}
+          value={config.arxivIngestion ?? 'auto'}
+          onSelect={(value) => setConfig((prev) => ({ ...prev, arxivIngestion: value }))}
+          disabled={processing.isRunning}
+        />
         <p style={HELP_TEXT_STYLE}>
           Auto fetches from arXiv&apos;s OAI-PMH service and falls back to its Atom API on failure.
           The other options are for debugging.
@@ -89,47 +111,16 @@ export default function ArxivFetchingSection({ config, setConfig, processing }) 
         <label id="setting-arxivWindowSemantics-label" style={FIELD_LABEL_STYLE}>
           Paper Versions
         </label>
-        <div
-          role="radiogroup"
-          aria-labelledby="setting-arxivWindowSemantics-label"
-          style={{
-            display: 'inline-flex',
-            border: '1px solid var(--aparture-hairline)',
-            borderRadius: '6px',
-            overflow: 'hidden',
-          }}
-        >
-          {[
+        <Segments
+          labelledBy="setting-arxivWindowSemantics-label"
+          options={[
             { value: 'submitted-only', label: 'Submitted only' },
             { value: 'submitted-or-updated', label: 'Include updates' },
-          ].map((opt, idx) => {
-            const selected = (config.arxivWindowSemantics ?? 'submitted-only') === opt.value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                onClick={() => setConfig((prev) => ({ ...prev, arxivWindowSemantics: opt.value }))}
-                disabled={processing.isRunning}
-                style={{
-                  padding: '6px 12px',
-                  background: selected ? 'var(--aparture-accent)' : 'var(--aparture-bg)',
-                  color: selected ? '#fff' : 'var(--aparture-ink)',
-                  border: 'none',
-                  borderLeft: idx === 0 ? 'none' : '1px solid var(--aparture-hairline)',
-                  cursor: processing.isRunning ? 'not-allowed' : 'pointer',
-                  fontFamily: 'var(--aparture-font-sans)',
-                  fontSize: 'var(--aparture-text-sm)',
-                  fontWeight: selected ? 600 : 400,
-                  opacity: processing.isRunning ? 0.6 : 1,
-                }}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
+          ]}
+          value={config.arxivWindowSemantics ?? 'submitted-only'}
+          onSelect={(value) => setConfig((prev) => ({ ...prev, arxivWindowSemantics: value }))}
+          disabled={processing.isRunning}
+        />
         <p style={HELP_TEXT_STYLE}>
           Submitted only keeps papers that arXiv announces for the first time. Include updates also
           keeps new versions of older papers.

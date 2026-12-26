@@ -136,7 +136,7 @@ On your first run, skim the top group and click <span class="ui-action">Continue
 
 Stage 4 downloads, reads, and summarizes each selected PDF in parallel using a background worker pool. Because full-text PDF analysis processes tens of thousands of tokens per paper and respects arXiv's 15-second crawl delay between downloads, Stage 4 accounts for the largest share of run time, scaling with the number of selected papers, the chosen `pdfModel`, and your provider rate-limit tier.
 
-You can step away from the browser while Stage 4 runs. The progress timeline and activity log update continuously as individual papers complete, and the run continues while you use other browser tabs or other pages of Aparture. The run lives in the open page, so closing or reloading the tab ends it. A notice at the top of every other page tells you when the Pipeline page shows an error.
+You can step away from the browser while Stage 4 runs. The progress timeline and activity log update continuously as individual papers complete, and the run continues while you use other browser tabs or other pages of Aparture. The run lives in the open page, so closing or reloading the tab ends it. A notice at the top of every other page tells you when the Pipeline page shows an error or a call that a provider declined. The errors and the newest lines of the activity log are still there after a reload.
 
 ## 8. Third pause: before the briefing writes
 

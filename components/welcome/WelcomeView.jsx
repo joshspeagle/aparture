@@ -25,7 +25,6 @@ function ChecklistItem({ done, label, onOpen }) {
         style={{
           color: done ? 'var(--aparture-success-text)' : 'var(--aparture-mute)',
           fontSize: 'var(--aparture-text-xs)',
-          opacity: done ? 0.8 : 0.6,
         }}
       >
         {done ? '✓' : '○'}

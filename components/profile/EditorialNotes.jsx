@@ -220,7 +220,7 @@ export default function EditorialNotes({ notes = [], onChange, disabled = false 
                       padding: '8px 12px',
                       background: 'var(--aparture-bg)',
                       color: 'var(--aparture-ink)',
-                      border: '1px solid var(--aparture-hairline)',
+                      border: '1px solid var(--aparture-field-border)',
                       borderRadius: '4px',
                       fontFamily: 'var(--aparture-font-sans)',
                       fontSize: 'var(--aparture-text-sm)',
