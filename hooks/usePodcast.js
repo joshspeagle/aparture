@@ -131,6 +131,7 @@ export function usePodcast(entry) {
         episodeId: briefingId,
         briefing: entry.briefing,
         papers: mapFinalRankingToBriefingPapers(ranked, feedbackEvents),
+        speechModel: settings.speechModel,
         date: entry.date,
         password,
         onStatus,

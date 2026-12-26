@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   speakableId,
   toReadableText,
+  toPlainSpokenText,
   toSpokenText,
   wordsOf,
 } from '../../../lib/podcast/speakableId.js';
@@ -64,6 +65,13 @@ describe('speakableId', () => {
   it('leaves sounds to the voice and shows the reader what is said', () => {
     const text = "<laugh> So they fixed it |mm, okay| and got 6.7. <short pause> That's it.";
     expect(toSpokenText(text)).toBe(text);
+    expect(toPlainSpokenText('They fixed it |okay|, <laugh> and ran it again.')).toBe(
+      'They fixed it, and ran it again.'
+    );
+    expect(toPlainSpokenText('fixed it|okay|and ran')).toBe('fixed it and ran');
+    expect(toPlainSpokenText('|Right|. The truth, |okay|, so it works.')).toBe(
+      'The truth, so it works.'
+    );
     expect(toReadableText(text)).toBe("So they fixed it (mm, okay) and got 6.7. That's it.");
     expect(wordsOf('It is low,<sigh>and lower |no way?|.')).toBe('It is low, and lower (no way?).');
   });

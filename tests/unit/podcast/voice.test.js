@@ -81,7 +81,8 @@ const chapter = {
     { speaker: 'B', text: 'Why?' },
   ],
 };
-const options = { voices: { A: 'Kore', B: 'Charon' }, model: 'gemini-3.8-flash-tts', apiKey: 'k' };
+const service = { provider: 'google', model: 'gemini-3.8-flash-tts', apiKey: 'k' };
+const options = { voices: { A: 'Kore', B: 'Charon' }, service };
 
 const speechOf = (seconds) => ({
   content: {
@@ -178,12 +179,108 @@ describe('voiceChapter', () => {
       [speechReply({ finishReason: 'MAX_TOKENS' }), /before the speech was finished/],
       [speechReply({ finishReason: 'SAFETY' }), /declined/],
       [speechReply({ content: { parts: [] } }), /no audio/],
-      [speechReply(speechOf(0.5)), /returned 1 s of audio for a chapter of about 4 s/],
+      [speechReply(speechOf(0.5)), /Only 1 s of audio came back for about 4 s of text/],
     ]) {
       const { fetchMock, result } = attempt(reply);
       await expect(result).rejects.toThrow(message);
       expect(fetchMock).toHaveBeenCalledTimes(1);
     }
+  });
+});
+
+describe('voiceChapter with another speech service', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const own = {
+    voices: { A: 'af_heart', B: 'am_michael' },
+    service: { provider: 'own-service', baseUrl: 'http://localhost:8880/v1', model: 'kokoro' },
+  };
+  const lively = {
+    ...chapter,
+    turns: [
+      { speaker: 'A', text: '<laugh> See |right| [[2612.27730]].' },
+      { speaker: 'B', text: '|Right|.' },
+      { speaker: 'B', text: 'Why?' },
+    ],
+  };
+  const audioReply = (data, type = 'audio/pcm') =>
+    new Response(data, { headers: type ? { 'content-type': type } : {} });
+
+  it('voices one turn at a time in plain words, with a short gap between turns', async () => {
+    const fetchMock = vi.fn(async () => audioReply(tone(2)));
+    vi.stubGlobal('fetch', fetchMock);
+    const { wav, usage } = await voiceChapter(lively, own);
+
+    expect(usage).toEqual({ tokensIn: 0, tokensOut: 0 });
+    expect(readWav(wav).pcm.equals(Buffer.concat([tone(2), silence(0.3, RATE), tone(2)]))).toBe(
+      true
+    );
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(
+      Array(2).fill('http://localhost:8880/v1/audio/speech')
+    );
+    expect(fetchMock.mock.calls.map(([, request]) => JSON.parse(request.body))).toEqual([
+      {
+        model: 'kokoro',
+        voice: 'af_heart',
+        input: 'See archive twenty-six twelve, dot, two seven seven three zero.',
+        response_format: 'pcm',
+      },
+      { model: 'kokoro', voice: 'am_michael', input: 'Why?', response_format: 'pcm' },
+    ]);
+    expect(fetchMock.mock.calls[0][1].headers).not.toHaveProperty('Authorization');
+  });
+
+  it('accepts a short line that was spoken quickly', async () => {
+    vi.stubGlobal('fetch', async () => audioReply(tone(1.49)));
+    const quick = { ...chapter, turns: [{ speaker: 'A', text: 'So how do we get out of it?' }] };
+    const { wav } = await voiceChapter(quick, own);
+    expect(readWav(wav).pcm.length).toBe(tone(1.49).length);
+  });
+
+  it('sends the key when there is one', async () => {
+    const fetchMock = vi.fn(async () => audioReply(tone(2)));
+    vi.stubGlobal('fetch', fetchMock);
+    await voiceChapter(chapter, { ...own, service: { ...own.service, apiKey: 'secret' } });
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer secret');
+  });
+
+  it.each([
+    ['a WAV file', () => audioReply(buildWav(tone(2), RATE), 'audio/wav')],
+    ['no type', () => audioReply(tone(2), '')],
+    ['a stray last byte', () => audioReply(Buffer.concat([tone(2), Buffer.alloc(1)]))],
+  ])('reads %s', async (_, reply) => {
+    vi.stubGlobal('fetch', async () => reply());
+    const { wav } = await voiceChapter(chapter, own);
+    expect(readWav(wav).pcm.length).toBe(tone(2).length * 2 + silence(0.3, RATE).length);
+  });
+
+  it('keeps the rate named in the type, and refuses two rates in one chapter', async () => {
+    const at16k = () => audioReply(tone(2), 'audio/pcm; rate=16000');
+    vi.stubGlobal('fetch', async () => at16k());
+    const { wav } = await voiceChapter(chapter, own);
+    expect(readWav(wav).sampleRate).toBe(16000);
+
+    const replies = [at16k(), audioReply(tone(2))];
+    vi.stubGlobal('fetch', async () => replies.shift());
+    await expect(voiceChapter(chapter, own)).rejects.toThrow(/different sample rates/);
+  });
+
+  it.each([
+    ['a compressed format', () => audioReply('ID3', 'audio/mpeg'), /audio\/mpeg/],
+    ['nothing', () => audioReply(''), /no audio/],
+    ['a stray byte', () => audioReply('x'), /part of it is missing/],
+    ['a turn cut short', () => audioReply(tone(0.1)), /part of it is missing/],
+    ['an error', () => new Response('no such voice', { status: 400 }), /speech service.*400/],
+    [
+      'silence on the line',
+      () => {
+        throw new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } });
+      },
+      /no answer from the speech service at http:\/\/localhost:8880.*ECONNREFUSED/,
+    ],
+  ])('explains %s', async (_, reply, message) => {
+    vi.stubGlobal('fetch', async () => reply());
+    await expect(voiceChapter(chapter, own)).rejects.toThrow(message);
   });
 });
 
@@ -193,9 +290,14 @@ it('chapterKey changes with the words, the voices, and the model', () => {
   const changed = [
     chapterKey({ ...chapter, turns: chapter.turns.slice(0, 1) }, options),
     chapterKey(chapter, { ...options, voices: { A: 'Charon', B: 'Kore' } }),
-    chapterKey(chapter, { ...options, model: 'gemini-3.8-flash-lite-tts' }),
+    chapterKey(chapter, {
+      ...options,
+      service: { ...service, model: 'gemini-3.8-flash-lite-tts' },
+    }),
+    chapterKey(chapter, { ...options, service: { ...service, baseUrl: 'http://x' } }),
   ];
-  expect(new Set([key, ...changed]).size).toBe(4);
+  expect(new Set([key, ...changed]).size).toBe(5);
+  expect(chapterKey(chapter, { ...options, service: { ...service, apiKey: 'new' } })).toBe(key);
 });
 
 describe('episode cost', () => {

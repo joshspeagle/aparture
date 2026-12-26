@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import NotebookLMCard, {
   SavedEpisodeCard,
 } from '../../../components/notebooklm/NotebookLMCard.jsx';
+import EpisodePlayer from '../../../components/podcast/EpisodePlayer.jsx';
 import { useAnalyzerStore } from '../../../stores/analyzerStore.js';
 import { DEFAULT_MODEL_ID } from '../../../utils/models.js';
 
@@ -161,7 +162,24 @@ describe('making an episode', () => {
     expect(screen.queryByRole('button', { name: 'Voice this script' })).toBeNull();
     expect(button('Make the episode again')).toBeEnabled();
     // The voice choice outlives the page.
-    expect(JSON.parse(window.localStorage.getItem('aparture-podcast-voices')).B).toBe('Puck');
+    cleanup();
+    await renderCard();
+    expect(screen.getByRole('combobox', { name: 'Voice B' })).toHaveValue('Puck');
+  });
+
+  it('hands the voices to the reader’s own speech service', async () => {
+    await renderCard();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Speech model' }), {
+      target: { value: 'own-service' },
+    });
+    // Its voices are named on the server, and its price is unknown.
+    expect(screen.queryByRole('combobox', { name: /Voice/ })).toBeNull();
+    expect(screen.getByText(/speech service may charge/)).toBeInTheDocument();
+    fireEvent.click(button('Make episode'));
+    await screen.findByRole('heading', { name: 'One paper' });
+    for (const url of ['/api/podcast-script', '/api/podcast-speech']) {
+      expect(new Set(sent(url).map((b) => b.speechModel))).toEqual(new Set(['own-service']));
+    }
   });
 
   it('holds a script with unsupported claims until the reader asks for its voices', async () => {
@@ -299,6 +317,22 @@ describe('a saved episode', () => {
       'href',
       'https://arxiv.org/abs/2612.00001'
     );
+  });
+
+  it('starts afresh when the episode is made again', async () => {
+    const loads = () => requests.filter((r) => r.url.endsWith('?audio=1')).length;
+    const { rerender } = render(<EpisodePlayer episode={savedEpisode} />);
+    const first = await screen.findByLabelText('One paper');
+    rerender(<EpisodePlayer episode={{ ...savedEpisode, createdAt: '2026-12-26T12:00:00Z' }} />);
+    expect(first).not.toBeInTheDocument();
+    await screen.findByLabelText('One paper');
+    expect(loads()).toBe(2);
+  });
+
+  it('says that the cost leaves out voices of unknown price', async () => {
+    server.saved['briefing-1'] = { episode: { ...savedEpisode, speechModel: 'own-service' } };
+    render(<SavedEpisodeCard entry={entry} />);
+    expect(await screen.findByText(/for the script/)).toBeInTheDocument();
   });
 
   it('offers an unfinished script of an older briefing', async () => {

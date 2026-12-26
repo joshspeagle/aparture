@@ -6,7 +6,6 @@
 import { checkAccessPassword } from '../../lib/auth/checkAccessPassword.js';
 import { sendProviderErrorResponse } from '../../lib/llm/ProviderError.js';
 import { sendRefusalErrorResponse } from '../../lib/llm/RefusalError.js';
-import { resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
 import {
   episodeDir,
   readEpisode,
@@ -18,8 +17,9 @@ import {
   saveScript,
   withEpisodeLock,
 } from '../../lib/podcast/store.js';
+import { resolveSpeechService } from '../../lib/podcast/speechService.js';
 import { chapterKey, joinChapters, voiceChapter } from '../../lib/podcast/voiceChapter.js';
-import { DEFAULT_VOICES, SPEECH_MODELS, SPEECH_VOICES } from '../../utils/speechModels.js';
+import { DEFAULT_VOICES, OWN_SERVICE_ID, SPEECH_VOICES } from '../../utils/speechModels.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -35,14 +35,6 @@ export default async function handler(req, res) {
 
   if (!checkAccessPassword(password)) return res.status(401).json({ error: 'invalid password' });
   if (!episodeDir(episodeId)) return res.status(400).json({ error: 'invalid episodeId' });
-  if (!SPEECH_MODELS[speechModel]) {
-    return res.status(400).json({ error: `unknown speech model: ${speechModel}` });
-  }
-  if (![voices.A, voices.B].every((v) => SPEECH_VOICES.includes(v))) {
-    return res.status(400).json({ error: 'voices must name two of the supported voices' });
-  }
-  const auth = resolveRouteAuth({ password, provider: 'google' });
-  if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
 
   const voice = async () => {
     const saved = await readScript(episodeId);
@@ -59,23 +51,30 @@ export default async function handler(req, res) {
     if (saved.savedAt !== savedAt) {
       return { status: 409, body: { error: 'the script was replaced; reload the page to see it' } };
     }
-    // An episode finishes in the voices it was started with, whatever the
-    // card says by then: its finished chapters are paid for.
+    // An episode started with Google's voices finishes in them, whatever voices
+    // the card names by then: its finished chapters are paid for. Choosing
+    // another service instead voices the script there from the start.
+    const model = speechModel === OWN_SERVICE_ID ? speechModel : (saved.speechModel ?? speechModel);
+    const speech = resolveSpeechService(model, password);
+    if (!speech.ok) return { status: speech.status, body: { error: speech.error } };
     const started = {
       ...saved,
-      voices: saved.voices ?? { A: voices.A, B: voices.B },
-      speechModel: saved.speechModel ?? speechModel,
+      speechModel: model,
+      voices: speech.voices ?? saved.voices ?? { A: voices.A, B: voices.B },
     };
+    if (!speech.voices && !Object.values(started.voices).every((v) => SPEECH_VOICES.includes(v))) {
+      return { status: 400, body: { error: 'voices must name two of the supported voices' } };
+    }
     const { script, savedAt: _, ...details } = started;
     const chapter = script.chapters[index];
     if (!chapter) return { status: 400, body: { error: 'no such chapter' } };
-    const sound = { voices: started.voices, model: started.speechModel };
+    const sound = { voices: started.voices, service: speech.service };
     const keyOf = (c) => chapterKey(c, sound);
 
     if (!(await readPartUsage(episodeId, keyOf(chapter)))) {
-      const { wav, usage } = await voiceChapter(chapter, { ...sound, apiKey: auth.apiKey });
+      const { wav, usage } = await voiceChapter(chapter, sound);
       await savePart(episodeId, keyOf(chapter), wav, usage);
-      if (!saved.voices) await saveScript(episodeId, started);
+      if (!saved.voices && !speech.voices) await saveScript(episodeId, started);
     }
 
     const usages = await Promise.all(

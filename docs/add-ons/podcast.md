@@ -2,10 +2,10 @@
 
 Aparture can turn a finished briefing into a two-host audio conversation about the day's papers. The <span class="ui-action">Podcast</span> card below the latest briefing offers two routes, and you can use either one or both:
 
-| Route                       | What happens                                                                                                                                                                    | What you need                                                                                              |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| **Made by Aparture**        | A model plans, writes, and edits a script, the claims check audits it against the papers, and Google's speech models voice it. The episode plays on the card with its chapters. | `GOOGLE_AI_API_KEY`. Speech is billed to your Google account.                                              |
-| **Made in Gemini Notebook** | Aparture prepares the briefing, an outline, and the paper reports as sources, and Google's [Gemini Notebook](https://notebook.google.com) hosts discuss them.                   | A Google account. The notebook's audio is included in it, and you start the audio yourself in the browser. |
+| Route                       | What happens                                                                                                                                                                                                                            | What you need                                                                                              |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| **Made by Aparture**        | A model plans, writes, and edits a script, the claims check audits it against the papers, and Google's speech models or [a service you choose](#voices-from-another-service) voice it. The episode plays on the card with its chapters. | `GOOGLE_AI_API_KEY`, with speech billed to your Google account, or another speech service.                 |
+| **Made in Gemini Notebook** | Aparture prepares the briefing, an outline, and the paper reports as sources, and Google's [Gemini Notebook](https://notebook.google.com) hosts discuss them.                                                                           | A Google account. The notebook's audio is included in it, and you start the audio yourself in the browser. |
 
 ## Is this worth setting up?
 
@@ -22,7 +22,7 @@ Editorial notes with the **Podcast** scope reach both routes ([Editorial notes](
 
 ## Made by Aparture
 
-1. Choose a voice for each host and a speech model. The card remembers these choices in your browser and estimates what the episode will cost.
+1. Choose a speech model and, for Google's, a voice for each host. The card remembers these choices in your browser and estimates what the episode will cost.
 2. Click <span class="ui-action">Make episode</span>. Aparture writes the script, checks it, and voices it one chapter at a time. Keep the page open until the last chapter is done.
 3. Play the episode on the card, click a chapter's time to jump to it, or download the recording as a WAV file (about 29 MB for ten minutes).
 
@@ -43,11 +43,35 @@ Two checks run on every script, because a listener cannot see a citation or a fl
 
 Aparture voices the script straight away when the claims check returns <span class="verdict is-yes">NO</span> or <span class="verdict is-maybe">MAYBE</span> and the length is right. It holds the script on the card when the check finds unsupported claims, when the check or the edit cannot run, or when the script is far from the length you chose. Read the held script, then click <span class="ui-action">Voice this script</span> to go ahead or <span class="ui-action">Make episode</span> to write a new one. Any claims the check flagged stay listed with the transcript.
 
+### Voices from another service
+
+Google's voices are the default. Aparture can also use any service that accepts requests in the format of [OpenAI's speech API](https://developers.openai.com/api/reference/resources/audio/subresources/speech/methods/create) and returns raw PCM audio (24 kHz, 16-bit, mono), which includes several hosted services and models that run on your own computer.
+
+[Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) is a small open model that runs without a graphics card, and voicing with it is free. To set it up with [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI):
+
+1. Start the server with Docker:
+
+   ```bash
+   docker run -p 8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu:latest
+   ```
+
+2. Add its address to `.env.local`, and restart Aparture:
+
+   ```bash
+   APARTURE_SPEECH_URL=http://localhost:8880/v1
+   ```
+
+3. On the card, set the speech model to **Your own speech service**.
+
+For another service, also set `APARTURE_SPEECH_MODEL`, `APARTURE_SPEECH_VOICES`, and `APARTURE_SPEECH_KEY` ([Environment variables](/reference/environment#aparture-speech-url-and-its-companions)). The text of the script goes to the service at that address.
+
+These services read one line in one voice, so Aparture asks for each line separately and joins them with a short gap. Google's models read a whole chapter as a conversation. With another service, the pauses, laughs, and short reactions in the script are left out, and the hosts sound less aware of each other.
+
 ### Cost
 
-Google bills speech by the length of the audio. `gemini-3.8-flash-tts` costs about \$0.027 per minute and `gemini-3.8-flash-lite-tts` about \$0.018 per minute from January 1, 2027, and half of that until then (prices checked 2026-12-25). The script and its check are billed by the text model you selected.
+Google bills speech by the length of the audio. `gemini-3.8-flash-tts` costs about \$0.027 per minute and `gemini-3.8-flash-lite-tts` about \$0.018 per minute from January 1, 2027, and half of that until then (prices checked 2026-12-25). The script and its check are billed by the text model you selected. With another speech service, the card estimates the cost of the script alone.
 
-Aparture saves the checked script and each voiced chapter as they are finished. If a request fails or you close the page, open the briefing again and click <span class="ui-action">Voice this script</span>: chapters that are already saved are not billed again, and the rest are voiced with the voices the episode started with.
+Aparture saves the checked script and each voiced chapter as they are finished. If a request fails or you close the page, open the briefing again and click <span class="ui-action">Voice this script</span>: chapters that are already saved are not billed again, and the rest are voiced with the voices the episode started with. If you switch an unfinished episode to another speech service, or change that service's address, model, or voices, it is voiced there from the first chapter.
 
 ### Where episodes are kept
 
@@ -154,8 +178,10 @@ Because `buildFocusPrompt.js` is part of the server code, restart `npm run dev` 
 
 ## Common issues
 
-- **`no API key for google`:** The voices are Google's whichever text model writes the script. Set `GOOGLE_AI_API_KEY` in `.env.local` and restart the server.
-- **Voicing stops with `rate limited (429)`:** Google limits how many speech requests a project can make per day. Finished chapters are saved, so click <span class="ui-action">Voice this script</span> after the limit resets at midnight Pacific time.
+- **`no API key for google`:** Google's voices need its key whichever text model writes the script. Set `GOOGLE_AI_API_KEY` in `.env.local` and restart the server, or choose another speech service.
+- **`no answer from the speech service`:** Confirm that the service is running at the address in `APARTURE_SPEECH_URL`.
+- **`speech service: Not Found`:** Confirm that `APARTURE_SPEECH_URL` ends in `/v1`, or in whatever comes before `/audio/speech` in the service's own documentation.
+- **Voicing stops with `google: rate limited (429)`:** Google limits how many speech requests a project can make per day. Finished chapters are saved, so click <span class="ui-action">Voice this script</span> after the limit resets at midnight Pacific time.
 - **A name or symbol is read badly:** Add an editorial note with the **Podcast** scope that says how to pronounce it, and make the episode again.
 - **`The Gemini Notebook API is off in your Google Cloud project`:** Run the `gcloud services enable` command above and wait a few minutes for it to take effect.
 - **Google shows `This app is blocked` during the `gcloud` sign-in:** Your account may not accept the default sign-in for this permission. Google's guide to [Application Default Credentials](https://cloud.google.com/docs/authentication/troubleshoot-adc) describes signing in with your own OAuth client through `--client-id-file`. The ZIP bundle works without any of this.

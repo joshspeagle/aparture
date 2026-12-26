@@ -108,6 +108,7 @@ describe('POST /api/podcast-script', () => {
     papers,
     length: 'short',
     model: DEFAULT_MODEL_ID,
+    speechModel: 'gemini-3.8-flash-tts',
     date: '2026-12-25',
     profile: 'I study calibration.',
     podcastNotes: ['Say more about the priors.'],
@@ -237,7 +238,18 @@ describe('POST /api/podcast-script', () => {
     });
     expect(status).toBe(401);
     expect(reply.error).toContain('GOOGLE_AI_API_KEY');
+
+    // Another speech service needs its address, and no Google key.
+    const own = { ...body, model: 'claude-haiku-4.5', speechModel: 'own-service' };
+    expect((await post(scriptHandler, own)).body.error).toContain('APARTURE_SPEECH_URL');
     expect(fetchMock).not.toHaveBeenCalled();
+
+    vi.stubEnv('APARTURE_SPEECH_URL', 'http://localhost:8880/v1');
+    fetchMock.mockImplementation(async () =>
+      ok({ content: [{ type: 'text', text: 'a plan' }], stop_reason: 'end_turn', usage: {} })
+    );
+    await post(scriptHandler, own);
+    expect(fetchMock).toHaveBeenCalled();
   });
 });
 
@@ -336,9 +348,90 @@ describe('/api/podcast-speech and /api/episodes/[id]', () => {
     await put();
     await speak(0, { voices: { A: 'Puck', B: 'Leda' } });
     await speak(0);
-    const { episode } = (await speak(1)).body;
+    const { episode } = (await speak(1, { speechModel: 'gemini-3.8-flash-lite-tts' })).body;
+    expect(episode.speechModel).toBe('gemini-3.8-flash-tts');
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(episode.voices).toEqual({ A: 'Puck', B: 'Leda' });
+  });
+
+  it('makes an episode with another speech service, and no Google key', async () => {
+    vi.stubEnv('GOOGLE_AI_API_KEY', '');
+    vi.stubEnv('APARTURE_SPEECH_URL', 'http://localhost:8880/v1/');
+    fetchMock.mockImplementation(
+      async () =>
+        new Response(silence(4, 24000), { status: 200, headers: { 'content-type': 'audio/pcm' } })
+    );
+    await put();
+    vi.stubEnv('APARTURE_SPEECH_KEY', 'service-key');
+    vi.stubEnv('APARTURE_SPEECH_MODEL', 'some-model');
+    // Only the server's settings say where the script and the key go.
+    const elsewhere = {
+      baseUrl: 'http://evil.example',
+      service: { baseUrl: 'http://evil.example' },
+    };
+    const own = { ...elsewhere, speechModel: 'own-service', voices: { A: 'Kore', B: 'Charon' } };
+    expect((await speak(0, own)).body).toEqual({ episode: null });
+
+    const { episode } = (await speak(1, own)).body;
+    expect(episode).toMatchObject({
+      speechModel: 'own-service',
+      voices: { A: 'af_heart', B: 'am_michael' },
+      speechUsage: { tokensIn: 0, tokensOut: 0 },
+    });
+    const urls = fetchMock.mock.calls.map(([url]) => url);
+    expect(urls).toEqual(Array(4).fill('http://localhost:8880/v1/audio/speech'));
+    const [, request] = fetchMock.mock.calls[0];
+    expect(request.headers.Authorization).toBe('Bearer service-key');
+    expect(JSON.parse(request.body).model).toBe('some-model');
+  });
+
+  it.each(['localhost:8880/v1', 'http://user:secret@localhost:8880/v1', 'http://h/v1?key=secret'])(
+    'explains a speech address it cannot use: %s',
+    async (url) => {
+      vi.stubEnv('APARTURE_SPEECH_URL', url);
+      await put();
+      const { status, body: reply } = await speak(0, { speechModel: 'own-service' });
+      expect(status).toBe(400);
+      expect(reply.error).toMatch(/APARTURE_SPEECH_URL must look like/);
+      expect(reply.error).not.toContain('secret');
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+  );
+
+  it('moves an unfinished episode from Google to another service when asked', async () => {
+    vi.stubEnv('APARTURE_SPEECH_URL', 'http://localhost:8880/v1');
+    await put();
+    await speak(0);
+    fetchMock.mockImplementation(async () => new Response(silence(4, 24000)));
+    const own = { speechModel: 'own-service' };
+    expect((await speak(0, own)).body).toEqual({ episode: null });
+    expect((await speak(1, own)).body.episode).toMatchObject({
+      speechModel: 'own-service',
+      voices: { A: 'af_heart', B: 'am_michael' },
+    });
+  });
+
+  it('starts an unfinished episode over when the service or its voices change', async () => {
+    vi.stubEnv('APARTURE_SPEECH_URL', 'http://localhost:8880/v1');
+    vi.stubEnv('APARTURE_SPEECH_VOICES', 'one, two');
+    fetchMock.mockImplementation(async () => new Response(silence(4, 24000)));
+    const voices = () => fetchMock.mock.calls.map(([, r]) => JSON.parse(r.body).voice);
+    await put();
+    await speak(0, { speechModel: 'own-service' });
+    expect(voices()).toEqual(['one', 'two']);
+
+    vi.stubEnv('APARTURE_SPEECH_VOICES', 'three');
+    await speak(0, { speechModel: 'own-service' });
+    expect(voices().slice(2)).toEqual(['three', 'three']);
+
+    // A service that is gone does not hold the script back from Google.
+    vi.stubEnv('APARTURE_SPEECH_URL', '');
+    fetchMock.mockImplementation(async () => speechReply(4));
+    await speak(0);
+    expect((await speak(1)).body.episode).toMatchObject({
+      speechModel: 'gemini-3.8-flash-tts',
+      voices: { A: 'Kore', B: 'Charon' },
+    });
   });
 
   it('does not voice a script that replaced the one the reader saw', async () => {

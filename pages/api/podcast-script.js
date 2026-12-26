@@ -19,6 +19,7 @@ import { DEFAULT_PODCAST_LENGTH, podcastLengthInfo } from '../../lib/notebooklm/
 import { renderBriefingMarkdown } from '../../lib/notebooklm/renderBriefingMarkdown.js';
 import { MAX_CHAPTER_WORDS, SCRIPT_JSON_SCHEMA, wordBudget } from '../../lib/podcast/script.js';
 import { cleanPodcastNotes, renderListenerNotes } from '../../lib/podcast/notes.js';
+import { resolveSpeechService } from '../../lib/podcast/speechService.js';
 import { renderCheckCorpus } from '../../lib/synthesis/checkCorpus.js';
 import { MODEL_REGISTRY } from '../../utils/models.js';
 
@@ -71,7 +72,14 @@ const renderProblems = (problems) =>
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  const { step, model, password, length = DEFAULT_PODCAST_LENGTH, ...input } = req.body ?? {};
+  const {
+    step,
+    model,
+    speechModel,
+    password,
+    length = DEFAULT_PODCAST_LENGTH,
+    ...input
+  } = req.body ?? {};
   const { briefing, papers } = input;
 
   // Only the password is accepted, as in /api/podcast-speech: an episode is
@@ -92,10 +100,9 @@ export default async function handler(req, res) {
   const provider = modelCfg.provider.toLowerCase();
   const auth = resolveRouteAuth({ password, provider });
   if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
-  // The voices are Google's whichever model writes the script. Say that the
-  // key is missing before the script is paid for.
-  const speechAuth = resolveRouteAuth({ password, provider: 'google' });
-  if (!speechAuth.ok) return res.status(speechAuth.status).json({ error: speechAuth.error });
+  // Say that the voices are not set up before the script is paid for.
+  const speech = resolveSpeechService(speechModel, password);
+  if (!speech.ok) return res.status(speech.status).json({ error: speech.error });
 
   try {
     const slots = promptSlots({ ...input, length });
