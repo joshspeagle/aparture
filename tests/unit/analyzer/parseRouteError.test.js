@@ -15,6 +15,18 @@ function mockResponse({ status, body }) {
 }
 
 describe('parseRouteError', () => {
+  it('shows the message when the provider sends a plain error string (xAI)', async () => {
+    const response = mockResponse({
+      status: 400,
+      body: {
+        error: 'xai request failed (400)',
+        details: '{"code":"invalid","error":"Incorrect API key provided."}',
+        provider: 'xai',
+      },
+    });
+    await expect(parseRouteError(response)).rejects.toThrow('xai: Incorrect API key provided.');
+  });
+
   it('throws RateLimitError on 429 with retryAfterMs from body', async () => {
     let caught;
     try {

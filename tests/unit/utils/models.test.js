@@ -38,7 +38,7 @@ describe('utils/models.js — STAGE_MODELS', () => {
 
 describe('utils/models.js — per-entry required fields', () => {
   it('every registry entry has a non-empty apiId and a known provider', () => {
-    const knownProviders = new Set(['Anthropic', 'OpenAI', 'Google']);
+    const knownProviders = new Set(['Anthropic', 'OpenAI', 'Google', 'xAI']);
     for (const [id, entry] of Object.entries(MODEL_REGISTRY)) {
       expect(typeof entry.apiId, `apiId missing for "${id}"`).toBe('string');
       expect(entry.apiId.length, `apiId empty for "${id}"`).toBeGreaterThan(0);

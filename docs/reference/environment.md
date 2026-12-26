@@ -2,7 +2,7 @@
 
 Aparture reads its authentication secrets and runtime configuration flags from `.env.local` in the repository root. This file is gitignored; if you have not created it yet, follow the steps in [Install](/getting-started/install).
 
-For standard local use, you configure `ACCESS_PASSWORD` and at least one provider API key (`CLAUDE_API_KEY`, `OPENAI_API_KEY`, or `GOOGLE_AI_API_KEY`), alongside optional runtime settings (`NODE_ENV`, `ARXIV_CONTACT_EMAIL`, and `APARTURE_REPORTS_DIR`). The table below also documents test-only overrides used by the automated Vitest suite.
+For standard local use, you configure `ACCESS_PASSWORD` and at least one provider API key (`CLAUDE_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_AI_API_KEY`, or `XAI_API_KEY`), alongside optional runtime settings (`NODE_ENV`, `ARXIV_CONTACT_EMAIL`, and `APARTURE_REPORTS_DIR`). The table below also documents test-only overrides used by the automated Vitest suite.
 
 ```bash
 # .env.local (gitignored, repository root)
@@ -10,6 +10,7 @@ ACCESS_PASSWORD=change-me
 CLAUDE_API_KEY=
 OPENAI_API_KEY=
 GOOGLE_AI_API_KEY=
+XAI_API_KEY=
 
 # Optional
 # ARXIV_CONTACT_EMAIL=you@example.edu
@@ -24,9 +25,10 @@ Next.js reads `.env.local` once when the development server starts. Whenever you
 | Variable                                | Required                  | Read by                                                                                                                  | Default                                                 |
 | --------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
 | `ACCESS_PASSWORD`                       | Yes                       | Every route in `pages/api/`                                                                                              | None (unset causes every request to 401)                |
-| `CLAUDE_API_KEY`                        | At least one of the three | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                                              | Anthropic models unavailable if unset                   |
-| `OPENAI_API_KEY`                        | At least one of the three | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                                              | OpenAI models unavailable if unset                      |
-| `GOOGLE_AI_API_KEY`                     | At least one of the three | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                                              | Google models unavailable if unset                      |
+| `CLAUDE_API_KEY`                        | At least one provider key | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                                              | Anthropic models unavailable if unset                   |
+| `OPENAI_API_KEY`                        | At least one provider key | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                                              | OpenAI models unavailable if unset                      |
+| `GOOGLE_AI_API_KEY`                     | At least one provider key | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                                              | Google models unavailable if unset                      |
+| `XAI_API_KEY`                           | At least one provider key | All LLM-calling routes, via the shared `lib/llm/resolveRouteAuth.js` helper                                              | xAI models unavailable if unset                         |
 | `PORT`                                  | No                        | Next.js CLI, from the shell only                                                                                         | `3000`                                                  |
 | `NODE_ENV`                              | No                        | `lib/llm/resolveCallModelMode.js` · `pages/api/analyze-pdf.js` (test gates)                                              | `development` (set by Next)                             |
 | `ARXIV_CONTACT_EMAIL`                   | No                        | `pages/api/harvest-arxiv.js` · `fetch-arxiv.js` · `bin/aparture.mjs`                                                     | Unset (no `From` header sent)                           |
@@ -64,7 +66,7 @@ You must configure at least one LLM provider key, and you can set keys for multi
 
 Each API route resolves the key for its selected model's provider at request time; if a stage is assigned to a provider whose key is unset, that stage fails when called.
 
-API routes also accept a client-supplied provider key in the `apiKey` request body field in place of `password` to support the planned Phase 2 desktop application. The podcast routes `podcast-script`, `podcast-speech`, and `send-to-notebook` always require the password, because they save recordings on this computer or act in your Google account. Because `/api/analyze-pdf` downloads the manuscript PDF before calling the LLM, a client-supplied `apiKey` on that route must have the general form of its provider's keys if `password` is not used. Anthropic keys start with `sk-ant-` and OpenAI keys with `sk-`. A Google key can be a legacy `AIza...` key or a newer auth key, so the route accepts any string of 30 or more letters, digits, dots, hyphens, and underscores that does not start with `sk-`.
+API routes also accept a client-supplied provider key in the `apiKey` request body field in place of `password` to support the planned Phase 2 desktop application. The podcast routes `podcast-script`, `podcast-speech`, and `send-to-notebook` always require the password, because they save recordings on this computer or act in your Google account. Because `/api/analyze-pdf` downloads the manuscript PDF before calling the LLM, a client-supplied `apiKey` on that route must have the general form of its provider's keys if `password` is not used. Anthropic keys start with `sk-ant-`, OpenAI keys with `sk-`, and xAI keys with `xai-`. A Google key can be a legacy `AIza...` key or a newer auth key, so the route accepts any string of 30 or more letters, digits, dots, hyphens, and underscores that does not start with `sk-` or `xai-`.
 
 ### `CLAUDE_API_KEY`
 
@@ -88,6 +90,14 @@ Google AI Studio (Gemini) API key, used whenever a pipeline slot is set to a Gem
 
 ```bash
 GOOGLE_AI_API_KEY=your-gemini-api-key
+```
+
+### `XAI_API_KEY`
+
+xAI (Grok) API key, prefixed with `xai-`, used whenever a pipeline slot is set to a Grok model. See [xAI setup](/getting-started/api-keys-xai).
+
+```bash
+XAI_API_KEY=xai-...
 ```
 
 ## Optional

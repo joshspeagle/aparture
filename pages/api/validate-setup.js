@@ -1,7 +1,7 @@
 // Free pre-flight validation of the API setup. Unlike every other route in
 // pages/api/, this is NOT a pipeline stage and makes NO model calls: it runs
 // per-provider validation probes (Anthropic count_tokens, Google countTokens,
-// OpenAI model GET) that verify keys, model IDs, and — where the provider
+// OpenAI and xAI model GET) that verify keys, model IDs, and — where the provider
 // supports it — request syntax, without sampling any tokens.
 //
 // Body: { slots: [{slot, model}], password?, apiKey? }
@@ -9,16 +9,11 @@
 // validated against ACCESS_PASSWORD, swapped for the per-provider env key
 // via resolveApiKey. The key is never echoed back.
 
+import { PROVIDERS } from '../../lib/llm/providers.js';
 import { resolveApiKey } from '../../lib/llm/resolveApiKey.js';
 import { validateProviderSetup } from '../../lib/llm/validateSetup.js';
 import { checkRoutePassword } from '../../lib/llm/resolveRouteAuth.js';
 import { MODEL_REGISTRY } from '../../utils/models.js';
-
-const PROVIDER_ENV_LABELS = {
-  anthropic: 'CLAUDE_API_KEY',
-  google: 'GOOGLE_AI_API_KEY',
-  openai: 'OPENAI_API_KEY',
-};
 
 const PROBE_TIMEOUT_MS = 10000;
 
@@ -78,7 +73,7 @@ export default async function handler(req, res) {
         : Promise.resolve({
             ok: false,
             checks: { key: false, model: null, requestShape: null },
-            message: `No ${PROVIDER_ENV_LABELS[provider] ?? 'API'} key is set on the server.`,
+            message: `No ${PROVIDERS[provider]?.apiKeyEnv ?? 'API'} key is set on the server.`,
           });
       pairs.set(pairKey, { provider, modelApiId, promise });
     }

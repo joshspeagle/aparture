@@ -26,7 +26,9 @@ export default function App({ Component, pageProps }) {
         <title>aparture</title>
         <meta name="description" content="Bringing the arXiv into focus" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <link rel="icon" href="/favicon.ico" />
+        <link rel="icon" href="/favicon.ico" sizes="32x32" />
+        <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
       </Head>
       {/* next/font registers HASHED family names, so the original names in
           tokens.css never match the loaded fonts. Expose the hashed names as

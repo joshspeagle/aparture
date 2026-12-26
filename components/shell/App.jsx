@@ -3,7 +3,6 @@
 // Owns all state management (hooks, store, pipeline, persistence) and renders
 // a sidebar + main-area layout instead of the old vertical scroll stack.
 
-import { Lock } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isAbortError } from '../../lib/abort.js';
 import { localDateStr } from '../../lib/dates.js';
@@ -35,6 +34,7 @@ import Sidebar from './Sidebar.jsx';
 import MobileTopBar from './MobileTopBar.jsx';
 import MainArea from './MainArea.jsx';
 import ShellNotice from './ShellNotice.jsx';
+import Wordmark from './Wordmark.jsx';
 import SuggestDialog from '../profile/SuggestDialog.jsx';
 import RankedPaperCard from '../results/RankedPaperCard.jsx';
 import { briefingPaperSummary } from '../briefing/PaperCard.jsx';
@@ -1100,37 +1100,8 @@ export default function App() {
           }}
         >
           <div style={{ textAlign: 'center', marginBottom: 'var(--aparture-space-6)' }}>
-            <Lock
-              className="w-12 h-12"
-              style={{
-                margin: '0 auto var(--aparture-space-4)',
-                display: 'block',
-                color: 'var(--aparture-accent)',
-              }}
-            />
-            {/* Wordmark — same serif Ap[ar]ture treatment as the sidebar logo. */}
-            <h1
-              style={{
-                fontFamily: 'var(--aparture-font-serif)',
-                fontSize: 'var(--aparture-text-2xl)',
-                fontWeight: 700,
-                letterSpacing: '-0.01em',
-                color: 'var(--aparture-ink)',
-                marginBottom: '8px',
-              }}
-            >
-              <span>Ap</span>
-              <span
-                style={{
-                  color: 'var(--aparture-accent)',
-                  fontWeight: 700,
-                  borderBottom: '3px solid var(--aparture-accent)',
-                  paddingBottom: '2px',
-                }}
-              >
-                ar
-              </span>
-              <span>ture</span>
+            <h1 style={{ display: 'flex', justifyContent: 'center', marginBottom: '16px' }}>
+              <Wordmark height={96} />
             </h1>
             <p
               style={{

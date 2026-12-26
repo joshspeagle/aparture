@@ -1,6 +1,9 @@
-# Aparture
-
-_Aparture brings the daily arXiv listing into focus._
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/public/logo-dark.svg">
+    <img src="docs/public/logo-light.svg" alt="Aparture: bringing the arXiv into focus" width="420">
+  </picture>
+</h1>
 
 Aparture exists so a researcher can stop skimming the arXiv without worrying about missing relevant papers. You describe your research in plain English. Each run filters the day's papers against that description, reads the strongest matches in full, and writes a single briefing that connects them. Every citation is verified against the input papers before the briefing renders because fabricated references undermine trust in automated synthesis. When the pipeline misjudges a paper, you record feedback, and Aparture proposes an edit to your profile that you can accept or reject. You can run Aparture either as a local web application (`npm run dev`, using your own provider API keys in `.env.local`) or as a headless Agent Skill (`SKILL.md` paired with `node bin/aparture.mjs`, running inside Claude Code, Antigravity, or OpenAI Codex on your existing agent subscription).
 

@@ -1,4 +1,4 @@
-// Safety-classifier refusal detection across all three provider adapters,
+// Safety-classifier refusal detection in the Anthropic, Google and OpenAI adapters,
 // plus the route/client translation layer.
 //
 // The property under test throughout: a content refusal must be

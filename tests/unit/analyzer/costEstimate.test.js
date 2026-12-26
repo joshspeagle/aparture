@@ -53,6 +53,15 @@ describe('estimateStageCost', () => {
     expect(ratio('briefing', 45)).toBeCloseTo(0.25, 10);
   });
 
+  it('doubles the price of a Grok call once its prompt reaches 200K tokens', () => {
+    const cost = (tokensIn) =>
+      computeActualCost({ scoring: [{ model: 'grok-4.7', tokensIn, tokensOut: 1000 }] }).total;
+    const { inputPerMTok, outputPerMTok } = MODEL_REGISTRY['grok-4.7'];
+    const price = (tokensIn) => (tokensIn * inputPerMTok + 1000 * outputPerMTok) / 1e6;
+    expect(cost(199_999)).toBeCloseTo(price(199_999), 10);
+    expect(cost(200_000)).toBeCloseTo(2 * price(200_000), 10);
+  });
+
   it('returns null cost for a model absent from the registry', () => {
     const { cost } = estimateStageCost({
       stage: 'pdf',
