@@ -83,7 +83,8 @@ export default [
       ...react.configs.recommended.rules,
       ...reactHooks.configs.recommended.rules,
       'react/react-in-jsx-scope': 'off',
-      'react/prop-types': 'warn',
+      // React 19 ignores propTypes.
+      'react/prop-types': 'off',
       'no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       'no-console': 'off',
       'prefer-const': 'warn',
@@ -121,30 +122,6 @@ export default [
         URL: 'readonly',
         setTimeout: 'readonly',
       },
-    },
-  },
-
-  // Briefing/profile/feedback components use destructured props without propTypes (modern React convention)
-  {
-    files: [
-      'components/analyzer/**/*.jsx',
-      'components/briefing/**/*.jsx',
-      'components/profile/**/*.jsx',
-      'components/feedback/**/*.jsx',
-      'components/results/**/*.jsx',
-      'components/notebooklm/**/*.jsx',
-      'components/filter/**/*.jsx',
-      'components/run/**/*.jsx',
-      'components/score-review/**/*.jsx',
-      'components/settings/**/*.jsx',
-      'components/shell/**/*.jsx',
-      'components/ui/**/*.jsx',
-      'components/welcome/**/*.jsx',
-      'hooks/**/*.js',
-      'tests/component/**/*.jsx',
-    ],
-    rules: {
-      'react/prop-types': 'off',
     },
   },
 

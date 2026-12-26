@@ -122,7 +122,7 @@ async function migrateFromBriefings({ password, signal }) {
       signal,
     });
   } catch (err) {
-    // AbortError is the React 18 StrictMode double-mount cleanup; not worth
+    // AbortError is the React StrictMode double-mount cleanup; not worth
     // logging (noisy and benign). Anything else is a transient network glitch
     // — both are "retry later" signals.
     if (err?.name !== 'AbortError') {
