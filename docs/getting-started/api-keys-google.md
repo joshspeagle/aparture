@@ -51,7 +51,7 @@ Because Aparture's default model slots all use Google Gemini models, you can ver
 2. On the **Pipeline** page, expand **System Tests** and run the [API Setup Check](/getting-started/verify-setup#step-0-api-setup-check-free), which calls the Gemini API's free `countTokens` endpoint for each configured model to verify your key and model access before spending any tokens.
 3. Run the Dry Run followed by the [Minimal API Test](/getting-started/verify-setup).
 
-On a paid project using the default models, the five-paper test costs roughly $0.45 at list pricing. On a free-tier project it costs $0, but the test uses most of a day's requests, so the briefing step can fail with `google: rate limited (429)` (see [Free tier](#free-tier)).
+On a paid project using the default models, the five-paper test costs roughly $0.45 at list pricing. On a free-tier project it costs $0, but the test uses most of a day's requests, so the briefing step can fail with `google: You exceeded your current quota` (see [Free tier](#free-tier)).
 
 If `GOOGLE_AI_API_KEY` is unset or misspelled in `.env.local`, the activity log reports `no API key for google: set GOOGLE_AI_API_KEY in .env.local and restart the server`. If the key is malformed, revoked, or unrestricted, the log displays Google's error message directly.
 

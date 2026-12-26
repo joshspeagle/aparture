@@ -26,6 +26,9 @@
 // effectivePricing() applies it until `until` (inclusive) and falls back to
 // list price after, so cost estimates don't silently go stale.
 //
+// `longPrompt` ({above, factor}): a call whose prompt holds more than `above`
+// tokens bills all its tokens at `factor` times these prices.
+//
 // Anthropic entries only:
 // - `cachedInputPerMTok` is the price of a prompt-cache read. Anthropic
 //   reports cache reads outside input_tokens, so cost tracking adds them at
@@ -83,8 +86,6 @@ const MODELS = [
     cachedInputPerMTok: 0.1,
     description: 'Faster than Opus 5.6 at half the price, with no data retention requirement',
   },
-  // Haiku 5.5 bills $0.10/$0.50 for prompts up to 100K tokens and
-  // $0.50/$2.50 above that (LONG_PROMPT_PRICES in lib/analyzer/costEstimate.js).
   {
     id: 'claude-haiku-5.5',
     apiId: 'claude-haiku-5-5',
@@ -95,6 +96,7 @@ const MODELS = [
     inputPerMTok: 0.1,
     outputPerMTok: 0.5,
     cachedInputPerMTok: 0.01,
+    longPrompt: { above: 100_000, factor: 5 },
     description: "Anthropic's model for high-volume work such as filtering and summaries",
   },
   {
