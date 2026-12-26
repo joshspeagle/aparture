@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { buildIndexEntry } from '../lib/briefing/buildIndexEntry.js';
 import { describeFailedResponse, postWithRetry } from '../lib/persistence/postWithRetry.js';
+import { makeId } from '../lib/makeId.js';
 import { safeSetItem } from '../lib/persistence/safeStorage.js';
 import { encodePasswordHeader } from '../lib/auth/passwordHeader.js';
 import { useSharedStorage } from './useSharedStorage.js';
@@ -134,13 +135,6 @@ function persistCurrent(entry) {
   console.warn(
     '[useBriefing] localStorage quota exceeded; current briefing could not be persisted (in-memory state preserved for this session)'
   );
-}
-
-function generateId() {
-  if (typeof globalThis.crypto !== 'undefined' && globalThis.crypto.randomUUID) {
-    return globalThis.crypto.randomUUID();
-  }
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
 /** Backfill legacy entries that lack id / timestamp / archived. */
@@ -467,11 +461,19 @@ export function useBriefing({ password = '', onStored } = {}) {
       date,
       briefing,
       generationMetadata,
-      { quickSummariesById, fullReportsById, figuresById, pipelineArchive, editorQuestions } = {}
+      {
+        runId,
+        quickSummariesById,
+        fullReportsById,
+        figuresById,
+        pipelineArchive,
+        editorQuestions,
+      } = {}
     ) => {
-      const id = generateId();
+      const id = makeId();
       const entry = {
         id,
+        ...(runId ? { runId } : {}),
         date,
         timestamp: Date.now(),
         briefing,

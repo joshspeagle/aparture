@@ -249,6 +249,7 @@ describe('suggest-profile — editorial notes', () => {
   const PROFILE = 'I study simulation-based inference for galaxy surveys.';
   const FEEDBACK = [
     {
+      id: 'comment-1',
       type: 'general-comment',
       text: 'Lead each theme with the result, not the method.',
       timestamp: '2026-10-16T10:00:00Z',
@@ -271,6 +272,7 @@ describe('suggest-profile — editorial notes', () => {
             {
               id: 'n-a',
               rationale: 'The comment asks to "lead each theme with the result".',
+              evidence: ['f1', 'f7'],
               action: 'add',
               noteId: null,
               scope: 'writing',
@@ -315,6 +317,17 @@ describe('suggest-profile — editorial notes', () => {
     expect(jsonBody.changes).toEqual([]);
     expect(jsonBody.noteChanges.map((c) => c.id)).toEqual(['n-a', 'n-b']);
     expect(jsonBody.droppedNoteChanges).toBe(1);
+    // The model's handles come back as event ids. n-b has no evidence at all,
+    // like the replies saved before the field existed.
+    expect(jsonBody.noteChanges.map((c) => c.eventIds)).toEqual([['comment-1'], []]);
+  });
+
+  it('counts a retirement as room for an addition', () => {
+    const full = Array.from({ length: 12 }, (_, i) => ({ id: `s${i}`, scope: 'selection' }));
+    const add = { id: 'a', action: 'add', scope: 'selection', text: 'Better' };
+    const retire = { id: 'b', action: 'retire', noteId: 's0' };
+    expect(validateNoteChanges([add, retire], full).dropped).toBe(0);
+    expect(validateNoteChanges([add], full).dropped).toBe(1);
   });
 
   it('drops an add to a scope already at its limit', () => {

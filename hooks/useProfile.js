@@ -3,6 +3,7 @@ import { migrateFromPhase1 } from '../lib/profile/migrations.js';
 import { safeSetItem } from '../lib/persistence/safeStorage.js';
 import { localDateStr } from '../lib/dates.js';
 import { normalizeNotes } from '../lib/profile/editorialNotes.js';
+import { historyOf } from '../lib/profile/history.js';
 
 const PROFILE_KEY = 'aparture-profile';
 const MIGRATION_DISMISSED_KEY = 'aparture-migration-notice-dismissed';
@@ -35,6 +36,22 @@ function snapshotOf(profile, updatedAt) {
 
 function sameNotes(a, b) {
   return JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
+}
+
+// Puts the working text and notes from before a change at the top of the
+// history. `change` describes the change: source, rationale, counts.
+// `profileName` is the named profile that the archived text belongs to.
+function withRevision({ profile, activeProfileName }, createdAt, { rationale, ...change }) {
+  const revision = {
+    content: profile.content,
+    notes: profile.notes ?? [],
+    createdAt,
+    profileName: activeProfileName,
+    lastFeedbackCutoff: profile.lastFeedbackCutoff,
+    ...change,
+    ...(rationale ? { rationale } : {}),
+  };
+  return [revision, ...profile.revisions].slice(0, MAX_REVISIONS);
 }
 
 function clip(text) {
@@ -292,20 +309,11 @@ export function useProfile(config = {}) {
         // history with spurious entries from callers that don't de-duplicate.
         if (prev.profile.content === newContent) return prev;
         const now = Date.now();
-        const revision = {
-          content: prev.profile.content,
-          notes: prev.profile.notes ?? [],
-          createdAt: now,
-          source,
-          lastFeedbackCutoff: prev.profile.lastFeedbackCutoff,
-          ...(rationale ? { rationale } : {}),
-        };
-        const revisions = [revision, ...prev.profile.revisions].slice(0, MAX_REVISIONS);
         const nextProfile = {
           ...prev.profile,
           content: newContent,
           updatedAt: now,
-          revisions,
+          revisions: withRevision(prev, now, { source, rationale }),
         };
         return commitProfile(prev, nextProfile);
       });
@@ -321,19 +329,11 @@ export function useProfile(config = {}) {
         const notes = normalizeNotes(nextNotes);
         if (sameNotes(notes, prev.profile.notes)) return prev;
         const now = Date.now();
-        const revision = {
-          content: prev.profile.content,
-          notes: prev.profile.notes ?? [],
-          createdAt: now,
-          source,
-          lastFeedbackCutoff: prev.profile.lastFeedbackCutoff,
-          ...(rationale ? { rationale } : {}),
-        };
         const nextProfile = {
           ...prev.profile,
           notes,
           updatedAt: now,
-          revisions: [revision, ...prev.profile.revisions].slice(0, MAX_REVISIONS),
+          revisions: withRevision(prev, now, { source, rationale }),
         };
         return commitProfile(prev, nextProfile);
       });
@@ -341,9 +341,15 @@ export function useProfile(config = {}) {
     [commitProfile]
   );
 
+  // Clears what the History list shows: the entries of the active profile.
   const clearHistory = useCallback(() => {
     setState((prev) => {
-      const nextProfile = { ...prev.profile, revisions: [] };
+      const { revisions } = prev.profile;
+      const listed = new Set(historyOf(revisions, prev.activeProfileName, prev.profiles));
+      const nextProfile = {
+        ...prev.profile,
+        revisions: revisions.filter((r) => !listed.has(r)),
+      };
       persist(nextProfile);
       return { ...prev, profile: nextProfile };
     });
@@ -353,21 +359,12 @@ export function useProfile(config = {}) {
     (revisedContent, lastFeedbackCutoff, rationale) => {
       setState((prev) => {
         const now = Date.now();
-        const revision = {
-          content: prev.profile.content,
-          notes: prev.profile.notes ?? [],
-          createdAt: now,
-          source: 'suggested',
-          lastFeedbackCutoff: prev.profile.lastFeedbackCutoff,
-          rationale,
-        };
-        const revisions = [revision, ...prev.profile.revisions].slice(0, MAX_REVISIONS);
         const nextProfile = {
           ...prev.profile,
           content: revisedContent,
           updatedAt: now,
           lastFeedbackCutoff,
-          revisions,
+          revisions: withRevision(prev, now, { source: 'suggested', rationale }),
         };
         return commitProfile(prev, nextProfile);
       });
@@ -429,22 +426,17 @@ export function useProfile(config = {}) {
           persist(withMemory);
           return { ...prev, profile: withMemory };
         }
-        const revision = {
-          content: prev.profile.content,
-          notes: prev.profile.notes ?? [],
-          createdAt: now,
-          source: 'suggested',
-          lastFeedbackCutoff: prev.profile.lastFeedbackCutoff,
-          rationale: outcome.rationale,
-          acceptedCount: accepted.length,
-          rejectedCount: rejected.length,
-        };
         const nextProfile = {
           ...withMemory,
           content: nextContent,
           notes: nextNotes,
           updatedAt: now,
-          revisions: [revision, ...prev.profile.revisions].slice(0, MAX_REVISIONS),
+          revisions: withRevision(prev, now, {
+            source: 'suggested',
+            rationale: outcome.rationale,
+            acceptedCount: accepted.length,
+            rejectedCount: rejected.length,
+          }),
         };
         return commitProfile(prev, nextProfile);
       });
@@ -452,21 +444,13 @@ export function useProfile(config = {}) {
     [commitProfile, persist]
   );
 
+  // `now` is shared with useFeedback.undoIncorporation, so that reverting this
+  // revert finds the feedback that it reopened.
   const revertToRevision = useCallback(
-    (createdAt) => {
+    (createdAt, now = Date.now()) => {
       setState((prev) => {
         const target = prev.profile.revisions.find((r) => r.createdAt === createdAt);
         if (!target) return prev;
-        const now = Date.now();
-        const revertRevision = {
-          content: prev.profile.content,
-          notes: prev.profile.notes ?? [],
-          createdAt: now,
-          source: 'revert',
-          lastFeedbackCutoff: prev.profile.lastFeedbackCutoff,
-          rationale: `Reverted to the text from before the ${localDateStr(new Date(createdAt))} change`,
-        };
-        const revisions = [revertRevision, ...prev.profile.revisions].slice(0, MAX_REVISIONS);
         const nextProfile = {
           ...prev.profile,
           content: target.content,
@@ -474,7 +458,10 @@ export function useProfile(config = {}) {
           notes: target.notes ?? prev.profile.notes ?? [],
           updatedAt: now,
           lastFeedbackCutoff: target.lastFeedbackCutoff,
-          revisions,
+          revisions: withRevision(prev, now, {
+            source: 'revert',
+            rationale: `Reverted to the text from before the ${localDateStr(new Date(createdAt))} change`,
+          }),
         };
         return commitProfile(prev, nextProfile);
       });
@@ -501,23 +488,16 @@ export function useProfile(config = {}) {
 
   // Build the next working profile with `content` loaded and the outgoing
   // content archived as a 'switch' revision. No-op shape when content is equal.
-  const loadContentIntoProfile = useCallback((profile, content, rationale, notes = []) => {
+  const loadContentIntoProfile = useCallback((prev, content, rationale, notes = []) => {
+    const { profile } = prev;
     if (profile.content === content && sameNotes(profile.notes, notes)) return profile;
     const now = Date.now();
-    const revision = {
-      content: profile.content,
-      notes: profile.notes ?? [],
-      createdAt: now,
-      source: 'switch',
-      lastFeedbackCutoff: profile.lastFeedbackCutoff,
-      ...(rationale ? { rationale } : {}),
-    };
     return {
       ...profile,
       content,
       notes: normalizeNotes(notes),
       updatedAt: now,
-      revisions: [revision, ...profile.revisions].slice(0, MAX_REVISIONS),
+      revisions: withRevision(prev, now, { source: 'switch', rationale }),
     };
   }, []);
 
@@ -563,7 +543,7 @@ export function useProfile(config = {}) {
           profiles[prev.activeProfileName] = snapshotOf(prev.profile, Date.now());
         }
         const nextProfile = loadContentIntoProfile(
-          prev.profile,
+          prev,
           target.content,
           `Switched to profile "${name}"`,
           target.notes
@@ -610,7 +590,7 @@ export function useProfile(config = {}) {
         }
         const nextActive = remaining[0];
         const nextProfile = loadContentIntoProfile(
-          prev.profile,
+          prev,
           profiles[nextActive].content,
           `Deleted profile "${name}"; switched to "${nextActive}"`,
           profiles[nextActive].notes
@@ -642,11 +622,18 @@ export function useProfile(config = {}) {
         delete profiles[oldName];
         const activeProfileName =
           prev.activeProfileName === oldName ? trimmed : prev.activeProfileName;
+        const profile = {
+          ...prev.profile,
+          revisions: prev.profile.revisions.map((r) =>
+            r.profileName === oldName ? { ...r, profileName: trimmed } : r
+          ),
+        };
+        persist(profile);
         persistProfiles(profiles, activeProfileName);
-        return { ...prev, profiles, activeProfileName };
+        return { ...prev, profile, profiles, activeProfileName };
       });
     },
-    [persistProfiles]
+    [persist, persistProfiles]
   );
 
   return {

@@ -2,8 +2,11 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { openModelRequest } from '../../lib/llm/modelRequest.js';
+import { renderTemplate } from '../../lib/llm/renderTemplate.js';
 import { checkRoutePassword, resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
 import { unusableReply } from '../../lib/llm/ProviderError.js';
+import { normalizeArxivId } from '../../lib/arxiv/ids.js';
+import { verdictFromClaims } from '../../lib/synthesis/audit.js';
 import { renderCheckCorpus } from '../../lib/synthesis/checkCorpus.js';
 import { MODEL_REGISTRY } from '../../utils/models.js';
 
@@ -15,6 +18,7 @@ const CheckBriefingSchema = z.object({
     z.object({
       excerpt: z.string(),
       paperArxivId: z.string(),
+      severity: z.enum(['unsupported', 'uncertain']),
       concern: z.string(),
     })
   ),
@@ -32,16 +36,28 @@ function checkBriefingJsonSchema() {
         type: 'array',
         items: {
           type: 'object',
-          required: ['excerpt', 'paperArxivId', 'concern'],
+          required: ['excerpt', 'paperArxivId', 'severity', 'concern'],
           additionalProperties: false,
           properties: {
             excerpt: { type: 'string' },
             paperArxivId: { type: 'string' },
+            severity: { type: 'string', enum: ['unsupported', 'uncertain'] },
             concern: { type: 'string' },
           },
         },
       },
     },
+  };
+}
+
+function auditResult({ verdict, justification, flaggedClaims }) {
+  return {
+    verdict: verdictFromClaims(flaggedClaims, verdict),
+    justification,
+    flaggedClaims: flaggedClaims.map((c) => ({
+      ...c,
+      paperArxivId: normalizeArxivId(c.paperArxivId),
+    })),
   };
 }
 
@@ -101,7 +117,7 @@ function buildRepairPrompt({ originalResponse, errors }) {
     'The following validation errors were detected:',
     errors.map((e) => `- ${e}`).join('\n'),
     '',
-    'Please emit a corrected check that (a) conforms to the schema {verdict: "YES"|"MAYBE"|"NO", justification: string, flaggedClaims: [{excerpt, paperArxivId, concern}]}, (b) preserves the substance of your original audit. Respond with the corrected structured output.',
+    'Please emit a corrected check that (a) conforms to the schema {verdict: "YES"|"MAYBE"|"NO", justification: string, flaggedClaims: [{excerpt, paperArxivId, severity: "unsupported"|"uncertain", concern}]}, (b) preserves the substance of your original audit. Respond with the corrected structured output.',
   ].join('\n');
 }
 
@@ -168,9 +184,10 @@ export default async function handler(req, res) {
     const template = await fs.readFile(templatePath, 'utf8');
     // Same corpus the writer saw: untruncated full reports, scoring
     // justifications and the user's engagement (see checkCorpus.js).
-    const fullPrompt = template
-      .replace('{{briefing}}', () => renderBriefingText(briefing))
-      .replace('{{papers}}', () => renderCheckCorpus(papers));
+    const fullPrompt = renderTemplate(template, {
+      briefing: renderBriefingText(briefing),
+      papers: renderCheckCorpus(papers),
+    });
 
     // The stable cache prefix is the template text before {{briefing}} (the static
     // instructions). The variable tail is the rendered briefing + papers content.
@@ -212,11 +229,8 @@ export default async function handler(req, res) {
     // Validate
     const firstCheck = CheckBriefingSchema.safeParse(response.structured);
     if (firstCheck.success) {
-      const data = firstCheck.data;
       send(200, {
-        verdict: data.verdict,
-        justification: data.justification,
-        flaggedClaims: data.flaggedClaims,
+        ...auditResult(firstCheck.data),
         repaired: false,
       });
       return;
@@ -267,11 +281,8 @@ export default async function handler(req, res) {
       return;
     }
 
-    const data = secondCheck.data;
     send(200, {
-      verdict: data.verdict,
-      justification: data.justification,
-      flaggedClaims: data.flaggedClaims,
+      ...auditResult(secondCheck.data),
       repaired: true,
       originalValidationErrors: firstErrors,
     });

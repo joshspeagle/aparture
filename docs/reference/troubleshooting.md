@@ -457,7 +457,7 @@ The error above appears only when the model's response fails basic JSON schema p
 
 1. Open browser DevTools → Network, select the failed `synthesize` request, and inspect the response body's `details` array.
 2. Match the error detail to its fix:
-   - `references unknown arxivId` or `mentions arXiv id "…"`: The model cited an arXiv ID outside the input set; switch `briefingModel` to a stronger model.
+   - `references unknown arxivId`, `mentions arXiv id "…"`, or `cites DOI "…"`: The model cited an arXiv ID or DOI that is neither in the input set nor in an input paper's text; switch `briefingModel` to a stronger model.
    - `has no card` or `is not in any theme`: The model omitted papers from the briefing structure; retry or lower `maxDeepAnalysis`.
    - `repair callModel returned no structured output` or `model did not return structured output`: The provider failed to return valid JSON matching the schema; switch `briefingModel` to another model or provider.
 
@@ -468,13 +468,13 @@ The error above appears only when the model's response fails basic JSON schema p
 After synthesis completes, `/api/check-briefing` audits the generated briefing against the untruncated source papers and records a hallucination verdict badge in Generation details: `NO` (clean), `MAYBE` (borderline), or `YES` (unsupported claims flagged), reflected in the header as _claims checked_, _claims check flagged N claims_, or _claims check did not run_.
 
 - **`claims check did not run`:** The audit call and its automatic retry both failed (typically due to a transient provider error or rate limit), so the briefing was saved as unaudited with the error recorded in Generation details. Regenerate the briefing once the provider recovers or switch `briefingModel`.
-- **Automatic synthesis retry:** Under **Settings → Review & confirmation**, `briefingRetryOnYes` (enabled by default) and `briefingRetryOnMaybe` (disabled by default) control whether a flagged audit triggers a second synthesis pass with the flagged claims attached as retry feedback. When a retry runs, the badge displays `"(after retry)"` alongside the second audit's verdict.
+- **Automatic synthesis retry:** Under **Settings → Review & confirmation**, `briefingRetryOnYes` (enabled by default) and `briefingRetryOnMaybe` (disabled by default) control whether a flagged audit triggers a second synthesis pass with the flagged claims attached as retry feedback. Aparture keeps whichever draft has the better audit, and the badge displays `"(after retry)"` when that is the second.
 
 ::: info One retry per briefing, maximum
-Automatic synthesis retry is capped at one pass per briefing to prevent runaway token spend. If the second synthesis pass still flags claims, Aparture displays the second briefing and its audit report directly.
+Automatic synthesis retry is capped at one pass per briefing to prevent runaway token spend. If both drafts have flagged claims, Aparture displays the one with the better audit and its audit report.
 :::
 
-- **Evaluating a flagged briefing:** Expand `flaggedClaims` in Generation details to inspect the auditor's specific objections. If the flagged sentences represent reasonable cross-paper synthesis or conservative phrasing, you can read the briefing as-is; if the model invented specific numbers or methods, switch `briefingModel` to a stronger frontier model and regenerate.
+- **Evaluating a flagged briefing:** Click the warning in the briefing's header to inspect the auditor's specific objections. If the flagged sentences represent reasonable cross-paper synthesis or conservative phrasing, you can read the briefing as-is; if the model invented specific numbers or methods, switch `briefingModel` to a stronger frontier model and regenerate.
 - **Persistent audit flags across runs:** If the same `briefingModel` repeatedly triggers audit flags across multiple days, tighten the sourcing instructions in `prompts/synthesis.md` ([Prompts](/reference/prompts)).
 
 ---

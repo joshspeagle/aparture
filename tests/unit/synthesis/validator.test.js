@@ -7,6 +7,7 @@ import {
   normalizeBriefing,
   salvageBriefing,
   OTHER_PAPERS_THEME,
+  UNVERIFIED_DOI_PLACEHOLDER,
   UNVERIFIED_ID_PLACEHOLDER,
 } from '../../../lib/synthesis/validator.js';
 
@@ -199,6 +200,45 @@ describe('validateProseIds', () => {
     expect(validateProseIds(b, ids).errors).toEqual([
       'papers[2610.00001].whyMatters mentions arXiv id "2501.00042", which is not in today\'s input',
     ]);
+  });
+});
+
+describe('IDs are normalized before they are checked', () => {
+  it('keeps a card whose id carries a version or an arXiv: prefix', () => {
+    const b = goodBriefing();
+    b.papers[0] = card('2610.00001', { arxivId: '2610.00001v1', onelinePitch: 'Written.' });
+    b.papers[1] = card('2610.00002', { arxivId: 'arXiv:2610.00002' });
+    b.themes[0].paperIds = ['arXiv:2610.00001v1'];
+    const { briefing, corrections } = normalizeBriefing(b, INPUT);
+    expect(validateBriefing(briefing, INPUT)).toEqual({ ok: true, errors: [] });
+    expect(briefing.papers[0]).toMatchObject({ arxivId: '2610.00001', onelinePitch: 'Written.' });
+    expect(corrections[0]).toBe('card id "2610.00001v1" replaced with "2610.00001"');
+  });
+
+  it('rejects an invented DOI or old-style id, and salvage removes both', () => {
+    const input = INPUT.map((p) => ({ ...p, abstract: 'Data at doi:10.5281/zenodo.1234567.' }));
+    const b = goodBriefing();
+    b.themes[0].argument =
+      'Builds on astro-ph/0601001 and https://doi.org/10.1093/mnras/stz9999; data: 10.5281/zenodo.1234567.';
+    expect(validateBriefing(b, input).errors).toEqual([
+      'themes[0].argument mentions arXiv id "astro-ph/0601001", which is not in today\'s input',
+      'themes[0].argument cites DOI "10.1093/mnras/stz9999", which is not in the text of today\'s papers',
+    ]);
+    expect(salvageBriefing(b, input).briefing.themes[0].argument).toBe(
+      `Builds on ${UNVERIFIED_ID_PLACEHOLDER} and ${UNVERIFIED_DOI_PLACEHOLDER}; data: 10.5281/zenodo.1234567.`
+    );
+  });
+
+  it("accepts an id or an id-shaped number from a paper's text or the reader's comment", () => {
+    const b = goodBriefing();
+    b.papers[0].whyMatters = 'The loss falls to 1901.23456. Extends arXiv:2310.06825.';
+    b.papers[1].whyMatters = 'You compared it with 2401.01234.';
+    expect(validateBriefing(b, INPUT).errors).toHaveLength(3);
+    const input = [...INPUT];
+    input[0] = { ...INPUT[0], abstract: b.papers[0].whyMatters };
+    input[1] = { ...INPUT[1], engagement: { starred: true, comments: ['Compare 2401.01234.'] } };
+    expect(validateBriefing(b, input)).toEqual({ ok: true, errors: [] });
+    expect(salvageBriefing(b, input).actions).toEqual([]);
   });
 });
 

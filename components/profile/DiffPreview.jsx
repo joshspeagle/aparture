@@ -1,57 +1,60 @@
 import { useMemo, useState } from 'react';
 import Button from '../ui/Button.jsx';
-import { applyProposalEdit } from '../../lib/briefing/v2/validate.js';
-import { NOTE_SCOPE_INFO } from '../../lib/profile/editorialNotes.js';
-
-/**
- * Apply a single edit to text. Defensive: silently returns the original
- * text if the anchor is not found (the API-side validator should prevent this).
- *
- * @param {string} text
- * @param {{type: 'replace'|'insert'|'delete', anchor: string, content?: string}} edit
- * @returns {string}
- */
-export function applyEdit(text, edit) {
-  if (!edit || typeof edit.anchor !== 'string' || edit.anchor === '') return text;
-  return applyProposalEdit(text, edit) ?? text;
-}
-
-/**
- * Apply every change whose id is in acceptedIds to baseText. Non-overlap
- * is required (enforced server-side) so order of application doesn't
- * change the result.
- *
- * @param {string} baseText
- * @param {Array<{id: string, edit: object}>} changes
- * @param {Set<string>} acceptedIds
- * @returns {string}
- */
-export function applyAll(baseText, changes, acceptedIds) {
-  let text = baseText;
-  for (const change of changes) {
-    if (acceptedIds.has(change.id)) {
-      text = applyEdit(text, change.edit);
-    }
-  }
-  return text;
-}
+import {
+  MAX_NOTE_CHARS,
+  MAX_NOTES_PER_SCOPE,
+  NOTE_SCOPE_INFO,
+  applyNoteChanges,
+  cleanText,
+  hasRoom,
+  isNoteTooLong,
+} from '../../lib/profile/editorialNotes.js';
+import { applyEdits, locateEdit } from '../../lib/profile/textEdits.js';
 
 /**
  * Why a proposal can no longer be applied, or null when it can. Proposals are
  * kept until the reader decides, and the profile can change before that.
  */
-export function outdatedReason(change, currentProfile, notes) {
+function outdatedReason(change, currentProfile, notes) {
+  if (change.note?.action === 'add') {
+    return hasRoom(notes, change.note.scope)
+      ? null
+      : `This note cannot be added because its section already holds ${MAX_NOTES_PER_SCOPE} notes.`;
+  }
   if (change.note) {
-    return change.note.action === 'add' || notes.some((n) => n.id === change.noteId)
+    return notes.some((n) => n.id === change.noteId)
       ? null
       : 'This change cannot be applied because the note no longer exists.';
   }
-  return applyProposalEdit(currentProfile ?? '', change.edit) === null
-    ? 'This change cannot be applied because the text it refers to is no longer in your profile.'
-    : null;
+  const { problem } = locateEdit(currentProfile ?? '', change.edit);
+  if (problem === 'missing') {
+    return 'This change cannot be applied because the text it refers to is no longer in your profile.';
+  }
+  if (problem === 'repeated') {
+    return 'This change cannot be applied because the text it refers to occurs more than once in your profile.';
+  }
+  return null;
 }
 
-function OutdatedNote({ children }) {
+/**
+ * outdatedReason for every change, by id. Accepted retirements count first,
+ * because they make room for a new note.
+ */
+export function outdatedReasons(changes, acceptedIds, currentProfile, notes) {
+  const retired = changes.filter((c) => c.note?.action === 'retire' && acceptedIds.has(c.id));
+  const remaining = applyNoteChanges(
+    notes,
+    retired.map((c) => c.source)
+  );
+  return new Map(
+    changes.map((c) => [
+      c.id,
+      outdatedReason(c, currentProfile, c.note?.action === 'add' ? remaining : notes),
+    ])
+  );
+}
+
+function Warning({ children }) {
   return (
     <span
       style={{
@@ -172,7 +175,7 @@ function ChangeCard({ change, outdated, checked, onToggle }) {
         >
           {rationale}
         </div>
-        {outdated && <OutdatedNote>{outdated}</OutdatedNote>}
+        {outdated && <Warning>{outdated}</Warning>}
       </div>
     </label>
   );
@@ -186,7 +189,8 @@ const NOTE_ACTION_LABELS = {
 
 // One proposed editorial-note change: what it adds, or what it replaces.
 function NoteChangeCard({ change, before, outdated, checked, onToggle }) {
-  const { action, scope, text } = change.note ?? {};
+  const { action, scope } = change.note ?? {};
+  const text = cleanText(change.note?.text);
   const label = (NOTE_ACTION_LABELS[action] ?? (() => 'Change a note'))(scope);
   return (
     <label
@@ -231,7 +235,13 @@ function NoteChangeCard({ change, before, outdated, checked, onToggle }) {
         <span style={{ color: 'var(--aparture-mute)', fontStyle: 'italic' }}>
           {change.rationale}
         </span>
-        {outdated && <OutdatedNote>{outdated}</OutdatedNote>}
+        {isNoteTooLong(change.note?.text) && (
+          <Warning>
+            The suggested note is longer than the limit of {MAX_NOTE_CHARS} characters. It is saved
+            as shown here, without its end.
+          </Warning>
+        )}
+        {outdated && <Warning>{outdated}</Warning>}
       </div>
     </label>
   );
@@ -263,17 +273,19 @@ export default function DiffPreview({
     [noteChanges]
   );
   const allChanges = [...safeChanges, ...safeNoteChanges];
-  const reasons = new Map(allChanges.map((c) => [c.id, outdatedReason(c, currentProfile, notes)]));
+  const [selectedIds, setSelectedIds] = useState(() => new Set(allChanges.map((c) => c.id)));
+  const reasons = outdatedReasons(allChanges, selectedIds, currentProfile, notes);
   const applicable = allChanges.filter((c) => !reasons.get(c.id));
-  const [acceptedIds, setAcceptedIds] = useState(() => new Set(applicable.map((c) => c.id)));
+  const accepted = applicable.filter((c) => selectedIds.has(c.id));
+  const acceptedIds = new Set(accepted.map((c) => c.id));
 
-  const cumulative = useMemo(
-    () => applyAll(currentProfile ?? '', safeChanges, acceptedIds),
-    [currentProfile, safeChanges, acceptedIds]
+  const cumulative = applyEdits(
+    currentProfile ?? '',
+    safeChanges.filter((c) => acceptedIds.has(c.id)).map((c) => c.edit)
   );
 
   const toggle = (id) => {
-    setAcceptedIds((prev) => {
+    setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -281,18 +293,17 @@ export default function DiffPreview({
     });
   };
 
-  const selectAll = () => setAcceptedIds(new Set(applicable.map((c) => c.id)));
-  const selectNone = () => setAcceptedIds(new Set());
+  const selectAll = () => setSelectedIds(new Set(allChanges.map((c) => c.id)));
+  const selectNone = () => setSelectedIds(new Set());
 
-  const count = acceptedIds.size;
+  const count = accepted.length;
   const total = applicable.length;
   const profileCount = safeChanges.filter((c) => acceptedIds.has(c.id)).length;
   const canApply = count > 0;
 
   const handleApply = () => {
     if (!onApply) return;
-    const orderedIds = applicable.filter((c) => acceptedIds.has(c.id)).map((c) => c.id);
-    onApply({ acceptedIds: orderedIds, resultText: cumulative });
+    onApply({ acceptedIds: accepted.map((c) => c.id), resultText: cumulative });
   };
 
   // Turning every change down is a decision too: it is recorded (the

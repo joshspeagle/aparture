@@ -83,8 +83,10 @@ Write `<run>/briefing.json` with every required key present (using `null` or `[]
 The deterministic validator enforces the following structural invariants:
 
 - Every `papers[].id` belongs to the selected reading set, every `nearMisses[].id` is a triaged `YES` or `MAYBE` paper, and every identifier in `themes`, `readFirst`, and `becauseRefs` resolves.
-- Every selected paper appears in at least one theme.
+- Every paper in `selection.json`'s `read` list has a `papers` entry and appears in at least one theme. If a paper could not be read, remove it from that list.
+- Every arXiv ID and DOI in prose comes from the harvest, the reader's feedback, their profile, or the text of a paper you read. A bare number with the shape of an arXiv ID (`1302.1685`) follows the same rule unless a unit follows it.
 - Every `result.quote` matches the paper's full text verbatim after whitespace normalization, and every `figure.id` exists in that paper's extracted figure list.
+- Every number in `result.text` appears in `result.quote`. Rounding, percentages for fractions, unit prefixes, and spelled-out values are accepted. State a derived value (a ratio, a difference) as the numbers the quote gives.
 - Every proposal's `anchor` string appears verbatim in its target file (`insert` places `content` immediately after `anchor`, `replace` substitutes `content` for `anchor`, and `delete` removes `anchor`).
 - Every card's `title` matches the harvested arXiv title.
 
@@ -93,6 +95,6 @@ The deterministic validator enforces the following structural invariants:
 Once deterministic validation passes, launch one checker worker with `briefing.json`, every `reports/<id>.json` file, the extracted paper texts, and `prompts/check-briefing.md` (applying its hallucination criteria and output schema while ignoring template placeholders). The worker writes `<run>/audit.json`:
 
 - **Verdict `NO`:** Proceed directly to rendering and publication.
-- **Verdict `MAYBE` or `YES`:** Revise or remove every flagged claim (removing an unsupported detail is preferable to hedging it), re-run deterministic validation, and run a second audit pass whenever the initial verdict was `YES` or more than three claims were flagged. Because a second pass often catches scope errors that survived the first edit, resume the same checker worker so it retains the paper texts in context and list which fields changed. Before running a new audit round, rename the existing `audit.json` to `audit-round<N>.json` (`1`, `2`, and so on) so `render` can report total claims flagged and revised across all rounds.
+- **Verdict `MAYBE` or `YES`:** Revise or remove every flagged claim (removing an unsupported detail is preferable to hedging it), re-run deterministic validation, and run a second audit pass whenever the initial verdict was `YES` or more than three claims were flagged. Because a second pass often catches scope errors that survived the first edit, resume the same checker worker so it retains the paper texts in context and list which fields changed. Before running a new audit round, rename the existing `audit.json` to `audit-round<N>.json` (`1`, `2`, and so on) so `render` can report total claims flagged and revised across all rounds. When the last round is still `YES`, the page says so.
 
 Cross-paper synthesis and thematic framing in the lede and theme arguments are core editorial functions, whereas unverified factual claims about an individual paper are always treated as hallucinations.

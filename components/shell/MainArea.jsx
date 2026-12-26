@@ -1,13 +1,14 @@
 // components/shell/MainArea.jsx
 // Routes activeView to the correct content panel.
 
-import { memo } from 'react';
+import { memo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Unlock } from 'lucide-react';
 import BriefingCard from '../briefing/BriefingCard.jsx';
 import BriefingView from '../briefing/BriefingView.jsx';
 import ProposalsCard from '../profile/ProposalsCard.jsx';
 import { summarizeAudit } from '../briefing/BriefingHeader.jsx';
-import GenerationDetails from '../briefing/GenerationDetails.jsx';
+import GenerationDetails, { AUDIT_SECTION_ID } from '../briefing/GenerationDetails.jsx';
 import PipelineArchiveView from '../briefing/PipelineArchiveView.jsx';
 import Button from '../ui/Button.jsx';
 import ControlPanel from '../analyzer/ControlPanel.jsx';
@@ -28,6 +29,8 @@ import WelcomeView from '../welcome/WelcomeView.jsx';
 import PreBriefingGate from './PreBriefingGate.jsx';
 import ViewErrorBoundary from './ViewErrorBoundary.jsx';
 import { useAnalyzerStore } from '../../stores/analyzerStore.js';
+import { isTestResults } from '../../lib/analyzer/runInfo.js';
+import { isTestRunEntry } from '../../lib/briefing/buildIndexEntry.js';
 
 // Memoized below (see the default export): App subscribes to
 // high-frequency store slices (processing/statusLog, filterResults), so
@@ -42,8 +45,6 @@ function MainArea({
   onRetryLoadBriefing,
   onRemoveOrphanBriefing,
   currentBriefing,
-  quickSummariesById,
-  fullReportsById,
   results,
   feedbackEvents,
   onStar,
@@ -140,6 +141,15 @@ function MainArea({
   const skippedDueToRecaptcha = useAnalyzerStore((s) => s.skippedDueToRecaptcha);
   const refusals = useAnalyzerStore((s) => s.refusals);
 
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const showAudit = () => {
+    // The panel has to be on the page before it can be scrolled to.
+    flushSync(() => setDetailsOpen(true));
+    const section = document.getElementById(AUDIT_SECTION_ID);
+    section?.focus({ preventScroll: true });
+    section?.scrollIntoView?.({ block: 'start' });
+  };
+
   // The profile editor holds unsaved text. A committed change would replace it,
   // so the actions that change the profile are off.
   const profileDirty = draftContent !== (profile?.content ?? '');
@@ -221,7 +231,6 @@ function MainArea({
     const analysisResults = (
       <AnalysisResultsList
         results={results}
-        testState={testState}
         processing={processing}
         abstractOnlyPapers={abstractOnlyPapers}
         renderPaperCard={renderPaperCard}
@@ -251,7 +260,7 @@ function MainArea({
           <FilterResultsList
             filterResults={filterResults}
             filterSortedPapers={filterSortedPapers}
-            testState={testState}
+            isTestData={isTestResults(results)}
             processing={processing}
             onSetVerdict={onSetVerdict}
             bucketFeedbackByBucket={bucketFeedbackByBucket}
@@ -310,7 +319,6 @@ function MainArea({
 
           {/* Report download + briefing generation */}
           <DownloadReportCard
-            testState={testState}
             processingTiming={processingTiming}
             results={results}
             processing={processing}
@@ -325,7 +333,6 @@ function MainArea({
 
           <BriefingCard
             results={results}
-            testState={testState}
             synthesizing={synthesizing}
             synthesisError={synthesisError}
             briefingCheckResult={briefingCheckResult}
@@ -386,8 +393,10 @@ function MainArea({
       <div className="briefing-surface">
         <BriefingView
           briefing={entry.briefing}
-          testMode={entry.generationMetadata?.testMode ?? false}
+          testMode={isTestRunEntry(entry)}
+          samplePapers={entry.generationMetadata?.minimalTest ?? false}
           audit={summarizeAudit(entry.generationMetadata)}
+          onShowAudit={showAudit}
           editorQuestions={entry.editorQuestions ?? []}
           onAnswer={onAnswer}
           // Append T00:00:00 so the YYYY-MM-DD string parses as LOCAL midnight,
@@ -411,8 +420,8 @@ function MainArea({
             (entry.id === currentBriefing?.id ? (results?.allPapers?.length ?? 0) : null)
           }
           coverage={entry.generationMetadata?.coverage ?? null}
-          quickSummariesById={{ ...entry.quickSummariesById, ...quickSummariesById }}
-          fullReportsById={{ ...entry.fullReportsById, ...fullReportsById }}
+          quickSummariesById={entry.quickSummariesById}
+          fullReportsById={entry.fullReportsById}
           figuresById={entry.figuresById}
           feedbackEvents={feedbackEvents}
           onStar={onStar}
@@ -429,7 +438,11 @@ function MainArea({
           />
         )}
 
-        <GenerationDetails generationMetadata={entry.generationMetadata} />
+        <GenerationDetails
+          generationMetadata={entry.generationMetadata}
+          open={detailsOpen}
+          onOpenChange={setDetailsOpen}
+        />
 
         {entry.pipelineArchive && (
           <div style={{ marginTop: 'var(--aparture-space-4)' }}>
@@ -450,9 +463,6 @@ function MainArea({
             profileDirty={profileDirty}
             lastFeedbackCutoff={lastFeedbackCutoff}
             runFeedbackSavedText={runFeedbackSavedText}
-            // Run-scope feedback is bound to TODAY's date; under an archived
-            // briefing it would render today's note and stamp today's date on
-            // save. Only offer it on the current briefing.
             onRunFeedback={onRunFeedback}
             isCurrentBriefing={entry.id === currentBriefing?.id}
           />

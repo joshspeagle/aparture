@@ -81,8 +81,7 @@ export default function FeedbackPanel({
         lastFeedbackCutoff={lastFeedbackCutoff}
       />
 
-      {/* Run-scope feedback is date-bound to today's run, so an archived
-          briefing never shows (or stamps) today's run note. */}
+      {/* A run note belongs to the run that wrote this briefing. */}
       {onRunFeedback && offersRunNote && (
         <div style={{ marginBottom: 'var(--aparture-space-3, 12px)' }}>
           <ScopedCommentInput

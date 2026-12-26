@@ -275,7 +275,8 @@ const FilterResultRow = memo(function FilterResultRow({
 export default function FilterResultsList({
   filterResults,
   filterSortedPapers,
-  testState,
+  // The verdicts come from a test run.
+  isTestData = false,
   processing,
   onSetVerdict,
   bucketFeedbackByBucket,
@@ -379,7 +380,7 @@ export default function FilterResultsList({
               </span>
             )}
           </h2>
-          {testState?.dryRunInProgress && <TestModeBadge label="TEST DATA" />}
+          {isTestData && <TestModeBadge label="TEST DATA" />}
         </div>
         {/* After the run the pills re-enable. A click is recorded as feedback
             at once (App.setFilterVerdict), but nothing re-scores, so say so. */}

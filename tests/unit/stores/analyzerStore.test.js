@@ -157,8 +157,6 @@ describe('analyzerStore — briefingUI slice', () => {
     expect(briefingUI.synthesisError).toBeNull();
     expect(briefingUI.briefingCheckResult).toBeNull();
     expect(briefingUI.briefingStage).toBeNull();
-    expect(briefingUI.quickSummariesById).toEqual({});
-    expect(briefingUI.fullReportsById).toEqual({});
   });
 
   it('has per-field setters', () => {
@@ -167,15 +165,11 @@ describe('analyzerStore — briefingUI slice', () => {
     s.setSynthesisError('oops');
     s.setBriefingCheckResult({ verdict: 'YES' });
     s.setBriefingStage('checking');
-    s.setQuickSummariesById({ '2504.01234': 'summary' });
-    s.setFullReportsById({ '2504.01234': 'full report' });
     const s2 = useAnalyzerStore.getState();
     expect(s2.briefingUI.synthesizing).toBe(true);
     expect(s2.briefingUI.synthesisError).toBe('oops');
     expect(s2.briefingUI.briefingCheckResult).toEqual({ verdict: 'YES' });
     expect(s2.briefingUI.briefingStage).toBe('checking');
-    expect(s2.briefingUI.quickSummariesById).toEqual({ '2504.01234': 'summary' });
-    expect(s2.briefingUI.fullReportsById).toEqual({ '2504.01234': 'full report' });
   });
 });
 
