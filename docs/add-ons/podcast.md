@@ -71,7 +71,7 @@ These services read one line in one voice, so Aparture asks for each line separa
 
 Google bills speech by the length of the audio. `gemini-3.8-flash-tts` costs about \$0.027 per minute and `gemini-3.8-flash-lite-tts` about \$0.018 per minute from January 1, 2027, and half of that until then (prices checked 2026-12-25). The script and its check are billed by the text model you selected. With another speech service, the card estimates the cost of the script alone.
 
-Aparture saves the checked script and each voiced chapter as they are finished. If a request fails or you close the page, open the briefing again and click <span class="ui-action">Voice this script</span>: chapters that are already saved are not billed again, and the rest are voiced with the voices the episode started with. If you switch an unfinished episode to another speech service, or change that service's address, model, or voices, it is voiced there from the first chapter.
+Aparture saves the checked script and each voiced chapter as they are finished. With another speech service, it saves every line. If a request fails or you close the page, open the briefing again and click <span class="ui-action">Voice this script</span>: chapters that are already saved are not billed again, and the rest are voiced with the voices the episode started with. If you switch an unfinished episode to another speech service, or change that service's address, model, or voices, it is voiced there from the first chapter.
 
 ### Where episodes are kept
 
@@ -179,9 +179,9 @@ Because `buildFocusPrompt.js` is part of the server code, restart `npm run dev` 
 ## Common issues
 
 - **`no API key for google`:** Google's voices need its key whichever text model writes the script. Set `GOOGLE_AI_API_KEY` in `.env.local` and restart the server, or choose another speech service.
-- **`no answer from the speech service`:** Confirm that the service is running at the address in `APARTURE_SPEECH_URL`.
-- **`speech service: Not Found`:** Confirm that `APARTURE_SPEECH_URL` ends in `/v1`, or in whatever comes before `/audio/speech` in the service's own documentation.
-- **Voicing stops with `google: rate limited (429)`:** Google limits how many speech requests a project can make per day. Finished chapters are saved, so click <span class="ui-action">Voice this script</span> after the limit resets at midnight Pacific time.
+- **`speech-service: connection failed`:** Confirm that the service is running at the address in `APARTURE_SPEECH_URL`.
+- **`speech-service: Not Found`:** Confirm that `APARTURE_SPEECH_URL` ends in `/v1`, or in whatever comes before `/audio/speech` in the service's own documentation.
+- **Voicing stops with a quota message from Google:** Google limits how many speech requests a project can make per day. Finished chapters are saved, so click <span class="ui-action">Voice this script</span> after the limit resets at midnight Pacific time.
 - **A name or symbol is read badly:** Add an editorial note with the **Podcast** scope that says how to pronounce it, and make the episode again.
 - **`The Gemini Notebook API is off in your Google Cloud project`:** Run the `gcloud services enable` command above and wait a few minutes for it to take effect.
 - **Google shows `This app is blocked` during the `gcloud` sign-in:** Your account may not accept the default sign-in for this permission. Google's guide to [Application Default Credentials](https://cloud.google.com/docs/authentication/troubleshoot-adc) describes signing in with your own OAuth client through `--client-id-file`. The ZIP bundle works without any of this.

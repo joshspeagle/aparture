@@ -40,6 +40,13 @@
   height: 100vh;
 }
 
+/* Stays in view however far down the page the reader is. */
+.shell-notices {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
 .briefing-surface {
   background: var(--aparture-bg);
   max-width: 68ch;
@@ -130,6 +137,11 @@
   .shell-main {
     height: auto;
     overflow-y: visible;
+  }
+
+  /* Below the sticky top bar. */
+  .shell-notices {
+    top: 48px;
   }
 
   .briefing-surface {

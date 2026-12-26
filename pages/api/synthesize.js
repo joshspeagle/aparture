@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { callModel } from '../../lib/llm/callModel.js';
 import { resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
-import { sendProviderErrorResponse } from '../../lib/llm/ProviderError.js';
+import { sendProviderErrorResponse, unusableReply } from '../../lib/llm/ProviderError.js';
 import { sendRefusalErrorResponse } from '../../lib/llm/RefusalError.js';
 import { renderSynthesisPrompt } from '../../lib/synthesis/renderPrompt.js';
 import { renderReaderNotesSection } from '../../lib/synthesis/readerNotes.js';
@@ -15,6 +15,13 @@ import {
 import { repairBriefing } from '../../lib/synthesis/repair.js';
 import { estimateTokens, budgetPreflight } from '../../lib/llm/tokenBudget.js';
 import { MODEL_REGISTRY } from '../../utils/models.js';
+
+// A request over about 85 papers passes Next.js' default 1 MB body limit.
+export const config = {
+  api: {
+    bodyParser: { sizeLimit: '20mb' },
+  },
+};
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -140,11 +147,7 @@ export default async function handler(req, res) {
     );
 
     if (!response.structured) {
-      res.status(502).json({
-        error: 'model did not return structured output',
-        text: response.text,
-      });
-      return;
+      throw unusableReply(provider, 'model did not return structured output');
     }
 
     // Deterministic corrections first: each card's title and score come from

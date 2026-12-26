@@ -385,6 +385,33 @@ describe('useSeenPapers — migration from existing briefings', () => {
     expect(result.current.index._dedupeVersion).toBe(3);
   });
 
+  it('seals without a file that can never be read: invalid JSON, a foreign name, another shape', async () => {
+    const good = {
+      timestamp: Date.now(),
+      briefing: { papers: [{ arxivId: '2605.14205' }] },
+    };
+    const byId = {
+      good: [200, good],
+      damaged: [422, { error: 'not valid JSON' }],
+      'good (conflicted copy)': [400, { error: 'Invalid id' }],
+      shape: [200, { timestamp: Date.now(), briefing: { papers: 7 } }],
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(global, 'fetch').mockImplementation(async (url) => {
+      const u = String(url);
+      if (u.endsWith('/api/briefings')) {
+        return { ok: true, status: 200, json: async () => ({ ids: Object.keys(byId) }) };
+      }
+      const [status, body] = byId[decodeURIComponent(u.split('/').pop())];
+      return { ok: status === 200, status, json: async () => body };
+    });
+
+    const { result } = renderHook(() => useSeenPapers({ password: 'pw' }));
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(result.current.index['2605.14205']).toBeDefined();
+    expect(warn.mock.calls.filter(([m]) => /skipping unreadable/.test(m))).toHaveLength(3);
+  });
+
   it('skips migration when a v3 _dedupeVersion sentinel is already present', async () => {
     window.localStorage.setItem(
       'aparture-seen-papers-index',

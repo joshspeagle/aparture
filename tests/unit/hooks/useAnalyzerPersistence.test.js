@@ -568,6 +568,19 @@ describe('useAnalyzerPersistence — reload-time cold-tier clobber guard', () =>
     vi.useRealTimers();
   });
 
+  it('results cleared while the cold GET is in flight stay cleared', async () => {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ sessionId: 's1', password: 'pw' }));
+    let answer;
+    vi.spyOn(global, 'fetch').mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const props = makeProps();
+    const { result } = renderHook(() => useAnalyzerPersistence(props));
+    result.current.startNewSession();
+    await act(async () =>
+      answer({ ok: true, status: 200, json: async () => ({ results: { scoredPapers: [{}] } }) })
+    );
+    expect(props.setResults).not.toHaveBeenCalled();
+  });
+
   it('fresh runs (no stored blob) still save normally — gate settles synchronously on mount', async () => {
     vi.useFakeTimers();
     const props = makeProps({
@@ -797,6 +810,64 @@ describe('useAnalyzerPersistence — cold-save retry + warning', () => {
     expect(postCalls.length).toBe(3);
     expect(onColdSaveFailed).toHaveBeenCalledTimes(1);
     expect(onColdSaveFailed.mock.calls[0][0]).toMatch(/could not be saved|lost if you refresh/i);
+    vi.useRealTimers();
+  });
+
+  const withScored = (n) =>
+    makeProps({
+      results: {
+        allPapers: [],
+        scoredPapers: Array.from({ length: n }, (_, i) => ({ id: String(i) })),
+        finalRanking: [],
+      },
+    });
+
+  it('an older save never lands after a newer one', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let onDisk = null;
+    let failNext = true;
+    vi.spyOn(global, 'fetch').mockImplementation(async (url, opts) => {
+      if (failNext) {
+        failNext = false;
+        return { ok: false, status: 503, json: async () => ({}) };
+      }
+      onDisk = JSON.parse(opts.body).entry.results.scoredPapers.length;
+      return { ok: true, status: 200, json: async () => ({}) };
+    });
+    const { rerender } = renderHook((props) => useAnalyzerPersistence(props), {
+      initialProps: withScored(1),
+    });
+    // The first save fails at 400 ms and would be retried at 900 ms.
+    await act(async () => vi.advanceTimersByTimeAsync(410));
+    rerender(withScored(5));
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
+    expect(onDisk).toBe(5);
+    vi.useRealTimers();
+  });
+
+  it('a request that never settles does not hold up the next save for good', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let onDisk = null;
+    let hang = true;
+    vi.spyOn(global, 'fetch').mockImplementation(async (url, opts) => {
+      if (hang) {
+        hang = false;
+        return new Promise((_, reject) => {
+          opts.signal?.addEventListener('abort', () => reject(opts.signal.reason));
+        });
+      }
+      onDisk = JSON.parse(opts.body).entry.results.scoredPapers.length;
+      return { ok: true, status: 200, json: async () => ({}) };
+    });
+    const { rerender } = renderHook((props) => useAnalyzerPersistence(props), {
+      initialProps: withScored(1),
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(410));
+    rerender(withScored(5));
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(onDisk).toBe(5);
     vi.useRealTimers();
   });
 

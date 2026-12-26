@@ -1,8 +1,10 @@
-// Voices one chapter of the script saved for a briefing's episode. The client
-// asks for the chapters in order; the request that finds every chapter voiced
-// joins them, saves the episode, and returns it. A chapter already on disk is
+// Voices a chapter of the script saved for a briefing's episode. The client
+// asks for the chapters in order, and again for the same one while the reply says
+// `more`; the request that finds every chapter voiced joins them, saves the
+// episode, and returns it. Audio already on disk is
 // never voiced again, and neither is a finished episode.
 
+import { sleep } from '../../lib/analyzer/rateLimit.js';
 import { checkAccessPassword } from '../../lib/auth/checkAccessPassword.js';
 import { sendProviderErrorResponse } from '../../lib/llm/ProviderError.js';
 import { sendRefusalErrorResponse } from '../../lib/llm/RefusalError.js';
@@ -18,8 +20,26 @@ import {
   withEpisodeLock,
 } from '../../lib/podcast/store.js';
 import { resolveSpeechService } from '../../lib/podcast/speechService.js';
-import { chapterKey, joinChapters, voiceChapter } from '../../lib/podcast/voiceChapter.js';
+import { chapterParts, joinChapters, voicePart } from '../../lib/podcast/voiceChapter.js';
 import { DEFAULT_VOICES, OWN_SERVICE_ID, SPEECH_VOICES } from '../../utils/speechModels.js';
+
+const NOT_SAVED = 'NOT_SAVED';
+
+// A client that asks again after a failed write would pay for the audio again,
+// so the write is repeated here. A sync or virus scan can hold a file briefly.
+async function keepPaidAudio(save) {
+  for (const waitMs of [250, 1000, 4000, null]) {
+    try {
+      return await save();
+    } catch (err) {
+      if (waitMs === null) {
+        const message = `the audio could not be saved: ${err.message}`;
+        throw Object.assign(new Error(message), { code: NOT_SAVED });
+      }
+      await sleep(waitMs);
+    }
+  }
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -49,7 +69,8 @@ export default async function handler(req, res) {
     // Another tab may have replaced the script with one its reader still has
     // to look at.
     if (saved.savedAt !== savedAt) {
-      return { status: 409, body: { error: 'the script was replaced; reload the page to see it' } };
+      const error = 'the script was replaced; reload the page to see it';
+      return { status: 409, body: { error, code: 'SCRIPT_REPLACED' } };
     }
     // An episode started with Google's voices finishes in them, whatever voices
     // the card names by then: its finished chapters are paid for. Choosing
@@ -69,20 +90,27 @@ export default async function handler(req, res) {
     const chapter = script.chapters[index];
     if (!chapter) return { status: 400, body: { error: 'no such chapter' } };
     const sound = { voices: started.voices, service: speech.service };
-    const keyOf = (c) => chapterKey(c, sound);
-
-    if (!(await readPartUsage(episodeId, keyOf(chapter)))) {
-      const { wav, usage } = await voiceChapter(chapter, sound);
-      await savePart(episodeId, keyOf(chapter), wav, usage);
-      if (!saved.voices && !speech.voices) await saveScript(episodeId, started);
+    const parts = script.chapters.map((c) => chapterParts(c, sound));
+    const missing = [];
+    for (const part of parts[index]) {
+      if (!(await readPartUsage(episodeId, part.key))) missing.push(part);
     }
+    // One part per request, so that each has the client's retries to itself.
+    if (missing.length > 0) {
+      const [part] = missing;
+      const { wav, usage } = await voicePart(part, speech.service);
+      await keepPaidAudio(() => savePart(episodeId, part.key, wav, usage));
+    }
+    // After the audio, and also when a retry finds the audio already saved.
+    if (!saved.voices && !speech.voices) await saveScript(episodeId, started);
+    if (missing.length > 1) return { status: 200, body: { episode: null, more: true } };
 
-    const usages = await Promise.all(
-      script.chapters.map((c) => readPartUsage(episodeId, keyOf(c)))
-    );
+    const usages = await Promise.all(parts.flat().map(({ key }) => readPartUsage(episodeId, key)));
     if (usages.some((u) => !u)) return { status: 200, body: { episode: null } };
 
-    const wavs = await Promise.all(script.chapters.map((c) => readPartWav(episodeId, keyOf(c))));
+    const wavs = await Promise.all(
+      parts.map((chapter) => Promise.all(chapter.map(({ key }) => readPartWav(episodeId, key))))
+    );
     const { wav, starts, seconds } = joinChapters(wavs);
     const episode = {
       ...details,
@@ -107,6 +135,7 @@ export default async function handler(req, res) {
     console.error('[podcast-speech] failed:', err);
     if (sendRefusalErrorResponse(res, err)) return undefined;
     if (sendProviderErrorResponse(res, err)) return undefined;
-    return res.status(500).json({ error: err.message ?? 'speech generation failed' });
+    const { message = 'speech generation failed', code } = err;
+    return res.status(500).json({ error: message, ...(code === NOT_SAVED && { code }) });
   }
 }

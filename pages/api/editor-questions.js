@@ -5,7 +5,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { callModel } from '../../lib/llm/callModel.js';
-import { sendProviderErrorResponse } from '../../lib/llm/ProviderError.js';
+import { sendProviderErrorResponse, unusableReply } from '../../lib/llm/ProviderError.js';
 import { sendRefusalErrorResponse } from '../../lib/llm/RefusalError.js';
 import { checkRoutePassword, resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
 import {
@@ -86,8 +86,7 @@ export default async function handler(req, res) {
     );
 
     if (!response.structured) {
-      res.status(502).json({ error: 'model did not return structured output' });
-      return;
+      throw unusableReply(provider, 'model did not return structured output');
     }
 
     const allowedIds = [...papers, ...nearMisses].map((p) => p?.arxivId).filter(Boolean);

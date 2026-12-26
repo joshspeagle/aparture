@@ -615,6 +615,53 @@ describe('SuggestDialog — accept/reject/dismiss', () => {
     expect(outcome.incorporatedEventIds).toEqual([]);
   });
 
+  // Kept proposals can outlive the text they refer to.
+  const keptProposals = (changes) => ({
+    response: {
+      changes,
+      noteChanges: [
+        { id: 'note:1', rationale: 'r', noteId: 'gone', note: { action: 'retire' }, source: {} },
+      ],
+    },
+    sentEvents: baseProps.newFeedback,
+  });
+  const openKept = (changes, profile) => {
+    const onAccept = vi.fn();
+    const props = { ...baseProps, profile, preset: keptProposals(changes), onAccept };
+    const { rerender } = render(<SuggestDialog {...props} isOpen={false} />);
+    rerender(<SuggestDialog {...props} />);
+    return onAccept;
+  };
+
+  it('a change that no longer fits the profile is off, and its feedback stays pending', () => {
+    // c2 deletes "original ", which this profile no longer contains.
+    const onAccept = openKept(twoChanges.changes, 'rewritten profile text');
+    const [c1, c2, note] = screen.getAllByRole('checkbox');
+    expect(c1).toBeChecked();
+    for (const box of [c2, note]) {
+      expect(box).toBeDisabled();
+      expect(box).not.toBeChecked();
+    }
+    expect(screen.getAllByText(/This change cannot be applied because/)).toHaveLength(2);
+    fireEvent.click(screen.getByText('Select all'));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply 1 of 1 change' }));
+    const outcome = onAccept.mock.calls[0][0];
+    expect(outcome.content).toBe('rewritten profile text with added bullet');
+    expect(outcome.accepted.map((c) => c.id)).toEqual(['c1']);
+    expect(outcome.rejected).toEqual([]);
+    expect(outcome.incorporatedEventIds).not.toContain('e2');
+  });
+
+  it('proposals that no longer fit at all can be discarded without a rejection', () => {
+    const onAccept = openKept(twoChanges.changes, 'something else');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard proposals' }));
+    expect(onAccept.mock.calls[0][0]).toMatchObject({
+      kind: 'rejected',
+      rejected: [],
+      incorporatedEventIds: [],
+    });
+  });
+
   it('sends remembered rejections after the feedback events and says so (P1-5)', async () => {
     const fetchMock = respondWith({ changes: [], noChangeReason: 'covered' });
     const rejectedSuggestions = [

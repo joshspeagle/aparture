@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { heldReason, prepareEpisode } from '../../../lib/podcast/episodeClient.js';
+import { heldReason, prepareEpisode, voiceEpisode } from '../../../lib/podcast/episodeClient.js';
 import { DEFAULT_MODEL_ID } from '../../../utils/models.js';
 
 const scriptOf = (title, { words = 800, text = 'Why?' } = {}) => ({
@@ -19,7 +19,8 @@ const good = scriptOf('Good');
 const edited = scriptOf('Edited');
 const unspeakable = scriptOf('Unspeakable', { text: 'Is σ lower?' });
 const short = scriptOf('Short', { words: 20 });
-const failure = { status: 500 };
+const failure = { status: 400 }; // one that is not asked for again
+const outage = { status: 500 };
 
 let steps;
 let statuses;
@@ -36,7 +37,9 @@ function serve(...replies) {
     const usage = { tokensIn: 10, tokensOut: 1, cacheReadTok: 100 };
     if (body.step === 'plan') return Response.json({ plan: 'THE PLAN', usage });
     const reply = replies.shift();
-    if (reply === failure) return Response.json({ error: 'overloaded' }, failure);
+    if (reply === failure || reply === outage) {
+      return Response.json({ error: 'overloaded' }, reply);
+    }
     return Response.json({ script: { notes: 'A list.', ...reply }, usage });
   });
 }
@@ -117,6 +120,41 @@ describe('prepareEpisode', () => {
     expect(Boolean(lengthNote)).toBe(noted);
   });
 
+  it('asks again after a failure that can pass', async () => {
+    vi.useFakeTimers();
+    try {
+      serve(outage, good, edited);
+      const preparing = prepare();
+      await vi.runAllTimersAsync();
+      expect((await preparing).script.title).toBe('Edited');
+      expect(steps.map((s) => s.step)).toEqual(['plan', 'script', 'script', 'edit']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('saves a paid script again when the first save fails', async () => {
+    vi.useFakeTimers();
+    try {
+      serve(good, edited);
+      const answer = globalThis.fetch;
+      const saves = [];
+      vi.stubGlobal('fetch', async (url, init) => {
+        if (init.method === 'PUT' && saves.push(url) === 1) {
+          return Response.json({ error: 'the disk is busy' }, { status: 500 });
+        }
+        return answer(url, init);
+      });
+      const preparing = prepare();
+      await vi.runAllTimersAsync();
+      expect((await preparing).script).toEqual(edited);
+      expect(saves).toHaveLength(2);
+      expect(steps).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('holds a script whose edit failed until the reader has seen it', async () => {
     serve(good, failure);
     const prepared = await prepare();
@@ -129,5 +167,33 @@ describe('prepareEpisode', () => {
     await expect(prepare()).rejects.toThrow(/failed its checks.*a symbol/);
     serve(unspeakable, failure);
     await expect(prepare()).rejects.toThrow('overloaded');
+  });
+});
+
+describe('voiceEpisode', () => {
+  it('asks for the same chapter until it is done, with retries for each line', async () => {
+    vi.useFakeTimers();
+    try {
+      const line = { episode: null, more: true };
+      const limited = [{ error: 'slow down', retryAfterMs: 1000 }, { status: 429 }];
+      const replies = [[line], limited, limited, [line], limited, limited, [{ episode: null }]];
+      const asked = [];
+      vi.stubGlobal('fetch', async (_url, init) => {
+        asked.push(JSON.parse(init.body).chapter);
+        return Response.json(...(replies.shift() ?? [{ episode: {} }]));
+      });
+      const voicing = voiceEpisode({
+        episodeId: 'briefing-1',
+        prepared: { script: { chapters: [{}, {}] }, savedAt: 'now' },
+        speechModel: 'own-service',
+        onStatus: (status) => statuses.push(status),
+      });
+      await vi.runAllTimersAsync();
+      await voicing;
+      expect(asked).toEqual([0, 0, 0, 0, 0, 0, 0, 1]);
+      expect(statuses).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

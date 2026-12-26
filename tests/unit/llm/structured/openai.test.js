@@ -211,3 +211,59 @@ describe('parseOpenAIResponsesResponse message selection', () => {
     expect(out.structured).toEqual({ score: 7 });
   });
 });
+
+describe('OpenAI cut-offs and failures are named', () => {
+  it.each([
+    [
+      'a response at the output limit',
+      () =>
+        parseOpenAIResponsesResponse(
+          {
+            status: 'incomplete',
+            incomplete_details: { reason: 'max_output_tokens' },
+            output: [{ type: 'reasoning' }],
+          },
+          { expectStructured: true }
+        ),
+      /cut off \(max_output_tokens\)/,
+    ],
+    [
+      'a failed response',
+      () =>
+        parseOpenAIResponsesResponse(
+          {
+            status: 'failed',
+            error: { code: 'server_error', message: 'The model produced an error' },
+            output: [],
+          },
+          { expectStructured: true }
+        ),
+      'openai: The model produced an error',
+    ],
+  ])('%s', (_label, parse, message) => {
+    expect(parse).toThrow(message);
+  });
+
+  it('joins every text part of the answer and reports cached tokens', () => {
+    const out = parseOpenAIResponsesResponse(
+      {
+        output: [
+          {
+            type: 'message',
+            content: [
+              { type: 'output_text', text: '{"a":' },
+              { type: 'output_text', text: '1}' },
+            ],
+          },
+        ],
+        usage: {
+          input_tokens: 100,
+          output_tokens: 1,
+          input_tokens_details: { cached_tokens: 90 },
+        },
+      },
+      { expectStructured: true }
+    );
+    expect(out).toMatchObject({ structured: { a: 1 }, cacheReadTok: 90 });
+  });
+});

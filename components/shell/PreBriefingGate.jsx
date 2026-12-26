@@ -9,6 +9,7 @@
 
 import { useMemo, useState } from 'react';
 import ReviewGateBanner from '../run/ReviewGateBanner.jsx';
+import { GateDrafts } from '../run/GateDrafts.jsx';
 import GeneralCommentInput from '../feedback/GeneralCommentInput.jsx';
 import AnalyzedExpander from './AnalyzedExpander.jsx';
 import { estimateRunCost, formatUsd } from '../../lib/analyzer/costEstimate.js';
@@ -69,62 +70,64 @@ export default function PreBriefingGate({
   };
 
   return (
-    <section style={{ display: 'flex', flexDirection: 'column', gap: 'var(--aparture-space-4)' }}>
-      <ReviewGateBanner
-        title="Analysis complete — review before briefing"
-        description="Review results and add stars/dismissals before generating your briefing."
-        continueLabel="Continue to briefing →"
-        onContinue={onContinueAfterReview}
-        onSkipRemaining={onSkipRemainingGates}
-      >
-        {costLine && (
-          <div
-            style={{
-              fontSize: 'var(--aparture-text-xs)',
-              color: 'var(--aparture-mute)',
-              marginBottom: 'var(--aparture-space-2, 8px)',
-            }}
-          >
-            {costLine}
-          </div>
+    <GateDrafts>
+      <section style={{ display: 'flex', flexDirection: 'column', gap: 'var(--aparture-space-4)' }}>
+        <ReviewGateBanner
+          title="Analysis complete — review before briefing"
+          description="Review results and add stars/dismissals before generating your briefing."
+          continueLabel="Continue to briefing →"
+          onContinue={onContinueAfterReview}
+          onSkipRemaining={onSkipRemainingGates}
+        >
+          {costLine && (
+            <div
+              style={{
+                fontSize: 'var(--aparture-text-xs)',
+                color: 'var(--aparture-mute)',
+                marginBottom: 'var(--aparture-space-2, 8px)',
+              }}
+            >
+              {costLine}
+            </div>
+          )}
+          {/* Per-round free-text feedback lives inside the banner, matching the
+              score-review gate's scoped-feedback placement. The note is tagged
+              origin 'pre-briefing': briefingClient sends today's notes to the
+              briefing writer as editorial instructions (it used to be saved as
+              a plain general comment the synthesizer never saw), and they
+              still feed Suggest like any general comment. */}
+          <GeneralCommentInput onSave={handleSaveNote} placeholder={PRE_BRIEFING_PLACEHOLDER} />
+          {savedNotes.length > 0 && (
+            <div
+              data-testid="pre-briefing-saved-notes"
+              role="status"
+              style={{
+                marginTop: 'var(--aparture-space-2, 8px)',
+                fontSize: 'var(--aparture-text-xs)',
+                color: 'var(--aparture-mute)',
+              }}
+            >
+              <div>Sent to the briefing writer with this run:</div>
+              <ul style={{ margin: '4px 0 0 0', paddingLeft: '18px' }}>
+                {savedNotes.map((note, i) => (
+                  <li key={i} style={{ fontStyle: 'italic' }}>
+                    &ldquo;{note}&rdquo;
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </ReviewGateBanner>
+        {children}
+        {results.allAnalyzedPapers && (
+          <AnalyzedExpander
+            allAnalyzedPapers={results.allAnalyzedPapers}
+            finalRanking={results.finalRanking ?? []}
+            renderPaperCard={renderPaperCard}
+            onPromotePaper={onPromotePaper}
+          />
         )}
-        {/* Per-round free-text feedback lives inside the banner, matching the
-            score-review gate's scoped-feedback placement. The note is tagged
-            origin 'pre-briefing': briefingClient sends today's notes to the
-            briefing writer as editorial instructions (it used to be saved as
-            a plain general comment the synthesizer never saw), and they
-            still feed Suggest like any general comment. */}
-        <GeneralCommentInput onSave={handleSaveNote} placeholder={PRE_BRIEFING_PLACEHOLDER} />
-        {savedNotes.length > 0 && (
-          <div
-            data-testid="pre-briefing-saved-notes"
-            role="status"
-            style={{
-              marginTop: 'var(--aparture-space-2, 8px)',
-              fontSize: 'var(--aparture-text-xs)',
-              color: 'var(--aparture-mute)',
-            }}
-          >
-            <div>Sent to the briefing writer with this run:</div>
-            <ul style={{ margin: '4px 0 0 0', paddingLeft: '18px' }}>
-              {savedNotes.map((note, i) => (
-                <li key={i} style={{ fontStyle: 'italic' }}>
-                  &ldquo;{note}&rdquo;
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </ReviewGateBanner>
-      {children}
-      {results.allAnalyzedPapers && (
-        <AnalyzedExpander
-          allAnalyzedPapers={results.allAnalyzedPapers}
-          finalRanking={results.finalRanking ?? []}
-          renderPaperCard={renderPaperCard}
-          onPromotePaper={onPromotePaper}
-        />
-      )}
-    </section>
+      </section>
+    </GateDrafts>
   );
 }

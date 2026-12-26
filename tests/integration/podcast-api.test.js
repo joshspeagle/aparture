@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { providerPost } from '../../lib/llm/providerPost.js';
 import scriptHandler from '../../pages/api/podcast-script.js';
 import speechHandler from '../../pages/api/podcast-speech.js';
 import episodeHandler from '../../pages/api/episodes/[id].js';
@@ -9,6 +10,8 @@ import notebookHandler from '../../pages/api/send-to-notebook.js';
 import { encodePasswordHeader } from '../../lib/auth/passwordHeader.js';
 import { buildWav, silence } from '../../lib/podcast/wav.js';
 import { DEFAULT_MODEL_ID } from '../../utils/models.js';
+
+vi.mock('../../lib/llm/providerPost.js', () => ({ providerPost: vi.fn() }));
 
 let dir;
 
@@ -124,7 +127,7 @@ describe('POST /api/podcast-script', () => {
     const prompts = {};
     for (const [step, input] of Object.entries(STEPS)) {
       const fetchMock = vi.fn(async () => textReply(JSON.stringify(plan)));
-      vi.stubGlobal('fetch', fetchMock);
+      providerPost.mockImplementation(fetchMock);
       const { status, body: reply } = await post(scriptHandler, { ...body, step, ...input });
       expect(status).toBe(200);
       expect(reply).toEqual({
@@ -152,33 +155,37 @@ describe('POST /api/podcast-script', () => {
 
   it('says nothing about problems when the draft has none', async () => {
     const fetchMock = vi.fn(async () => textReply(JSON.stringify(script)));
-    vi.stubGlobal('fetch', fetchMock);
+    providerPost.mockImplementation(fetchMock);
     await post(scriptHandler, { ...body, step: 'edit', draft: script, problems: [] });
     expect(fetchMock.mock.calls[0][1].body).not.toContain('Code checked the draft');
   });
 
-  it('waits out a short limit instead of losing the steps before it', async () => {
-    const details = [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '0s' }];
-    const limited = {
+  it('says whether a limit from the provider can be waited out', async () => {
+    const limited = (details) => async () => ({
       ok: false,
       status: 429,
       headers: new Headers(),
       text: async () => JSON.stringify({ error: { details } }),
-    };
-    const replies = [limited, textReply(JSON.stringify(plan))];
-    vi.stubGlobal('fetch', async () => replies.shift());
-    expect((await post(scriptHandler, body)).status).toBe(200);
+    });
+    const wait = { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '23s' };
+    providerPost.mockImplementation(limited([wait]));
+    expect(await post(scriptHandler, body)).toMatchObject({
+      status: 429,
+      body: { retryAfterMs: 23_000 },
+    });
+    providerPost.mockImplementation(limited([wait, { violations: [{ quotaId: 'PerDay' }] }]));
+    expect((await post(scriptHandler, body)).body.code).toBe('QUOTA_EXHAUSTED');
   });
 
   it('refuses an unknown step, a step without its input, and an empty plan', async () => {
     const fetchMock = vi.fn(async () => textReply(JSON.stringify({ ...plan, notes: ' ' })));
-    vi.stubGlobal('fetch', fetchMock);
+    providerPost.mockImplementation(fetchMock);
     for (const step of [undefined, 'common', '../synthesis', 'script', 'edit']) {
       expect((await post(scriptHandler, { ...body, step })).status).toBe(400);
     }
     expect(fetchMock).not.toHaveBeenCalled();
     const { status, body: reply } = await post(scriptHandler, body);
-    expect(status).toBe(500);
+    expect(status).toBe(502);
     expect(reply.error).toContain('no plan');
   });
 
@@ -196,7 +203,7 @@ describe('POST /api/podcast-script', () => {
         },
       })
     );
-    vi.stubGlobal('fetch', fetchMock);
+    providerPost.mockImplementation(fetchMock);
     for (const [step, input] of Object.entries(STEPS)) {
       const { body: reply } = await post(scriptHandler, {
         ...body,
@@ -212,8 +219,7 @@ describe('POST /api/podcast-script', () => {
       });
     }
     const requests = fetchMock.mock.calls.map(([, r]) => JSON.parse(r.body));
-    const [{ messages, output_config, max_tokens }] = requests;
-    expect(max_tokens).toBe(32_000);
+    const [{ messages, output_config }] = requests;
     expect(messages[0].content[0].cache_control).toEqual({ type: 'ephemeral' });
     expect(messages[0].content[0].text).toContain('A full report.');
     for (const request of requests) {
@@ -231,7 +237,7 @@ describe('POST /api/podcast-script', () => {
     vi.stubEnv('GOOGLE_AI_API_KEY', '');
     vi.stubEnv('CLAUDE_API_KEY', 'k');
     const fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
+    providerPost.mockImplementation(fetchMock);
     const { status, body: reply } = await post(scriptHandler, {
       ...body,
       model: 'claude-haiku-4.5',
@@ -284,6 +290,13 @@ describe('/api/podcast-speech and /api/episodes/[id]', () => {
     });
   const speak = (chapterIndex, change) =>
     post(speechHandler, { ...body, chapter: chapterIndex, ...change });
+  // As the client does: again while the reply says that lines are left.
+  const speakAll = async (chapterIndex, change) => {
+    let reply;
+    do reply = await speak(chapterIndex, change);
+    while (reply.body.more);
+    return reply;
+  };
   const failed = async () => ({
     ok: false,
     status: 400,
@@ -294,7 +307,7 @@ describe('/api/podcast-speech and /api/episodes/[id]', () => {
 
   beforeEach(() => {
     fetchMock = vi.fn(async () => speechReply(4));
-    vi.stubGlobal('fetch', fetchMock);
+    providerPost.mockImplementation(fetchMock);
   });
 
   it('keeps a script, voices it one chapter at a time, and serves the episode', async () => {
@@ -370,16 +383,17 @@ describe('/api/podcast-speech and /api/episodes/[id]', () => {
       service: { baseUrl: 'http://evil.example' },
     };
     const own = { ...elsewhere, speechModel: 'own-service', voices: { A: 'Kore', B: 'Charon' } };
-    expect((await speak(0, own)).body).toEqual({ episode: null });
+    expect((await speakAll(0, own)).body).toEqual({ episode: null });
 
-    const { episode } = (await speak(1, own)).body;
+    const { episode } = (await speakAll(1, own)).body;
     expect(episode).toMatchObject({
       speechModel: 'own-service',
       voices: { A: 'af_heart', B: 'am_michael' },
       speechUsage: { tokensIn: 0, tokensOut: 0 },
     });
     const urls = fetchMock.mock.calls.map(([url]) => url);
-    expect(urls).toEqual(Array(4).fill('http://localhost:8880/v1/audio/speech'));
+    // Both chapters end on the same line, which is voiced once.
+    expect(urls).toEqual(Array(3).fill('http://localhost:8880/v1/audio/speech'));
     const [, request] = fetchMock.mock.calls[0];
     expect(request.headers.Authorization).toBe('Bearer service-key');
     expect(JSON.parse(request.body).model).toBe('some-model');
@@ -390,7 +404,7 @@ describe('/api/podcast-speech and /api/episodes/[id]', () => {
     async (url) => {
       vi.stubEnv('APARTURE_SPEECH_URL', url);
       await put();
-      const { status, body: reply } = await speak(0, { speechModel: 'own-service' });
+      const { status, body: reply } = await speakAll(0, { speechModel: 'own-service' });
       expect(status).toBe(400);
       expect(reply.error).toMatch(/APARTURE_SPEECH_URL must look like/);
       expect(reply.error).not.toContain('secret');
@@ -404,11 +418,24 @@ describe('/api/podcast-speech and /api/episodes/[id]', () => {
     await speak(0);
     fetchMock.mockImplementation(async () => new Response(silence(4, 24000)));
     const own = { speechModel: 'own-service' };
-    expect((await speak(0, own)).body).toEqual({ episode: null });
-    expect((await speak(1, own)).body.episode).toMatchObject({
+    expect((await speakAll(0, own)).body).toEqual({ episode: null });
+    expect((await speakAll(1, own)).body.episode).toMatchObject({
       speechModel: 'own-service',
       voices: { A: 'af_heart', B: 'am_michael' },
     });
+  });
+
+  it('voices one line per request, and keeps those done when a later one fails', async () => {
+    vi.stubEnv('APARTURE_SPEECH_URL', 'http://localhost:8880/v1');
+    const own = { speechModel: 'own-service' };
+    const audio = async () => new Response(silence(4, 24000));
+    await put();
+    fetchMock.mockImplementationOnce(audio).mockImplementationOnce(failed);
+    expect((await speak(0, own)).body).toEqual({ episode: null, more: true });
+    expect((await speak(0, own)).status).toBe(400);
+    fetchMock.mockImplementation(audio);
+    expect((await speak(0, own)).body).toEqual({ episode: null });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it('starts an unfinished episode over when the service or its voices change', async () => {
@@ -417,11 +444,11 @@ describe('/api/podcast-speech and /api/episodes/[id]', () => {
     fetchMock.mockImplementation(async () => new Response(silence(4, 24000)));
     const voices = () => fetchMock.mock.calls.map(([, r]) => JSON.parse(r.body).voice);
     await put();
-    await speak(0, { speechModel: 'own-service' });
+    await speakAll(0, { speechModel: 'own-service' });
     expect(voices()).toEqual(['one', 'two']);
 
     vi.stubEnv('APARTURE_SPEECH_VOICES', 'three');
-    await speak(0, { speechModel: 'own-service' });
+    await speakAll(0, { speechModel: 'own-service' });
     expect(voices().slice(2)).toEqual(['three', 'three']);
 
     // A service that is gone does not hold the script back from Google.
@@ -434,10 +461,49 @@ describe('/api/podcast-speech and /api/episodes/[id]', () => {
     });
   });
 
+  it('records the voices on a retry when saving them failed the first time', async () => {
+    await put();
+    const { rename } = fs;
+    let failures = 1;
+    vi.spyOn(fs, 'rename').mockImplementation((from, to) =>
+      to.endsWith('script.json') && failures-- > 0
+        ? Promise.reject(new Error('EBUSY'))
+        : rename(from, to)
+    );
+    const voices = { A: 'Puck', B: 'Leda' };
+    expect((await speak(0, { voices })).status).toBe(500);
+    expect((await speak(0, { voices })).status).toBe(200);
+    expect((await speak(1)).body.episode.voices).toEqual(voices);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('does not voice a script that replaced the one the reader saw', async () => {
     await put({ savedAt: '2026-12-25T13:00:00.000Z' });
-    expect((await speak(0)).status).toBe(409);
+    expect(await speak(0)).toMatchObject({ status: 409, body: { code: 'SCRIPT_REPLACED' } });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('repeats a failed save itself, and never has the client pay for the audio again', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      await put();
+      const rename = vi.spyOn(fs, 'rename').mockRejectedValueOnce(new Error('EBUSY'));
+      const saved = speak(0);
+      await vi.waitFor(() => expect(rename).toHaveBeenCalled());
+      await vi.runAllTimersAsync();
+      expect((await saved).status).toBe(200);
+
+      rename.mockRejectedValue(new Error('ENOSPC'));
+      const lost = speak(1);
+      let reply;
+      lost.then((r) => (reply = r));
+      while (!reply) await vi.runAllTimersAsync();
+      expect(reply).toMatchObject({ status: 500, body: { code: 'NOT_SAVED' } });
+      expect(reply.body.error).toContain('ENOSPC');
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps a new script waiting until a chapter in progress is saved', async () => {
@@ -522,11 +588,11 @@ describe('POST /api/send-to-notebook', () => {
       if (url.includes('oauth2')) {
         return ok({ access_token: 't', scope: 'https://www.googleapis.com/auth/notebook' });
       }
-      if (url.includes('generativelanguage')) return textReply('# Podcast Outline');
       if (url.endsWith('/v1/notebooks')) return ok({ name: 'notebooks/n' });
       added.push(JSON.parse(request.body).display_name);
       return ok({ name: 'notebooks/n/sources/s', state: 'ACTIVE' });
     });
+    providerPost.mockImplementation(async () => textReply('# Podcast Outline'));
     const { status, body: reply } = await post(notebookHandler, body);
     expect(status).toBe(200);
     expect(added).toHaveLength(4);
@@ -543,8 +609,10 @@ describe('POST /api/send-to-notebook', () => {
     vi.stubEnv('GOOGLE_APPLICATION_CREDENTIALS', path.join(dir, 'none.json'));
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
+    providerPost.mockReset();
     const { status, body: reply } = await post(notebookHandler, body);
     expect(status).toBe(400);
+    expect(providerPost).not.toHaveBeenCalled();
     expect(reply.code).toBe('NOTEBOOK_SETUP');
     expect(reply.error).toContain('gcloud auth application-default login');
     expect(fetchMock).not.toHaveBeenCalled();

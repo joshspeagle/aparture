@@ -1,4 +1,5 @@
 import { callModel } from '../../lib/llm/callModel.js';
+import { correctBatchRows, readBatchRows } from '../../lib/llm/batchRows.js';
 import { extractParsed } from '../../lib/llm/structured/extractParsed.js';
 import { loadRubricPrompt, buildRetryPrompt } from '../../lib/llm/loadRubricPrompt.js';
 import { sendProviderErrorResponse } from '../../lib/llm/ProviderError.js';
@@ -8,7 +9,7 @@ import { createUsageAccumulator } from '../../lib/llm/usageAccumulator.js';
 import { DEFAULT_MODEL_ID, MODEL_REGISTRY } from '../../utils/models.js';
 
 // Object-rooted schema (OpenAI strict json_schema rejects top-level arrays).
-// Portable subset only; value constraints enforced in validateRescoreResponse.
+// Portable subset only; rowErrors enforces the value constraints.
 function rescoreResponseJsonSchema() {
   return {
     type: 'object',
@@ -33,53 +34,18 @@ function rescoreResponseJsonSchema() {
   };
 }
 
-function validateRescoreResponse(parsed, expectedCount) {
-  const rescores = Array.isArray(parsed) ? parsed : parsed?.rescores;
-  if (!Array.isArray(rescores)) {
-    return {
-      isValid: false,
-      errors: ['Response is not an array (and not {rescores: [...]})'],
-      rescores: [],
-    };
-  }
-
+function rowErrors(row) {
   const errors = [];
-  if (rescores.length !== expectedCount) {
-    errors.push(`Expected ${expectedCount} rescores, got ${rescores.length}`);
+  if (typeof row.adjustedScore !== 'number' || row.adjustedScore < 0 || row.adjustedScore > 10) {
+    errors.push('adjustedScore is not a valid number (0-10)');
   }
-
-  const seenIndices = new Set();
-  rescores.forEach((item, i) => {
-    if (typeof item?.paperIndex !== 'number') {
-      errors.push(`Item ${i}: paperIndex is not a number`);
-    } else {
-      if (item.paperIndex < 1 || item.paperIndex > expectedCount) {
-        errors.push(`Item ${i}: paperIndex ${item.paperIndex} out of range [1..${expectedCount}]`);
-      }
-      if (seenIndices.has(item.paperIndex)) {
-        errors.push(`Item ${i}: duplicate paperIndex ${item.paperIndex}`);
-      }
-      seenIndices.add(item.paperIndex);
-    }
-    if (
-      typeof item?.adjustedScore !== 'number' ||
-      item.adjustedScore < 0 ||
-      item.adjustedScore > 10
-    ) {
-      errors.push(`Item ${i}: adjustedScore is not a valid number (0-10)`);
-    }
-    if (typeof item?.adjustmentReason !== 'string' || item.adjustmentReason.length < 10) {
-      errors.push(`Item ${i}: adjustmentReason is missing or too short`);
-    }
-    if (
-      typeof item?.confidence !== 'string' ||
-      !['HIGH', 'MEDIUM', 'LOW'].includes(item.confidence)
-    ) {
-      errors.push(`Item ${i}: confidence must be HIGH, MEDIUM, or LOW`);
-    }
-  });
-
-  return { isValid: errors.length === 0, errors, rescores };
+  if (typeof row.adjustmentReason !== 'string' || row.adjustmentReason.length < 10) {
+    errors.push('adjustmentReason is missing or too short');
+  }
+  if (!['HIGH', 'MEDIUM', 'LOW'].includes(row.confidence)) {
+    errors.push('confidence must be HIGH, MEDIUM, or LOW');
+  }
+  return errors;
 }
 
 function formatPapersForBatch(papers) {
@@ -145,7 +111,9 @@ export default async function handler(req, res) {
 
   try {
     let responseText;
-    let parsed;
+    let reply;
+    const readRows = (result) =>
+      readBatchRows(extractParsed(result), 'rescores', expectedCount, rowErrors);
 
     // Token usage summed across every provider call this request makes
     // (initial + backend auto-correction), returned on the 200 body so the
@@ -167,7 +135,7 @@ export default async function handler(req, res) {
         callMode
       );
       responseText = result.text;
-      parsed = extractParsed(result);
+      reply = readRows(result);
       addUsage(result);
     } else {
       const { cachePrefix, variableTail } = await loadRubricPrompt(
@@ -195,17 +163,15 @@ export default async function handler(req, res) {
         callMode
       );
       responseText = result.text;
-      parsed = extractParsed(result);
       addUsage(result);
 
-      const validation = validateRescoreResponse(parsed, expectedCount);
-      if (!validation.isValid) {
-        console.log('Initial rescore response validation failed:', validation.errors);
+      reply = await correctBatchRows(readRows(result), async (errors) => {
+        console.log('Initial rescore response validation failed:', errors);
         const errorHint = [
           '',
           '# RETRY NOTICE',
           'Your previous output had these issues:',
-          ...validation.errors.map((e) => `- ${e}`),
+          ...errors.map((e) => `- ${e}`),
           `Regenerate the complete response now. Return exactly ${expectedCount} rescores,`,
           'one per paper in the input list above, with paperIndex values 1..' + expectedCount + '.',
         ].join('\n');
@@ -228,22 +194,24 @@ export default async function handler(req, res) {
           callMode
         );
         responseText = correctedResult.text;
-        parsed = extractParsed(correctedResult);
         addUsage(correctedResult);
-      }
+        return readRows(correctedResult);
+      });
     }
 
-    const finalValidation = validateRescoreResponse(parsed, expectedCount);
-    if (!finalValidation.isValid) {
+    // The corrective call above is the route's one retry. Papers without a valid
+    // row are left out of the reply, and the stage decides about them.
+    if (reply.rows.length === 0) {
       return res.status(502).json({
         error: 'rescore validation failed after correction',
-        errors: finalValidation.errors,
+        code: 'VALIDATION_FAILED',
+        errors: reply.errors,
         rawResponse: responseText,
       });
     }
 
     res.status(200).json({
-      rescores: finalValidation.rescores,
+      rescores: reply.rows,
       rawResponse: responseText,
       tokensIn: usage.tokensIn,
       tokensOut: usage.tokensOut,

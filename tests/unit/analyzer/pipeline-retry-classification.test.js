@@ -111,8 +111,6 @@ describe('pipeline — retry classification', () => {
           return {
             ok: false,
             status: 529,
-            // Retry-After 0 keeps the test fast while still exercising the
-            // rate-limit branch (barrier signal + Retry-After honored).
             json: async () => ({ error: 'Overloaded', provider: 'anthropic', retryAfterMs: 0 }),
           };
         }
@@ -131,10 +129,14 @@ describe('pipeline — retry classification', () => {
       throw new Error(`unexpected ${url}`);
     });
 
-    await pipeline.startProcessing(false, true);
+    vi.useFakeTimers();
+    const run = pipeline.startProcessing(false, true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await run;
+    vi.useRealTimers();
 
     expect(scoringCalls).toBe(2);
-    expect(rateLimitedSpy).toHaveBeenCalledWith({ retryAfterMs: 0 });
+    expect(rateLimitedSpy).toHaveBeenCalledWith({ retryAfterMs: 5000 });
     const log = useAnalyzerStore.getState().processing.statusLog.join('\n');
     expect(log).toMatch(/anthropic: overloaded \(529\)/);
   });

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Button from '../ui/Button.jsx';
 import TextArea from '../ui/TextArea.jsx';
+import { useGateDraft } from '../run/GateDrafts.jsx';
 
 export default function GeneralCommentInput({ onSave, placeholder }) {
   const [expanded, setExpanded] = useState(false);
@@ -18,6 +19,10 @@ export default function GeneralCommentInput({ onSave, placeholder }) {
   };
 
   const canSave = text.trim().length > 0;
+
+  useGateDraft(() => {
+    if (canSave) handleSave();
+  });
 
   if (!expanded) {
     return (

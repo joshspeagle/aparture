@@ -6,9 +6,12 @@ import {
   readWav,
   silence,
 } from '../../../lib/podcast/wav.js';
+import { providerPost } from '../../../lib/llm/providerPost.js';
 import { DEFAULT_MODEL_ID, MODEL_REGISTRY } from '../../../utils/models.js';
-import { chapterKey, joinChapters, voiceChapter } from '../../../lib/podcast/voiceChapter.js';
+import { chapterParts, joinChapters, voicePart } from '../../../lib/podcast/voiceChapter.js';
 import { estimateEpisodeCost, episodeCost } from '../../../lib/podcast/cost.js';
+
+vi.mock('../../../lib/llm/providerPost.js', () => ({ providerPost: vi.fn() }));
 
 const RATE = 24000;
 const tone = (seconds, value = 1000) => {
@@ -55,8 +58,8 @@ describe('wav', () => {
 describe('joinChapters', () => {
   it('keeps every chapter whole and reports where each one starts', () => {
     const { wav, starts, seconds } = joinChapters([
-      buildWav(tone(1), RATE),
-      buildWav(tone(2), RATE),
+      [buildWav(tone(1), RATE)],
+      [buildWav(tone(2), RATE)],
     ]);
     expect(starts).toEqual([0, 1.8]);
     expect(seconds).toBeCloseTo(3.8);
@@ -67,9 +70,9 @@ describe('joinChapters', () => {
   });
 
   it('refuses chapters at different sample rates', () => {
-    expect(() => joinChapters([buildWav(tone(0.1), 24000), buildWav(tone(0.1), 16000)])).toThrow(
-      /different sample rates/
-    );
+    expect(() =>
+      joinChapters([[buildWav(tone(0.1), 24000)], [buildWav(tone(0.1), 16000)]])
+    ).toThrow(/different sample rates/);
   });
 });
 
@@ -109,23 +112,24 @@ const speechReply = (extra = {}) => ({
     usageMetadata: { promptTokenCount: 12, candidatesTokenCount: 34 },
   }),
 });
-const errorReply = (status, body = {}) => ({
-  ok: false,
-  status,
-  headers: new Headers(),
-  text: async () => JSON.stringify(body),
-});
-const quota = (retryDelay) =>
-  errorReply(429, {
-    error: { details: [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay }] },
-  });
+const mp3 = { content: { parts: [{ inlineData: { mimeType: 'audio/mpeg', data: 'SUQz' } }] } };
 
-describe('voiceChapter', () => {
-  afterEach(() => vi.unstubAllGlobals());
+// Voices a chapter as /api/podcast-speech does, without the saving in between.
+async function voiceChapter(chapter, sound) {
+  const wavs = [];
+  let usage;
+  for (const part of chapterParts(chapter, sound)) {
+    const voiced = await voicePart(part, sound.service);
+    wavs.push(voiced.wav);
+    usage = voiced.usage;
+  }
+  return { wav: joinChapters([wavs]).wav, usage };
+}
 
+describe('voicing with Google', () => {
   it('sends one tagged part per turn, with IDs in words and one voice per host', async () => {
     const fetchMock = vi.fn(async () => speechReply());
-    vi.stubGlobal('fetch', fetchMock);
+    providerPost.mockImplementation(fetchMock);
     const { wav, usage } = await voiceChapter(chapter, options);
     expect(usage).toEqual({ tokensIn: 12, tokensOut: 34 });
     expect(readWav(wav).pcm.length).toBe(tone(4).length);
@@ -148,52 +152,23 @@ describe('voiceChapter', () => {
     ]);
   });
 
-  it('waits out a short rate limit for as long as Google asks', async () => {
-    const replies = [quota('23s'), speechReply()];
-    vi.stubGlobal('fetch', async () => replies.shift());
-    const sleep = vi.fn(async () => {});
-    await voiceChapter(chapter, { ...options, sleep });
-    expect(sleep).toHaveBeenCalledExactlyOnceWith(23_000);
-  });
-
-  it('gives a long limit straight back, and stops after four tries', async () => {
-    const sleep = vi.fn(async () => {});
-    const fetchMock = vi.fn(async () => quota('3600s'));
-    vi.stubGlobal('fetch', fetchMock);
-    await expect(voiceChapter(chapter, { ...options, sleep })).rejects.toThrow('429');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-
-    fetchMock.mockImplementation(async () => errorReply(503));
-    await expect(voiceChapter(chapter, { ...options, sleep })).rejects.toThrow('503');
-    expect(fetchMock).toHaveBeenCalledTimes(1 + 4);
-  });
-
-  it('refuses audio that was cut off, blocked, or missing, without asking again', async () => {
-    const sleep = vi.fn();
-    const attempt = (reply) => {
-      const fetchMock = vi.fn(async () => reply);
-      vi.stubGlobal('fetch', fetchMock);
-      return { fetchMock, result: voiceChapter(chapter, { ...options, sleep }) };
-    };
-    for (const [reply, message] of [
-      [speechReply({ finishReason: 'MAX_TOKENS' }), /before the speech was finished/],
-      [speechReply({ finishReason: 'SAFETY' }), /declined/],
-      [speechReply({ content: { parts: [] } }), /no audio/],
-      [speechReply(speechOf(0.5)), /Only 1 s of audio came back for about 4 s of text/],
-    ]) {
-      const { fetchMock, result } = attempt(reply);
-      await expect(result).rejects.toThrow(message);
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-    }
+  it.each([
+    ['cut off', { finishReason: 'MAX_TOKENS' }, { code: 'OUTPUT_TRUNCATED' }],
+    ['stopped for no given reason', { finishReason: 'OTHER' }, { code: 'UNUSABLE_REPLY' }],
+    ['blocked', { finishReason: 'SAFETY' }, { name: 'RefusalError' }],
+    ['missing', { content: { parts: [] } }, { code: 'UNUSABLE_REPLY' }],
+    ['shorter than its text', speechOf(0.5), { code: 'OUTPUT_TRUNCATED' }],
+    ['in a format it cannot read', mp3, { code: 'UNUSABLE_REPLY' }],
+  ])('refuses audio that is %s, and says whether to ask again', async (_, reply, error) => {
+    providerPost.mockImplementation(async () => speechReply(reply));
+    await expect(voiceChapter(chapter, options)).rejects.toMatchObject(error);
   });
 });
 
-describe('voiceChapter with another speech service', () => {
-  afterEach(() => vi.unstubAllGlobals());
-
+describe('voicing with another speech service', () => {
   const own = {
     voices: { A: 'af_heart', B: 'am_michael' },
-    service: { provider: 'own-service', baseUrl: 'http://localhost:8880/v1', model: 'kokoro' },
+    service: { provider: 'speech-service', baseUrl: 'http://localhost:8880/v1', model: 'kokoro' },
   };
   const lively = {
     ...chapter,
@@ -207,18 +182,17 @@ describe('voiceChapter with another speech service', () => {
     new Response(data, { headers: type ? { 'content-type': type } : {} });
 
   it('voices one turn at a time in plain words, with a short gap between turns', async () => {
-    const fetchMock = vi.fn(async () => audioReply(tone(2)));
-    vi.stubGlobal('fetch', fetchMock);
+    providerPost.mockReset().mockImplementation(async () => audioReply(tone(2)));
     const { wav, usage } = await voiceChapter(lively, own);
 
     expect(usage).toEqual({ tokensIn: 0, tokensOut: 0 });
     expect(readWav(wav).pcm.equals(Buffer.concat([tone(2), silence(0.3, RATE), tone(2)]))).toBe(
       true
     );
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(
+    expect(providerPost.mock.calls.map(([url]) => url)).toEqual(
       Array(2).fill('http://localhost:8880/v1/audio/speech')
     );
-    expect(fetchMock.mock.calls.map(([, request]) => JSON.parse(request.body))).toEqual([
+    expect(providerPost.mock.calls.map(([, request]) => JSON.parse(request.body))).toEqual([
       {
         model: 'kokoro',
         voice: 'af_heart',
@@ -227,21 +201,20 @@ describe('voiceChapter with another speech service', () => {
       },
       { model: 'kokoro', voice: 'am_michael', input: 'Why?', response_format: 'pcm' },
     ]);
-    expect(fetchMock.mock.calls[0][1].headers).not.toHaveProperty('Authorization');
+    expect(providerPost.mock.calls[0][1].headers).not.toHaveProperty('Authorization');
   });
 
   it('accepts a short line that was spoken quickly', async () => {
-    vi.stubGlobal('fetch', async () => audioReply(tone(1.49)));
+    providerPost.mockImplementation(async () => audioReply(tone(1.49)));
     const quick = { ...chapter, turns: [{ speaker: 'A', text: 'So how do we get out of it?' }] };
     const { wav } = await voiceChapter(quick, own);
     expect(readWav(wav).pcm.length).toBe(tone(1.49).length);
   });
 
   it('sends the key when there is one', async () => {
-    const fetchMock = vi.fn(async () => audioReply(tone(2)));
-    vi.stubGlobal('fetch', fetchMock);
+    providerPost.mockReset().mockImplementation(async () => audioReply(tone(2)));
     await voiceChapter(chapter, { ...own, service: { ...own.service, apiKey: 'secret' } });
-    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer secret');
+    expect(providerPost.mock.calls[0][1].headers.Authorization).toBe('Bearer secret');
   });
 
   it.each([
@@ -249,55 +222,64 @@ describe('voiceChapter with another speech service', () => {
     ['no type', () => audioReply(tone(2), '')],
     ['a stray last byte', () => audioReply(Buffer.concat([tone(2), Buffer.alloc(1)]))],
   ])('reads %s', async (_, reply) => {
-    vi.stubGlobal('fetch', async () => reply());
+    providerPost.mockImplementation(async () => reply());
     const { wav } = await voiceChapter(chapter, own);
     expect(readWav(wav).pcm.length).toBe(tone(2).length * 2 + silence(0.3, RATE).length);
   });
 
   it('keeps the rate named in the type, and refuses two rates in one chapter', async () => {
     const at16k = () => audioReply(tone(2), 'audio/pcm; rate=16000');
-    vi.stubGlobal('fetch', async () => at16k());
+    providerPost.mockImplementation(async () => at16k());
     const { wav } = await voiceChapter(chapter, own);
     expect(readWav(wav).sampleRate).toBe(16000);
 
     const replies = [at16k(), audioReply(tone(2))];
-    vi.stubGlobal('fetch', async () => replies.shift());
+    providerPost.mockImplementation(async () => replies.shift());
     await expect(voiceChapter(chapter, own)).rejects.toThrow(/different sample rates/);
   });
 
   it.each([
-    ['a compressed format', () => audioReply('ID3', 'audio/mpeg'), /audio\/mpeg/],
+    ['named', () => audioReply('mp3 data', 'audio/mpeg'), /audio\/mpeg/],
+    ['behind a loose label', () => audioReply('ID3', 'application/octet-stream'), /compressed/],
+  ])('refuses a compressed format %s, and does not ask twice', async (_, reply, message) => {
+    providerPost.mockImplementation(async () => reply());
+    await expect(voiceChapter(chapter, own)).rejects.toMatchObject({
+      status: 400,
+      code: null,
+      message: expect.stringMatching(message),
+    });
+  });
+
+  it.each([
     ['nothing', () => audioReply(''), /no audio/],
     ['a stray byte', () => audioReply('x'), /part of it is missing/],
     ['a turn cut short', () => audioReply(tone(0.1)), /part of it is missing/],
-    ['an error', () => new Response('no such voice', { status: 400 }), /speech service.*400/],
+    ['an error', () => new Response('no such voice', { status: 400 }), /speech-service.*400/],
     [
       'silence on the line',
       () => {
-        throw new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } });
+        throw Object.assign(new Error('refused'), { code: 'ECONNREFUSED' });
       },
-      /no answer from the speech service at http:\/\/localhost:8880.*ECONNREFUSED/,
+      /speech-service: connection failed \(ECONNREFUSED\)/,
     ],
   ])('explains %s', async (_, reply, message) => {
-    vi.stubGlobal('fetch', async () => reply());
+    providerPost.mockImplementation(async () => reply());
     await expect(voiceChapter(chapter, own)).rejects.toThrow(message);
   });
 });
 
-it('chapterKey changes with the words, the voices, and the model', () => {
-  const key = chapterKey(chapter, options);
-  expect(chapterKey(structuredClone(chapter), options)).toBe(key);
+it('a part is identified by its words, the voices, and the service, never by the key', () => {
+  const keyOf = (c, sound) => chapterParts(c, sound)[0].key;
+  const key = keyOf(chapter, options);
+  expect(keyOf(structuredClone(chapter), options)).toBe(key);
   const changed = [
-    chapterKey({ ...chapter, turns: chapter.turns.slice(0, 1) }, options),
-    chapterKey(chapter, { ...options, voices: { A: 'Charon', B: 'Kore' } }),
-    chapterKey(chapter, {
-      ...options,
-      service: { ...service, model: 'gemini-3.8-flash-lite-tts' },
-    }),
-    chapterKey(chapter, { ...options, service: { ...service, baseUrl: 'http://x' } }),
+    keyOf({ ...chapter, turns: chapter.turns.slice(0, 1) }, options),
+    keyOf(chapter, { ...options, voices: { A: 'Charon', B: 'Kore' } }),
+    keyOf(chapter, { ...options, service: { ...service, model: 'gemini-3.8-flash-lite-tts' } }),
+    keyOf(chapter, { ...options, service: { ...service, baseUrl: 'http://x' } }),
   ];
   expect(new Set([key, ...changed]).size).toBe(5);
-  expect(chapterKey(chapter, { ...options, service: { ...service, apiKey: 'new' } })).toBe(key);
+  expect(keyOf(chapter, { ...options, service: { ...service, apiKey: 'new' } })).toBe(key);
 });
 
 describe('episode cost', () => {

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { callModel } from '../../lib/llm/callModel.js';
 import { checkRoutePassword, resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
-import { sendProviderErrorResponse } from '../../lib/llm/ProviderError.js';
+import { sendProviderErrorResponse, unusableReply } from '../../lib/llm/ProviderError.js';
 import { sendRefusalErrorResponse } from '../../lib/llm/RefusalError.js';
 import { renderCheckCorpus } from '../../lib/synthesis/checkCorpus.js';
 import { MODEL_REGISTRY } from '../../utils/models.js';
@@ -106,6 +106,13 @@ function buildRepairPrompt({ originalResponse, errors }) {
   ].join('\n');
 }
 
+// A request over about 85 papers passes Next.js' default 1 MB body limit.
+export const config = {
+  api: {
+    bodyParser: { sizeLimit: '20mb' },
+  },
+};
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'method not allowed' });
@@ -199,11 +206,7 @@ export default async function handler(req, res) {
     );
 
     if (!response.structured) {
-      res.status(502).json({
-        error: 'model did not return structured output',
-        text: response.text,
-      });
-      return;
+      throw unusableReply(provider, 'model did not return structured output');
     }
 
     // Validate

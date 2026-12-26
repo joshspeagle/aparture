@@ -10,19 +10,26 @@ export const OWN_SERVICE_ID = 'own-service';
 
 export const SPEECH_MODELS = {
   'gemini-3.8-flash-tts': {
+    provider: 'google',
     name: 'Gemini 3.8 Flash TTS',
     inputPerMTok: 1,
     outputPerMTok: 18,
     promo: { inputPerMTok: 0.5, outputPerMTok: 9, until: '2026-12-31' },
   },
   'gemini-3.8-flash-lite-tts': {
+    provider: 'google',
     name: 'Gemini 3.8 Flash-Lite TTS',
     inputPerMTok: 1,
     outputPerMTok: 12,
     promo: { inputPerMTok: 0.5, outputPerMTok: 6, until: '2026-12-31' },
   },
   // Its price is unknown, so costs cover the script alone.
-  [OWN_SERVICE_ID]: { name: 'Your own speech service', inputPerMTok: 0, outputPerMTok: 0 },
+  [OWN_SERVICE_ID]: {
+    provider: 'speech-service',
+    name: 'Your own speech service',
+    inputPerMTok: 0,
+    outputPerMTok: 0,
+  },
 };
 
 export const DEFAULT_SPEECH_MODEL_ID = 'gemini-3.8-flash-tts';

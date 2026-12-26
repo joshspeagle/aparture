@@ -11,10 +11,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { checkAccessPassword } from '../../lib/auth/checkAccessPassword.js';
 import { callModel } from '../../lib/llm/callModel.js';
-import { sendProviderErrorResponse } from '../../lib/llm/ProviderError.js';
+import { sendProviderErrorResponse, unusableReply } from '../../lib/llm/ProviderError.js';
 import { sendRefusalErrorResponse } from '../../lib/llm/RefusalError.js';
 import { resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
-import { withRetries } from '../../lib/llm/withRetries.js';
 import { DEFAULT_PODCAST_LENGTH, podcastLengthInfo } from '../../lib/notebooklm/podcastLength.js';
 import { renderBriefingMarkdown } from '../../lib/notebooklm/renderBriefingMarkdown.js';
 import { MAX_CHAPTER_WORDS, SCRIPT_JSON_SCHEMA, wordBudget } from '../../lib/podcast/script.js';
@@ -111,29 +110,26 @@ export default async function handler(req, res) {
     const common = `${await renderPrompt('podcast-common', slots)}\n\n`;
     const task = await renderPrompt(`podcast-${step}`, slots);
     const useCaching = provider === 'anthropic';
-    const { structured, tokensIn, tokensOut, cacheCreateTok, cacheReadTok } = await withRetries(
-      () =>
-        callModel(
-          {
-            provider,
-            model: modelCfg.apiId ?? model,
-            prompt: useCaching ? task : common + task,
-            apiKey: auth.apiKey,
-            // A long script and the thinking before it pass the 16,000 default.
-            maxTokens: 32_000,
-            structuredOutput: {
-              name: 'podcast',
-              description: 'Two-host podcast',
-              schema: SCRIPT_JSON_SCHEMA,
-            },
-            ...(useCaching ? { cachePrefix: common, cacheable: true } : {}),
-          },
-          auth.callMode
-        )
+    const { structured, tokensIn, tokensOut, cacheCreateTok, cacheReadTok } = await callModel(
+      {
+        provider,
+        model: modelCfg.apiId ?? model,
+        prompt: useCaching ? task : common + task,
+        apiKey: auth.apiKey,
+        structuredOutput: {
+          name: 'podcast',
+          description: 'Two-host podcast',
+          schema: SCRIPT_JSON_SCHEMA,
+        },
+        ...(useCaching ? { cachePrefix: common, cacheable: true } : {}),
+      },
+      auth.callMode
     );
     const usage = { tokensIn, tokensOut, cacheCreateTok, cacheReadTok };
     if (step !== 'plan') return res.status(200).json({ script: structured, usage });
-    if (!structured?.notes?.trim()) throw new Error('the model returned no plan for the episode');
+    if (!structured?.notes?.trim()) {
+      throw unusableReply(provider, 'the model returned no plan for the episode');
+    }
     return res.status(200).json({ plan: structured.notes, usage });
   } catch (err) {
     console.error('[podcast-script] failed:', err);

@@ -77,6 +77,13 @@ describe('speakableId', () => {
   });
 });
 
+it('keeps the space before a decimal without a leading zero', () => {
+  expect(toReadableText('A scatter of .5 dex , they said .')).toBe(
+    'A scatter of .5 dex, they said.'
+  );
+  expect(toPlainSpokenText('|Right|. .5 dex is a lot.')).toBe('.5 dex is a lot.');
+});
+
 describe('findUnspeakable', () => {
   it.each([
     ['$\\sigma_8$', 'a symbol'],
@@ -169,6 +176,12 @@ describe('validateScript', () => {
     for (const text of ['<sigh>', '<chuckle>…']) {
       expect(check(withTurn(text, [])).errors[0]).toContain('has no words');
     }
+  });
+
+  it('refuses a chapter with nothing but reactions, which most voices cannot say', () => {
+    const script = withTurn('|Right, okay|', []);
+    script.chapters[0].turns = script.chapters[0].turns.map((t) => ({ ...t, text: '|Right|' }));
+    expect(check(script).errors.join()).toContain('has only reactions');
   });
 
   it('refuses a chapter too long for one speech request', () => {

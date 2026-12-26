@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { safeSetItem } from '../lib/persistence/safeStorage.js';
 import {
   isEditableFeedback,
@@ -7,34 +7,20 @@ import {
   isTestFeedback,
 } from '../lib/profile/feedbackStatus.js';
 import { useAnalyzerStore } from '../stores/analyzerStore.js';
+import { useSharedStorage } from './useSharedStorage.js';
 
-const FEEDBACK_KEY = 'aparture-feedback';
-
-function readInitialEvents() {
-  if (typeof window === 'undefined') return [];
-  const stored = window.localStorage.getItem(FEEDBACK_KEY);
-  if (!stored) return [];
-  try {
-    const parsed = JSON.parse(stored);
-    return Array.isArray(parsed?.events) ? parsed.events : [];
-  } catch {
-    return [];
-  }
-}
-
-// Persist via safeSetItem so a QuotaExceededError can't throw out of the
-// state updaters that call this mid-click — a raw setItem here used to crash
-// the interaction and lose the user's input. On quota failure, log and keep
-// the in-memory state for the session (standard fallback; see safeStorage.js).
-function persist(events) {
-  if (typeof window === 'undefined') return;
-  const ok = safeSetItem(FEEDBACK_KEY, JSON.stringify({ events }));
-  if (!ok) {
+const FEEDBACK_STORE = {
+  key: 'aparture-feedback',
+  empty: [],
+  load: (parsed) => (Array.isArray(parsed?.events) ? parsed.events : null),
+  // On quota failure, log and keep the in-memory state for the session.
+  save: (events) => {
+    if (safeSetItem(FEEDBACK_STORE.key, JSON.stringify({ events }))) return;
     console.warn(
       '[useFeedback] localStorage quota exceeded; feedback events could not be persisted (in-memory state preserved for this session)'
     );
-  }
-}
+  },
+};
 
 function makeId() {
   if (typeof window !== 'undefined' && window.crypto && window.crypto.randomUUID) {
@@ -113,26 +99,27 @@ function makeReactionEvent(type, paper, testMode) {
 }
 
 export function useFeedback() {
-  const [events, setEvents] = useState(() => readInitialEvents());
+  const [events, updateEvents] = useSharedStorage(FEEDBACK_STORE);
 
-  const replaceStarOrDismiss = useCallback((arxivId, testMode, buildNext) => {
-    setEvents((prev) => {
-      const isReaction = (e) =>
-        (e.type === 'star' || e.type === 'dismiss') &&
-        e.arxivId === arxivId &&
-        samePartition(e, testMode);
-      const existing = prev.find(isReaction);
-      const next = buildNext(existing);
-      // Keep-unchanged shortcircuit: buildNext returning the EXISTING event
-      // means "leave the log as-is" — no persist round-trip, no reorder
-      // (splice-and-reappend would move the event to the tail).
-      if (next && next === existing) return prev;
-      const filtered = prev.filter((e) => !isReaction(e));
-      const result = next ? [...filtered, next] : filtered;
-      persist(result);
-      return result;
-    });
-  }, []);
+  const replaceStarOrDismiss = useCallback(
+    (arxivId, testMode, buildNext) => {
+      updateEvents((prev) => {
+        const isReaction = (e) =>
+          (e.type === 'star' || e.type === 'dismiss') &&
+          e.arxivId === arxivId &&
+          samePartition(e, testMode);
+        const existing = prev.find(isReaction);
+        const next = buildNext(existing);
+        // Keep-unchanged shortcircuit: buildNext returning the EXISTING event
+        // means "leave the log as-is" — no persist round-trip, no reorder
+        // (splice-and-reappend would move the event to the tail).
+        if (next && next === existing) return prev;
+        const filtered = prev.filter((e) => !isReaction(e));
+        return next ? [...filtered, next] : filtered;
+      });
+    },
+    [updateEvents]
+  );
 
   const toggleReaction = useCallback(
     (type, paper) => {
@@ -170,52 +157,54 @@ export function useFeedback() {
   const ensureStar = useCallback((paper) => ensureReaction('star', paper), [ensureReaction]);
   const ensureDismiss = useCallback((paper) => ensureReaction('dismiss', paper), [ensureReaction]);
 
-  const addPaperComment = useCallback((paper, text) => {
-    const testMode = resolveTestMode(paper.testMode);
-    setEvents((prev) => {
-      const event = withTestFlag(
-        {
-          id: makeId(),
-          type: 'paper-comment',
-          arxivId: paper.arxivId,
-          paperTitle: paper.paperTitle,
-          quickSummary: paper.quickSummary,
-          score: paper.score,
-          text,
-          timestamp: Date.now(),
-          briefingDate: paper.briefingDate,
-        },
-        testMode
-      );
-      const next = [...prev, event];
-      persist(next);
-      return next;
-    });
-  }, []);
+  const addPaperComment = useCallback(
+    (paper, text) => {
+      const testMode = resolveTestMode(paper.testMode);
+      updateEvents((prev) => {
+        const event = withTestFlag(
+          {
+            id: makeId(),
+            type: 'paper-comment',
+            arxivId: paper.arxivId,
+            paperTitle: paper.paperTitle,
+            quickSummary: paper.quickSummary,
+            score: paper.score,
+            text,
+            timestamp: Date.now(),
+            briefingDate: paper.briefingDate,
+          },
+          testMode
+        );
+        return [...prev, event];
+      });
+    },
+    [updateEvents]
+  );
 
   // options.origin: where the comment was written. 'pre-briefing' marks the
   // Gate 3 note, which briefingClient also sends to the briefing writer as an
   // editorial instruction for that day's briefing.
-  const addGeneralComment = useCallback((text, briefingDate, briefingId, options = {}) => {
-    const testMode = resolveTestMode(options?.testMode);
-    setEvents((prev) => {
-      const event = withTestFlag(
-        {
-          id: makeId(),
-          type: 'general-comment',
-          text,
-          timestamp: Date.now(),
-          briefingDate,
-          ...(briefingId ? { briefingId } : {}),
-          ...(typeof options?.origin === 'string' ? { origin: options.origin } : {}),
-        },
-        testMode
-      );
-      const next = [...prev, event];
-      persist(next);
-      return next;
-    });
-  }, []);
+  const addGeneralComment = useCallback(
+    (text, briefingDate, briefingId, options = {}) => {
+      const testMode = resolveTestMode(options?.testMode);
+      updateEvents((prev) => {
+        const event = withTestFlag(
+          {
+            id: makeId(),
+            type: 'general-comment',
+            text,
+            timestamp: Date.now(),
+            briefingDate,
+            ...(briefingId ? { briefingId } : {}),
+            ...(typeof options?.origin === 'string' ? { origin: options.origin } : {}),
+          },
+          testMode
+        );
+        return [...prev, event];
+      });
+    },
+    [updateEvents]
+  );
 
   // Filter-override events record that the user disagreed with a paper's
   // Stage 2 verdict; suggest-profile reads them as a "profile too narrow /
@@ -226,87 +215,86 @@ export function useFeedback() {
   // and moving a paper back to the filter's own verdict removes it.
   // Verdicts outside YES/MAYBE/NO are refused outright, so mock or corrupt
   // data (the dry run's old `verdict: 123`) can never become feedback.
-  const recordFilterOverride = useCallback((paper) => {
-    if (!paper?.arxivId) return;
-    if (!isFilterVerdict(paper.originalVerdict) || !isFilterVerdict(paper.newVerdict)) return;
-    const testMode = resolveTestMode(paper.testMode);
-    setEvents((prev) => {
-      const sameKey = (e) =>
-        e.type === 'filter-override' &&
-        e.arxivId === paper.arxivId &&
-        e.briefingDate === paper.briefingDate &&
-        samePartition(e, testMode);
-      const existing = prev.filter(sameKey);
-      if (paper.originalVerdict === paper.newVerdict) {
-        if (existing.length === 0) return prev;
-        const next = prev.filter((e) => !sameKey(e));
-        persist(next);
-        return next;
-      }
-      if (
-        existing.length === 1 &&
-        existing[0].originalVerdict === paper.originalVerdict &&
-        existing[0].newVerdict === paper.newVerdict
-      ) {
-        return prev; // already recorded exactly this override
-      }
-      const event = withTestFlag(
-        {
-          id: makeId(),
-          type: 'filter-override',
-          arxivId: paper.arxivId,
-          paperTitle: paper.paperTitle,
-          summary: paper.summary ?? '',
-          justification: paper.justification ?? '',
-          originalVerdict: paper.originalVerdict,
-          newVerdict: paper.newVerdict,
-          timestamp: Date.now(),
-          briefingDate: paper.briefingDate,
-        },
-        testMode
-      );
-      // Dropping every same-key event also folds duplicates left by the
-      // old append-only logger into the single latest one.
-      const next = [...prev.filter((e) => !sameKey(e)), event];
-      persist(next);
-      return next;
-    });
-  }, []);
+  const recordFilterOverride = useCallback(
+    (paper) => {
+      if (!paper?.arxivId) return;
+      if (!isFilterVerdict(paper.originalVerdict) || !isFilterVerdict(paper.newVerdict)) return;
+      const testMode = resolveTestMode(paper.testMode);
+      updateEvents((prev) => {
+        const sameKey = (e) =>
+          e.type === 'filter-override' &&
+          e.arxivId === paper.arxivId &&
+          e.briefingDate === paper.briefingDate &&
+          samePartition(e, testMode);
+        const existing = prev.filter(sameKey);
+        if (paper.originalVerdict === paper.newVerdict) {
+          return existing.length === 0 ? prev : prev.filter((e) => !sameKey(e));
+        }
+        if (
+          existing.length === 1 &&
+          existing[0].originalVerdict === paper.originalVerdict &&
+          existing[0].newVerdict === paper.newVerdict
+        ) {
+          return prev; // already recorded exactly this override
+        }
+        const event = withTestFlag(
+          {
+            id: makeId(),
+            type: 'filter-override',
+            arxivId: paper.arxivId,
+            paperTitle: paper.paperTitle,
+            summary: paper.summary ?? '',
+            justification: paper.justification ?? '',
+            originalVerdict: paper.originalVerdict,
+            newVerdict: paper.newVerdict,
+            timestamp: Date.now(),
+            briefingDate: paper.briefingDate,
+          },
+          testMode
+        );
+        // Dropping every same-key event also folds duplicates left by the
+        // old append-only logger into the single latest one.
+        return [...prev.filter((e) => !sameKey(e)), event];
+      });
+    },
+    [updateEvents]
+  );
 
-  const addScopedFeedback = useCallback(({ scope, text, briefingDate, testMode: explicit }) => {
-    if (!text || !text.trim()) return;
-    const testMode = resolveTestMode(explicit);
-    setEvents((prev) => {
-      const dedupeKey =
-        scope.kind === 'bucket'
-          ? `bucket:${scope.bucket}:${briefingDate}`
-          : `${scope.kind}:${briefingDate}`;
-      const matches = (e) => {
-        if (e.type !== 'scoped-feedback') return false;
-        if (!samePartition(e, testMode)) return false;
-        const k =
-          e.scope.kind === 'bucket'
-            ? `bucket:${e.scope.bucket}:${e.briefingDate}`
-            : `${e.scope.kind}:${e.briefingDate}`;
-        return k === dedupeKey;
-      };
-      const filtered = prev.filter((e) => !matches(e));
-      const event = withTestFlag(
-        {
-          id: makeId(),
-          type: 'scoped-feedback',
-          scope,
-          text: text.trim(),
-          timestamp: Date.now(),
-          briefingDate,
-        },
-        testMode
-      );
-      const next = [...filtered, event];
-      persist(next);
-      return next;
-    });
-  }, []);
+  const addScopedFeedback = useCallback(
+    ({ scope, text, briefingDate, testMode: explicit }) => {
+      if (!text || !text.trim()) return;
+      const testMode = resolveTestMode(explicit);
+      updateEvents((prev) => {
+        const dedupeKey =
+          scope.kind === 'bucket'
+            ? `bucket:${scope.bucket}:${briefingDate}`
+            : `${scope.kind}:${briefingDate}`;
+        const matches = (e) => {
+          if (e.type !== 'scoped-feedback') return false;
+          if (!samePartition(e, testMode)) return false;
+          const k =
+            e.scope.kind === 'bucket'
+              ? `bucket:${e.scope.bucket}:${e.briefingDate}`
+              : `${e.scope.kind}:${e.briefingDate}`;
+          return k === dedupeKey;
+        };
+        const filtered = prev.filter((e) => !matches(e));
+        const event = withTestFlag(
+          {
+            id: makeId(),
+            type: 'scoped-feedback',
+            scope,
+            text: text.trim(),
+            timestamp: Date.now(),
+            briefingDate,
+          },
+          testMode
+        );
+        return [...filtered, event];
+      });
+    },
+    [updateEvents]
+  );
 
   // Answer to one of the editor's questions at the end of a briefing.
   // Latest-wins per (briefingDate, questionId); tapping the chosen answer
@@ -315,7 +303,7 @@ export function useFeedback() {
     ({ questionId, question, answer, evidence = [], briefingDate, testMode: explicit }) => {
       if (!questionId || !answer) return;
       const testMode = resolveTestMode(explicit);
-      setEvents((prev) => {
+      updateEvents((prev) => {
         // Question ids are only q1/q2, so the text is part of the key: two
         // briefings on one day each ask their own q1.
         const same = (e) =>
@@ -326,114 +314,111 @@ export function useFeedback() {
           samePartition(e, testMode);
         const existing = prev.find(same);
         const filtered = prev.filter((e) => !same(e));
-        const next =
-          existing?.answer === answer
-            ? filtered
-            : [
-                ...filtered,
-                withTestFlag(
-                  {
-                    id: makeId(),
-                    type: 'answer',
-                    questionId,
-                    question,
-                    answer,
-                    evidence,
-                    timestamp: Date.now(),
-                    briefingDate,
-                  },
-                  testMode
-                ),
-              ];
-        persist(next);
-        return next;
+        return existing?.answer === answer
+          ? filtered
+          : [
+              ...filtered,
+              withTestFlag(
+                {
+                  id: makeId(),
+                  type: 'answer',
+                  questionId,
+                  question,
+                  answer,
+                  evidence,
+                  timestamp: Date.now(),
+                  briefingDate,
+                },
+                testMode
+              ),
+            ];
       });
     },
-    []
+    [updateEvents]
   );
 
   // Delete one event (Feedback panel). For a star or dismiss this is the same
   // as toggling it off; for a comment or note it is the only way to take back
   // a typo or a mistake, which would otherwise be pre-ticked in every Suggest.
-  const removeEvent = useCallback((id) => {
-    setEvents((prev) => {
-      if (!prev.some((e) => e.id === id)) return prev;
-      const next = prev.filter((e) => e.id !== id);
-      persist(next);
-      return next;
-    });
-  }, []);
+  const removeEvent = useCallback(
+    (id) => {
+      updateEvents((prev) =>
+        prev.some((e) => e.id === id) ? prev.filter((e) => e.id !== id) : prev
+      );
+    },
+    [updateEvents]
+  );
 
   // Edit the text of a comment or note. The new wording hasn't been
   // considered by any suggestion, so an edited event is pending again
   // (editedAt; incorporatedAt cleared — see feedbackStatus). Empty text is
   // refused: delete the event instead.
-  const updateEventText = useCallback((id, text) => {
-    const trimmed = typeof text === 'string' ? text.trim() : '';
-    if (!trimmed) return;
-    setEvents((prev) => {
-      const target = prev.find((e) => e.id === id);
-      if (!isEditableFeedback(target) || target.text === trimmed) return prev;
-      const next = prev.map((e) => {
-        if (e.id !== id) return e;
-        const { incorporatedAt: _reconsider, ...rest } = e;
-        return { ...rest, text: trimmed, editedAt: Date.now() };
+  const updateEventText = useCallback(
+    (id, text) => {
+      const trimmed = typeof text === 'string' ? text.trim() : '';
+      if (!trimmed) return;
+      updateEvents((prev) => {
+        const target = prev.find((e) => e.id === id);
+        if (!isEditableFeedback(target) || target.text === trimmed) return prev;
+        return prev.map((e) => {
+          if (e.id !== id) return e;
+          const { incorporatedAt: _reconsider, ...rest } = e;
+          return { ...rest, text: trimmed, editedAt: Date.now() };
+        });
       });
-      persist(next);
-      return next;
-    });
-  }, []);
+    },
+    [updateEvents]
+  );
 
   // Remove every test-run event (and legacy dry-run junk such as
   // "filter said 123" overrides) in one go — the Feedback panel's
   // "Clear test feedback" action.
   const clearTestEvents = useCallback(() => {
-    setEvents((prev) => {
-      if (!prev.some(isTestFeedback)) return prev;
-      const next = prev.filter((e) => !isTestFeedback(e));
-      persist(next);
-      return next;
-    });
-  }, []);
+    updateEvents((prev) =>
+      prev.some(isTestFeedback) ? prev.filter((e) => !isTestFeedback(e)) : prev
+    );
+  }, [updateEvents]);
 
   // Mark the events behind an ACCEPTED suggested change as incorporated
   // (SuggestDialog → resolveSuggestionOutcome decides which). `at` is the
   // suggested revision's createdAt, so reverting that revision can find
   // them again. An event already incorporated keeps its original stamp.
-  const markIncorporated = useCallback((ids, at = Date.now()) => {
-    if (!Array.isArray(ids) || ids.length === 0) return;
-    const wanted = new Set(ids);
-    setEvents((prev) => {
-      let changed = false;
-      const next = prev.map((e) => {
-        if (!wanted.has(e.id) || e.incorporatedAt) return e;
-        changed = true;
-        return { ...e, incorporatedAt: at };
+  const markIncorporated = useCallback(
+    (ids, at = Date.now()) => {
+      if (!Array.isArray(ids) || ids.length === 0) return;
+      const wanted = new Set(ids);
+      updateEvents((prev) => {
+        let changed = false;
+        const next = prev.map((e) => {
+          if (!wanted.has(e.id) || e.incorporatedAt) return e;
+          changed = true;
+          return { ...e, incorporatedAt: at };
+        });
+        return changed ? next : prev;
       });
-      if (!changed) return prev;
-      persist(next);
-      return next;
-    });
-  }, []);
+    },
+    [updateEvents]
+  );
 
   // Reverting to the profile revision created at `since` undoes every change
   // made at or after it, so the events those changes incorporated become
   // pending again.
-  const reopenIncorporatedSince = useCallback((since) => {
-    if (!Number.isFinite(since)) return;
-    setEvents((prev) => {
-      let changed = false;
-      const next = prev.map((e) => {
-        if (!e.incorporatedAt || e.incorporatedAt < since) return e;
-        changed = true;
-        const { incorporatedAt: _reopened, ...rest } = e;
-        return rest;
+  const reopenIncorporatedSince = useCallback(
+    (since) => {
+      if (!Number.isFinite(since)) return;
+      updateEvents((prev) => {
+        let changed = false;
+        const next = prev.map((e) => {
+          if (!e.incorporatedAt || e.incorporatedAt < since) return e;
+          changed = true;
+          const { incorporatedAt: _reopened, ...rest } = e;
+          return rest;
+        });
+        return changed ? next : prev;
       });
-      if (!changed) return prev;
-      persist(next);
-      return next;
-    });
-  }, []);
+    },
+    [updateEvents]
+  );
 
   // Events that can still inform a profile suggestion: pending ones only.
   // Test-run feedback and incorporated events are never included; `cutoff`
