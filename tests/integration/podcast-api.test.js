@@ -347,6 +347,22 @@ describe('/api/podcast-speech and /api/episodes/[id]', () => {
     expect(episode.voices).toEqual({ A: 'Puck', B: 'Leda' });
   });
 
+  it('records the voices on a retry when saving them failed the first time', async () => {
+    await put();
+    const { rename } = fs;
+    let failures = 1;
+    vi.spyOn(fs, 'rename').mockImplementation((from, to) =>
+      to.endsWith('script.json') && failures-- > 0
+        ? Promise.reject(new Error('EBUSY'))
+        : rename(from, to)
+    );
+    const voices = { A: 'Puck', B: 'Leda' };
+    expect((await speak(0, { voices })).status).toBe(500);
+    expect((await speak(0, { voices })).status).toBe(200);
+    expect((await speak(1)).body.episode.voices).toEqual(voices);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('does not voice a script that replaced the one the reader saw', async () => {
     await put({ savedAt: '2026-12-25T13:00:00.000Z' });
     expect(await speak(0)).toMatchObject({ status: 409, body: { code: 'SCRIPT_REPLACED' } });

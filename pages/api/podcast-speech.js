@@ -27,19 +27,16 @@ const NOT_SAVED = 'NOT_SAVED';
 // A client that asks again after a failed write would pay for the audio again,
 // so the write is repeated here. A sync or virus scan can hold a file briefly.
 async function keepPaidAudio(save) {
-  for (const waitMs of [250, 1000, 4000]) {
+  for (const waitMs of [250, 1000, 4000, null]) {
     try {
       return await save();
-    } catch {
+    } catch (err) {
+      if (waitMs === null) {
+        const message = `the audio could not be saved: ${err.message}`;
+        throw Object.assign(new Error(message), { code: NOT_SAVED });
+      }
       await sleep(waitMs);
     }
-  }
-  try {
-    return await save();
-  } catch (err) {
-    throw Object.assign(new Error(`the audio could not be saved: ${err.message}`), {
-      code: NOT_SAVED,
-    });
   }
 }
 
@@ -98,8 +95,9 @@ export default async function handler(req, res) {
     if (!(await readPartUsage(episodeId, keyOf(chapter)))) {
       const { wav, usage } = await voiceChapter(chapter, { ...sound, apiKey: auth.apiKey });
       await keepPaidAudio(() => savePart(episodeId, keyOf(chapter), wav, usage));
-      if (!saved.voices) await saveScript(episodeId, started);
     }
+    // After the audio, and also when a retry finds the audio already saved.
+    if (!saved.voices) await saveScript(episodeId, started);
 
     const usages = await Promise.all(
       script.chapters.map((c) => readPartUsage(episodeId, keyOf(c)))
