@@ -57,7 +57,7 @@ export default function App() {
   const [config, setConfig] = useState(readInitialConfig);
   const [showSuggestDialog, setShowSuggestDialog] = useState(false);
 
-  // activeView: 'welcome' | 'profile' | 'settings' | 'pipeline' | 'briefing:<date>'
+  // activeView: 'welcome' | 'daily' | 'profile' | 'settings' | 'pipeline' | 'briefing:<date>'
   const [activeView, setActiveView] = useState('welcome');
 
   // Mobile off-canvas drawer (< 768px — see shell.css). The state lives here

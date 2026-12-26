@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { choosePapers } from '../../../lib/daily/choose.js';
 import { fetchNew } from '../../../lib/daily/fetchNew.js';
+import { abortError } from '../../../lib/abort.js';
 import { withRunLock } from '../../../lib/daily/files.js';
 import { gradePapers } from '../../../lib/daily/grade.js';
 import { shuffled } from '../../../lib/daily/papers.js';
@@ -148,6 +149,16 @@ describe('choosePapers', () => {
     expect(read).toHaveLength(3);
   });
 
+  it('ends when the reader stops the run before the rest of the ranking', async () => {
+    const most = async ({ prompt }) => ({
+      order: shownIn(prompt)
+        .slice(1)
+        .map(({ index }) => index),
+    });
+    const ask = vi.fn().mockImplementationOnce(most).mockRejectedValueOnce(abortError());
+    await expect(choose(ask)).rejects.toThrow('aborted');
+  });
+
   it.each([
     ['refuses', () => Promise.reject(failure({ code: 'CONTENT_REFUSAL' }))],
     ['answers nonsense', async () => ({ order: 'best first' })],
@@ -234,22 +245,24 @@ describe('withRunLock', () => {
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
   it('keeps a second run out until the first one ends', async () => {
-    await withRunLock(dir, async () => {
-      await expect(withRunLock(dir, async () => 1)).rejects.toThrow(`(${process.pid})`);
+    await withRunLock({ runDir: dir }, 'chosen', async () => {
+      await expect(withRunLock({ runDir: dir }, 'chosen', async () => 1)).rejects.toThrow(
+        `(${process.pid})`
+      );
     });
-    await expect(withRunLock(dir, () => Promise.reject(new Error('stopped')))).rejects.toThrow(
-      'stopped'
-    );
-    expect(await withRunLock(dir, async () => 2)).toBe(2);
+    await expect(
+      withRunLock({ runDir: dir }, 'chosen', () => Promise.reject(new Error('stopped')))
+    ).rejects.toThrow('stopped');
+    expect(await withRunLock({ runDir: dir }, 'chosen', async () => 2)).toBe(2);
   });
 
   it('takes over the lock of a process that has ended', async () => {
     const { pid } = spawnSync(process.execPath, ['--version']);
     fs.writeFileSync(path.join(dir, 'lock'), String(pid));
-    expect(await withRunLock(dir, async () => 3)).toBe(3);
+    expect(await withRunLock({ runDir: dir }, 'chosen', async () => 3)).toBe(3);
     // A new container can reuse the number.
     fs.writeFileSync(path.join(dir, 'lock'), String(process.pid));
-    expect(await withRunLock(dir, async () => 4)).toBe(4);
+    expect(await withRunLock({ runDir: dir }, 'chosen', async () => 4)).toBe(4);
   });
 });
 

@@ -443,12 +443,13 @@ const words = () => {
   return lines.map((line) => line.replace(/\s*\n\s*/g, ' '));
 };
 const message = () => `My reactions to the aparture briefing of ${D.date}${D.run ? `, run ${D.run}` : ''}:\n${words().join('\n')}`;
-const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
-const markSent = () => {
-  for (const p of order) for (const act of ['star', 'skip']) if (act in (S[p.id] ?? {})) (S.sent ??= {})[p.id] = act;
+let keep = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+// The reader can change S while a message is on its way, so sent is what S held then.
+const markSent = (sent = S) => {
+  for (const p of order) for (const act of ['star', 'skip']) if (act in (sent[p.id] ?? {})) (S.sent ??= {})[p.id] = act;
   keep();
 };
-const paint = () => {
+const paint = (isEdit = true) => {
   for (const row of document.querySelectorAll('.acts[data-id]')) {
     const mine = S[row.dataset.id] ?? {};
     for (const b of row.querySelectorAll('.act[data-act]')) b.setAttribute('aria-pressed', b.dataset.act in mine);
@@ -458,7 +459,7 @@ const paint = () => {
   const n = words().length;
   $('.tray').hidden = !n; $('#count').textContent = n === 1 ? '1 reaction' : `${n} reactions`; $('#said').textContent = '';
   $('#text').value = message();
-  keep();
+  if (isEdit) keep();
 };
 const openWhy = (row, act) => {
   const w = $('.why', row); w.hidden = false;
@@ -484,12 +485,32 @@ $('#copy').addEventListener('click', () => {
   const byHand = () => { const t = $('#text'); t.hidden = false; t.focus(); t.select(); $('#said').textContent = 'Copy the text below and paste it into the chat.'; };
   try { navigator.clipboard.writeText(message()).then(() => { $('#said').textContent = 'Copied. Paste it into the chat.'; }, byHand); } catch { byHand(); }
 });
+// In the web app, the page is in a frame without storage of its own. The app keeps S for it and saves the reactions.
+let inApp = false, saving;
+addEventListener('message', (e) => {
+  if (parent === self || e.source !== parent || e.data?.aparture !== 'app') return;
+  if ('saved' in e.data) { if (e.data.saved) markSent(saving); $('#said').textContent = e.data.words; return; }
+  if (e.data.state) S = e.data.state;
+  if (inApp) { paint(false); return; } // Another tab changed S. Sending it back could undo a newer change there.
+  inApp = true;
+  keep = () => parent.postMessage({ aparture: 'state', state: S }, '*');
+  for (const b of document.querySelectorAll('[data-act="read"]')) b.remove(); // No chat would read it.
+  // The frame has the app's address, so a link within the page would open the app.
+  document.addEventListener('click', (click) => {
+    const link = click.target.closest('a[href^="#"]'); if (!link) return;
+    click.preventDefault(); document.getElementById(link.hash.slice(1))?.scrollIntoView();
+  });
+  $('#copy').hidden = true; $('#send').hidden = false; $('#send').textContent = 'Save';
+  $('#send').onclick = () => { $('#said').textContent = ''; saving = JSON.parse(JSON.stringify(S)); parent.postMessage({ aparture: 'reactions', text: message() }, '*'); };
+  paint();
+});
+if (parent !== self) parent.postMessage({ aparture: 'page' }, '*');
 // On a Claude artifact page, the reactions can go straight to the conversation.
 Promise.resolve(globalThis.claude?.use?.('room')).then(async (room) => {
   if ((await room?.canSendToClaudeSession?.()) !== 'available') return;
   const send = $('#send'), deliver = 'userActivation' in MessageEvent.prototype ? 'send' : 'stage';
   send.hidden = false;
-  send.onclick = () => { $('#said').textContent = ''; room.sendToClaudeSession({ text: message() }, { deliver }).then(() => { markSent(); $('#said').textContent = 'Check the chat.'; }, () => { $('#said').textContent = 'This may not have reached Claude. Copy it instead.'; }); };
+  send.onclick = () => { $('#said').textContent = ''; const sent = JSON.parse(JSON.stringify(S)); room.sendToClaudeSession({ text: message() }, { deliver }).then(() => { markSent(sent); $('#said').textContent = 'Check the chat.'; }, () => { $('#said').textContent = 'This may not have reached Claude. Copy it instead.'; }); };
 }).catch(() => {});
 paint();
 }

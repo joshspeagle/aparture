@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { encodePasswordHeader } from '../../lib/auth/passwordHeader.js';
 import { MAX_NOTES_PER_SCOPE } from '../../lib/profile/editorialNotes.js';
 import { BLANK_PROFILE_TEMPLATE } from '../../lib/profile/starterTemplates.js';
+import { getJson, postJson } from '../../lib/requestJson.js';
 import { useAnalyzerStore } from '../../stores/analyzerStore.js';
 import Button from '../ui/Button.jsx';
 import Card from '../ui/Card.jsx';
@@ -44,13 +44,6 @@ function describeFolder({ exists, runs, newestRun, reactions }) {
   return `holds ${count(runs, 'run')}${newest} and ${count(reactions, 'reaction')}.`;
 }
 
-async function requestFolder(options) {
-  const res = await fetch('/api/memory', options);
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-  return body;
-}
-
 /**
  * Shows the memory folder that the agent skill uses, and copies this browser's
  * profile, editorial notes and feedback into it.
@@ -65,7 +58,7 @@ export default function MemoryFolderCard({ profile, feedbackEvents, categories }
 
   useEffect(() => {
     let cancelled = false;
-    requestFolder({ headers: { 'x-aparture-password': encodePasswordHeader(password) } }).then(
+    getJson('/api/memory', password).then(
       (body) => !cancelled && setFolder(body.folder),
       (err) => !cancelled && setError(err.message)
     );
@@ -79,17 +72,12 @@ export default function MemoryFolderCard({ profile, feedbackEvents, categories }
     setError(null);
     setCopied(null);
     try {
-      const body = await requestFolder({
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          password,
-          profile: profile.content,
-          replaceProfile,
-          notes: profile.notes ?? [],
-          events: feedbackEvents,
-          categories,
-        }),
+      const body = await postJson('/api/memory', password, {
+        profile: profile.content,
+        replaceProfile,
+        notes: profile.notes ?? [],
+        events: feedbackEvents,
+        categories,
       });
       setFolder(body.folder);
       setCopied(body.copied);

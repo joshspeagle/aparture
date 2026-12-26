@@ -140,11 +140,28 @@ node bin/aparture.mjs brief
 3. **Check:** Code looks for every number, quote and arXiv ID of the briefing in the notes and the papers, by the same rules as the skill. One model then compares the text with its sources, and another call sees the page alone and says where it lost the thread. The writer corrects what they find. A quote that still isn't in its paper is removed. The page names every other problem that is left.
 4. **Save:** It builds the page `aparture-<date>.html` in the run's folder, and saves the grades, the notes and the briefing in the memory folder. The next run starts after the announcements that this one covered.
 
-The page is the skill's, so its reactions work through the chat of the agent that has the skill. It shows a paper's own figure when the license allows a copy, and links to it otherwise. Drawings made for the page, proposed edits to your profile, and questions come from the skill alone.
+The page uses the skill's layout. When you open it from the app, <span class="ui-action">Save</span> adds your reactions to the memory folder. When you open the file itself, copy them into the chat of an agent that has the skill. The page shows a paper's own figure when the license allows a copy, and links to it otherwise. Drawings made for the page, proposed edits to your profile, and questions come from the skill alone.
 
 - **Models:** The full reads use the PDF model of [the provider's defaults](/concepts/model-selection), the briefing uses the briefing model, and the checks use the scoring model. In `config.json`, `models` can also name `reading`, `writing` and `checking`.
 - **Cost:** The same `--limit` covers the whole run. The check allows 5,000 tokens for the notes on a paper and 20,000 for the briefing and for each correction of it. Before the first full read, `brief` sets money aside for the briefing and its checks. When the rest pays for fewer than 10 of the chosen papers, or for fewer than all of a shorter list, it stops and says so. When it pays for 10 or more, it reads those and names the others on the page.
 - **After a stop:** The same command goes on from the last finished step. When arXiv cannot be reached for more than half of the chosen papers, or the model writes no usable notes on more than half of them, the run stops, and you can start it again later. Nothing is saved in the memory folder until the page is built.
+
+### From the app
+
+<span class="ui-action">Daily briefing</span> in the sidebar starts the same run with a spending limit, shows its progress, and opens the finished pages. The run is a process of its own on the computer that runs the app, so you can close the tab. The view also lists the runs that a command or a schedule started in `reports/runs`.
+
+- **Your choice of papers:** With <span class="ui-action">Let me change the choice of papers</span>, the run waits after `choose`, and you mark the papers to read in full.
+- **Stopping:** <span class="ui-action">Stop</span> ends the run once its open model calls have finished, and <span class="ui-action">Go on with this run</span> continues it.
+
+### On a schedule
+
+Any scheduler can start `brief`, as long as it starts in the repository's folder, where `.env.local` is. With `cron`, this line runs it at 7:00 every weekday:
+
+```text
+0 7 * * 1-5 cd /path/to/aparture && /path/to/node bin/aparture.mjs brief
+```
+
+In the Windows Task Scheduler, set the program to `node`, the arguments to `bin/aparture.mjs brief`, and **Start in** to the repository's folder. A second run on the same day finds the day finished and ends without a call.
 
 ## What `validate` checks
 

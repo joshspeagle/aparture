@@ -193,6 +193,12 @@ export default function Sidebar({
         }}
       />
 
+      <NavEntry
+        label="Daily briefing"
+        isActive={activeView === 'daily'}
+        onClick={() => onSelectView('daily')}
+      />
+
       {/* CONFIGURATION section */}
       <div style={{ ...sectionLabel, marginBottom: 'var(--aparture-space-1)' }}>Configuration</div>
 
