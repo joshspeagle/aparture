@@ -2,7 +2,7 @@
 
 The agent skill writes an arXiv briefing inside a chat or coding product that you already use, such as Claude Code. It needs no provider API key, because the product's own model does the reading and writing under your subscription.
 
-The skill is the folder `.claude/skills/aparture/` in the repository. It holds instructions for the model, command-line scripts, and the briefing's page template. It runs apart from the web application, and each keeps its own memory of the papers it has covered. Both make podcasts from the same texts, which are in the skill's `podcast/` folder.
+The skill is the folder `.claude/skills/aparture/` in the repository. It holds instructions for the model, command-line scripts, and the briefing's page template. It runs apart from the web application, and each keeps its own record of the papers it has covered. You can [copy your profile and feedback](#copy-from-the-web-app) from the web application into the skill's memory. Both make podcasts from the same texts, which are in the skill's `podcast/` folder.
 
 ## What a run does
 
@@ -60,6 +60,16 @@ The folder is usually named `aparture-memory` and sits in your working folder or
 [FORMAT.md](https://github.com/joshspeagle/aparture/blob/main/.claude/skills/aparture/FORMAT.md) describes each file. Keep the memory folder outside the skill's own folder, because an update replaces the skill. A product that keeps no files between chats gives you a ZIP of the folder at the end of a run, and you attach it to the next one.
 
 The folder shows what you read and what you thought of it, so keep it private. Git ignores `aparture-memory/` and the run folders at the root of this repository.
+
+## Copy your profile and feedback from the web application {#copy-from-the-web-app}
+
+The web application keeps your profile, editorial notes, and feedback in the browser. To add them to the skill's memory folder, open **Settings → Memory folder** and click <span class="ui-action">Copy to the folder</span>.
+
+- **Which folder:** The application uses `aparture-memory` in the repository, or the folder in [`APARTURE_MEMORY_DIR`](/reference/environment#aparture-memory-dir). It makes the folder if there is none.
+- **Your profile:** The folder keeps its own profile when the two differ. Tick **Replace the profile in the folder** to use the browser's, and the earlier one moves to `profile-history/`. With several named profiles, the one in use is copied.
+- **Your editorial notes:** They become rules in `learned.md`, up to 12 under each heading.
+- **Your feedback:** The skill compares new papers with your stars, dismissals, comments, and filter corrections on papers that a run in the folder lists. Reactions to other papers are kept and have no effect yet, because past briefings are not copied.
+- **Copying again:** Only what is new is added, and a newer reaction in the folder wins. The copy never removes anything, so take back a star or change a rule in the folder too, for example by telling the skill.
 
 ## Customize it
 

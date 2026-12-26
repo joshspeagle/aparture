@@ -2,11 +2,11 @@ import '@testing-library/jest-dom/vitest';
 import https from 'node:https';
 
 // Keep the suite hermetic. A developer's shell (or a sourced .env.local) can
-// export real provider keys, a contact email, a reports directory, a model or speech
-// service, or a Google sign-in; left in place, the keys flow through route auth
-// into callModel's input and change fixture hashes, and the others change
-// request headers, write paths, and whose account a request acts for.
-// Tests that need any of these set them explicitly.
+// export real provider keys, a contact email, a reports or memory directory, a
+// model or speech service, or a Google sign-in; left in place, the keys flow
+// through route auth into callModel's input and change fixture hashes, and the
+// others change request headers, write paths, and whose account a request acts
+// for. Tests that need any of these set them explicitly.
 for (const name of [
   'CLAUDE_API_KEY',
   'GOOGLE_AI_API_KEY',
@@ -22,6 +22,7 @@ for (const name of [
   'ELEVENLABS_API_KEY',
   'ARXIV_CONTACT_EMAIL',
   'APARTURE_REPORTS_DIR',
+  'APARTURE_MEMORY_DIR',
   'APARTURE_SPEECH_URL',
   'APARTURE_SPEECH_KEY',
   'APARTURE_SPEECH_MODEL',
