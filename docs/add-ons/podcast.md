@@ -16,7 +16,7 @@ The podcast workflow is an optional add-on, and many researchers rely solely on 
 Both routes share two settings at the top of the card:
 
 - **Length:** Select **Short** (approximately 5–8 minutes), **Default** (approximately 10–15 minutes), or **Long** (approximately 20–30 minutes). In Gemini Notebook, **Short** covers 1–2 themes with 2–3 papers in depth, **Default** covers 2–3 themes with 4–6 papers, and **Long** covers 3–4 themes with 6–9 papers, or fewer on a small day. Papers you starred are added even past these counts, as brief mentions. Aparture's own episodes cover 2–3, 3–5, or 5–8 papers, and choose them for the question they help answer.
-- **Model:** Choose the text model that writes the episode script or the notebook's `discussion-guide.md` (populated from `AVAILABLE_MODELS` and defaulting to `gemini-helium`). Because outlining an episode is a cross-paper synthesis task, select a capable synthesis model ([Model selection](/concepts/model-selection)).
+- **Model:** Choose the text model that writes the episode script or the notebook's `discussion-guide.md` (the same list as in Settings, defaulting to `gemini-helium`). Because outlining an episode is a cross-paper synthesis task, select a capable synthesis model ([Model selection](/concepts/model-selection)).
 
 Editorial notes with the **Podcast** scope reach both routes ([Editorial notes](/using/writing-a-profile#editorial-notes)).
 
@@ -201,7 +201,7 @@ Because `buildFocusPrompt.js` is part of the server code, restart `npm run dev` 
 
 - **`no API key for google`:** Google's voices need its key whichever text model writes the script. Set `GOOGLE_AI_API_KEY` in `.env.local` and restart the server, or choose another speech service.
 - **`no API key for elevenlabs`:** Set `ELEVENLABS_API_KEY` in `.env.local` and restart the server, or choose another speech model.
-- **`speech-service: connection failed`:** Confirm that the service is running at the address in `APARTURE_SPEECH_URL`.
+- **`speech-service: nothing answers at`:** Start the service, or correct its address in `APARTURE_SPEECH_URL` and restart Aparture.
 - **`speech-service: Not Found`:** Confirm that `APARTURE_SPEECH_URL` ends in `/v1`, or in whatever comes before `/audio/speech` in the service's own documentation.
 - **Voicing stops with a quota message from Google:** Google limits how many speech requests a project can make per day. Finished chapters are saved, so click <span class="ui-action">Voice this script</span> after the limit resets at midnight Pacific time.
 - **A name or symbol is read badly:** Add an editorial note with the **Podcast** scope that says how to pronounce it, and make the episode again.

@@ -99,7 +99,9 @@ export default function DownloadReportCard({ processingTiming, results, processi
           }}
         >
           {pricedStages.map((s) => `${STAGE_LABELS[s.stage]} ${formatUsd(s.cost)}`).join(' · ')}
-          {' (estimated from token counts)'}
+          {actualCost.hasReportedCost
+            ? ' (estimated from token counts, except the calls whose charge OpenRouter reported)'
+            : ' (estimated from token counts)'}
         </p>
       )}
 

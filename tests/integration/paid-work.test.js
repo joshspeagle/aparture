@@ -546,6 +546,57 @@ describe('scoring keeps what it paid for', () => {
   });
 });
 
+it('papers scored 0 are not scored again when the filter is off', async () => {
+  const score = (prompt) =>
+    ok({
+      scores: rows(prompt, (n) => ({
+        score: n === 1 ? 7 : 0,
+        justification: 'a long enough reason',
+      })),
+    });
+  const { saved } = await runPipeline(6, { score }, { useQuickFilter: false });
+  expect(seenIds(saved[0])).toHaveLength(6);
+});
+
+describe('a scoring reply that is not JSON', () => {
+  const unreadableFor = (isBad) => ({
+    score: (prompt) => (papersIn(prompt).some(isBad) ? ok('no JSON here') : null),
+  });
+
+  it('for one paper skips that paper, and does not hold the covered date back', async () => {
+    const { saved, state, errors } = await runPipeline(
+      9,
+      unreadableFor((n) => n === 5)
+    );
+    expect(state.results.scoredPapers).toHaveLength(8);
+    expect(errors).toMatch(/"Paper 5\." was not scored/);
+    expect(saved[0].generationMetadata.coverage.through).toBe(THROUGH);
+    expect(seenIds(saved[0])).not.toContain(idOf(5));
+  });
+
+  it('that a second try replaces leaves no error', async () => {
+    // Paper 10 is a batch of its own, and its first two replies are unreadable.
+    let bad = 2;
+    const { state, errors } = await runPipeline(
+      10,
+      { score: (prompt) => (papersIn(prompt).includes(10) && bad-- > 0 ? ok('no JSON') : null) },
+      { scoringBatchSize: 3 }
+    );
+    expect(state.results.scoredPapers).toHaveLength(10);
+    expect(errors).toBe('');
+  });
+
+  it('for one paper after another brings them all back on the next run', async () => {
+    const { saved, errors } = await runPipeline(
+      30,
+      unreadableFor((n) => n > 9)
+    );
+    expect(errors).toMatch(/Scoring stopped after 9 of 30 papers.*next run: "Paper 10\."/);
+    expect(errors).not.toMatch(/was not scored/);
+    expect(saved[0].generationMetadata.coverage.through).toBe(ANNOUNCED);
+  });
+});
+
 describe('PDF reads are not repeated', () => {
   it('accepts a short field on the first read', async () => {
     const { of, state } = await runPipeline(1);

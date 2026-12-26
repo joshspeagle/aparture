@@ -90,7 +90,7 @@ Aparture coordinates rate-limit recovery across workers automatically. Whenever 
 
 ### When a provider declines on content grounds
 
-Provider safety-classifier refusals usually arrive as HTTP 200 responses whose payload declines to generate content (`stop_reason: "refusal"` on Anthropic, `content_filter` or a `refusal` field on OpenAI, and `blockReason` or a safety `finishReason` on Google). xAI also returns a `refusal` block. When xAI declines a prompt before generation, it returns HTTP 403, and Aparture identifies the refusal from the error text.
+Provider safety-classifier refusals usually arrive as HTTP 200 responses whose payload declines to generate content (`stop_reason: "refusal"` on Anthropic, `content_filter` or a `refusal` field on OpenAI, and `blockReason` or a safety `finishReason` on Google). xAI also returns a `refusal` block. When xAI declines a prompt before generation, it returns HTTP 403, and Aparture identifies the refusal from the error text. OpenRouter also answers HTTP 403 when a host's moderation declines a prompt.
 
 Because safety-classifier refusals are deterministic for a given prompt and model, retrying the identical call would waste `maxRetries` attempts and bill input tokens each time for the same refusal. Aparture bypasses the retry ladder on safety refusals and applies the policy selected under **Settings → Advanced Options → Query Options → On Safety Refusal**:
 
@@ -100,7 +100,7 @@ Because safety-classifier refusals are deterministic for a given prompt and mode
 | **Retry on fallback model** | `fallback`      | Re-issues the request once against `refusalFallbackModel` (which may use a different provider), then skips the item if the fallback model also refuses.     |
 | **Stop the run**            | `fail`          | Halts the pipeline immediately on the first safety refusal and displays the stage, the provider, and the other two options.                                 |
 
-Every safety refusal is surfaced in an end-of-run summary card listing the declined paper or batch, the stage, and the refusal category so that skipped papers are never dropped silently.
+Every safety refusal is surfaced in an end-of-run summary card listing the declined paper or batch, the stage, and the refusal category so that skipped papers are never dropped silently. While you are on another page, a notice at the top links to it.
 
 When configuring safety-refusal handling, note how synthesis calls, fallback billing, and cross-provider rate limits behave:
 

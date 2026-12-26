@@ -36,7 +36,7 @@ export function paperLinks(arxivId) {
 // Shown on a card when the pipeline read less than the whole PDF.
 const PARTIAL_READ = {
   'abstract only': 'The PDF was not read. This card and its score rest on the abstract.',
-  'text only': 'The PDF was too large to send. The model read its text without the figures.',
+  'text only': 'The model read the text of the PDF without its figures.',
 };
 
 // What a star / dismiss / comment made on a briefing card tells the Suggest

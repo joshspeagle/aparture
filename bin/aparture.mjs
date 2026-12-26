@@ -667,7 +667,7 @@ async function cmdRender(flags) {
 const SEEN_WINDOW_DAYS = 90;
 
 async function cmdRecord(flags) {
-  const { advanceCovered } = await import('../lib/arxiv/coverage.js');
+  const { advanceCovered, coverageWithoutBriefing } = await import('../lib/arxiv/coverage.js');
   const { shiftIsoDate } = await import('../lib/arxiv/window.js');
   const runDir = flags.run;
   if (!runDir) throw new Error('record: --run <run dir> is required');
@@ -685,15 +685,18 @@ async function cmdRecord(flags) {
   // seen.json: earliest date wins; prune to the rolling window.
   const seenPath = path.join(stateDir, 'seen.json');
   const seen = readJson(seenPath, {});
+  const { covered, earlier: judged } = briefing
+    ? { covered: candidates.coverage?.through, earlier: candidates.papers }
+    : coverageWithoutBriefing(candidates.papers, candidates.coverage);
   let added = 0;
-  for (const p of candidates.papers) {
+  for (const p of judged) {
     if (!seen[p.id] || seen[p.id] > runDate) {
       if (!seen[p.id]) added += 1;
       seen[p.id] = runDate;
     }
   }
   // The next fetch continues from the newest announcement recorded here.
-  advanceCovered(seen, candidates.coverage?.through);
+  advanceCovered(seen, covered);
   const cutoffDate = shiftIsoDate(runDate, -SEEN_WINDOW_DAYS);
   let pruned = 0;
   for (const [id, date] of Object.entries(seen)) {
@@ -809,7 +812,8 @@ Commands:
                                 in a browser (default: the page body only)
   record    Add harvested ids (90-day window) and the covered announcement
             date to seen.json, and archive the briefing into
-            <state>/briefings/. Refuses a failed validation.
+            <state>/briefings/. Refuses a failed validation. Without a
+            briefing.json, the newest announcement's papers stay unseen.
             --run <run dir> [--state <dir>] [--prune-run]
   ingest    Turn the briefing page's feedback documents into events in
             <state>/feedback.jsonl (idempotent via feedback-cursor.json).

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { useState } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import AnalyzedExpander from '../../components/shell/AnalyzedExpander.jsx';
 
@@ -61,5 +62,31 @@ describe('Pre-briefing analyzed-but-cut expander', () => {
     fireEvent.click(screen.getByText(/★ promote to briefing/));
     expect(onPromotePaper).toHaveBeenCalledOnce();
     expect(onPromotePaper).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }));
+  });
+
+  it('a promotion moves the focus to the next row, or to the last one', () => {
+    const papers = ['a', 'b', 'c'].map(mkPaper);
+    function Harness() {
+      const [finalRanking, setFinalRanking] = useState([]);
+      return (
+        <AnalyzedExpander
+          allAnalyzedPapers={papers}
+          finalRanking={finalRanking}
+          renderPaperCard={renderPaperCard}
+          onPromotePaper={(paper) => setFinalRanking((prev) => [...prev, paper])}
+        />
+      );
+    }
+    render(<Harness />);
+    const promote = (index) => {
+      const button = screen.getAllByText(/promote to briefing/)[index];
+      button.focus();
+      fireEvent.click(button);
+    };
+    const focusedRow = () => document.activeElement.parentElement.previousSibling;
+    promote(1);
+    expect(focusedRow()).toHaveTextContent('Paper c');
+    promote(1);
+    expect(focusedRow()).toHaveTextContent('Paper a');
   });
 });

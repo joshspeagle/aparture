@@ -14,7 +14,7 @@ import {
 } from '../../lib/synthesis/validator.js';
 import { repairBriefing } from '../../lib/synthesis/repair.js';
 import { estimateTokens, budgetPreflight } from '../../lib/llm/tokenBudget.js';
-import { MODEL_REGISTRY } from '../../utils/models.js';
+import { getModel } from '../../utils/models.js';
 
 // A request over about 85 papers passes Next.js' default 1 MB body limit.
 export const config = {
@@ -62,11 +62,11 @@ export default async function handler(req, res) {
   }
   const { apiKey, callMode } = auth;
 
-  // Resolve user-facing model ID to the provider's apiId via MODEL_REGISTRY.
+  // Resolve user-facing model ID to the provider's apiId via getModel.
   // If the caller already passed an apiId, or the ID is unknown to the
   // registry, fall through unchanged so existing tests and BYOK flows that
   // pass raw apiIds keep working.
-  const modelApiId = MODEL_REGISTRY[model]?.apiId ?? model;
+  const modelApiId = getModel(model)?.apiId ?? model;
 
   const { signal, callModel, send, fail } = openModelRequest(res);
   try {

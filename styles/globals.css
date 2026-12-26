@@ -13,8 +13,7 @@
 @source '../pages';
 @source '../components';
 
-/* Two places where Tailwind 4's Preflight differs from v3's and the
-   components count on the old behavior. */
+/* Places where Tailwind 4's Preflight does not suit the components. */
 @layer base {
   /* v4 gives buttons the default cursor; v3 gave them the pointer. */
   button:not(:disabled),
@@ -27,6 +26,12 @@
      by the refusal policy. */
   select:disabled {
     opacity: 0.7;
+  }
+
+  /* v4 draws placeholders at half the text's opacity, 3.3:1 in the light
+     theme. */
+  ::placeholder {
+    color: var(--aparture-mute);
   }
 }
 

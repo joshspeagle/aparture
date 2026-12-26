@@ -356,7 +356,7 @@ describe('voicing with another speech service', () => {
       () => {
         throw Object.assign(new Error('refused'), { code: 'ECONNREFUSED' });
       },
-      /speech-service: connection failed \(ECONNREFUSED\)/,
+      /speech-service: nothing answers at \S+\. Start your speech service, or correct APARTURE_SPEECH_URL/,
     ],
   ])('explains %s', async (_, reply, message) => {
     providerPost.mockImplementation(async () => reply());

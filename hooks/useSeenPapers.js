@@ -33,7 +33,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { safeSetItem } from '../lib/persistence/safeStorage.js';
 import { encodePasswordHeader } from '../lib/auth/passwordHeader.js';
 import { AnalysisWorkerPool } from '../lib/analyzer/rateLimit.js';
-import { COVERED_THROUGH_KEY, advanceCovered } from '../lib/arxiv/coverage.js';
+import { COVERED_THROUGH_KEY, advanceCovered, coveredByRunOn } from '../lib/arxiv/coverage.js';
 import { papersFromBriefing } from '../lib/seenPapers/papersFromBriefing.js';
 import { useSharedStorage } from './useSharedStorage.js';
 
@@ -137,6 +137,8 @@ async function migrateFromBriefings({ password, signal }) {
   const { ids = [] } = await listRes.json();
 
   const merged = {};
+  // Newest day of a briefing from before covered dates were saved.
+  let undated = null;
   let anyFailed = false;
 
   const pool = new AnalysisWorkerPool({
@@ -183,7 +185,10 @@ async function migrateFromBriefings({ password, signal }) {
         // Earliest-date-wins: keep the oldest known sighting across briefings.
         if (!existing || iso < existing) merged[arxivId] = iso;
       }
-      if (papers.length > 0) advanceCovered(merged, entry.generationMetadata?.coverage?.through);
+      if (papers.length === 0) return;
+      const coverage = entry.generationMetadata?.coverage;
+      if (coverage) advanceCovered(merged, coverage.through);
+      else if (!(undated >= iso)) undated = iso;
     } catch (err) {
       // Valid JSON in another shape.
       skip(id, err.message);
@@ -194,6 +199,9 @@ async function migrateFromBriefings({ password, signal }) {
   // that's the correct "don't seal, retry later" outcome too.
   if (anyFailed) return null;
 
+  // A run that started during the scan fetched the newest announcement alone.
+  // `coveredThrough` would estimate from its day, so the date is stored here.
+  if (undated && !merged[COVERED_THROUGH_KEY]) advanceCovered(merged, coveredByRunOn(undated));
   return merged;
 }
 
@@ -299,10 +307,7 @@ export function useSeenPapers({ password = '' } = {}) {
             anyChange = true;
           }
         }
-        // Until the migration has read the earlier briefings, a run can start
-        // without knowing which date they covered. It then leaves the date to
-        // the migration, so the next run still catches up on that gap.
-        if (ready && advanceCovered(next, covered)) anyChange = true;
+        if (advanceCovered(next, covered)) anyChange = true;
         // If nothing changed, return the same reference so React skips
         // re-renders and we avoid an unnecessary persist round-trip.
         if (!anyChange) return prev;
@@ -319,7 +324,7 @@ export function useSeenPapers({ password = '' } = {}) {
         return pruned;
       });
     },
-    [ready, updateIndex]
+    [updateIndex]
   );
 
   return { index, ready, recordRun };

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadImage, createCanvas } from '@napi-rs/canvas';
-import { pdfToPages } from '../../../lib/llm/pdfPages.js';
+import { pdfToPages, pdfToParts } from '../../../lib/llm/pdfPages.js';
 
 const readPdf = (name) =>
   fs.readFileSync(path.resolve(__dirname, '../../fixtures/pdf', name)).toString('base64');
@@ -67,5 +67,32 @@ describe('pdfToPages', () => {
     const [page] = await pdfToPages(PDF, { maxImages: 0 });
     expect(page.image).toBeNull();
     expect(page.text).toContain('Figure 1.');
+  });
+});
+
+describe('pdfToParts', () => {
+  it('puts each page text before its picture', async () => {
+    const parts = await pdfToParts(PDF, { provider: 'xai' });
+    expect(parts[0].text).toContain('(1 pages)');
+    expect(parts[1].text).toMatch(/^\[Page 1: text, then an image of the page\]\n\S/);
+    expect(parts[2].image).toMatch(/^data:image\/jpeg;base64,/);
+  });
+
+  it('says when a page comes without a picture', async () => {
+    const parts = await pdfToParts(PDF, { provider: 'own-server', maxImages: 0 });
+    expect(parts).toHaveLength(2);
+    expect(parts[1].text).toMatch(/^\[Page 1: text only\]/);
+  });
+
+  it('refuses a scan for a model that gets no pictures', async () => {
+    const scan = pdfToParts(readPdf('scan.pdf'), { provider: 'own-server', maxImages: 0 });
+    await expect(scan).rejects.toMatchObject({ status: 422, message: /too little readable text/ });
+    expect(await pdfToParts(readPdf('scan.pdf'), { provider: 'xai' })).toHaveLength(3);
+  });
+
+  it('names the provider when the file cannot be read', async () => {
+    const broken = Buffer.from('%PDF-1.4 broken').toString('base64');
+    const err = await pdfToParts(broken, { provider: 'openrouter' }).catch((e) => e);
+    expect(err).toMatchObject({ provider: 'openrouter', status: 422 });
   });
 });

@@ -404,6 +404,111 @@ describe('the results of a finished run', () => {
   });
 });
 
+describe('the errors and the log of a run', () => {
+  const stored = () => JSON.parse(localStorage.getItem('arxivAnalyzerState'));
+  const reload = async (unmount) => {
+    unmount();
+    useAnalyzerStore.setState(initialState());
+    const shown = [];
+    const observer = new window.MutationObserver(() => {
+      shown.push(document.querySelector('.shell-notices')?.textContent);
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    const view = render(<App />);
+    await ready();
+    observer.disconnect();
+    // Not even for one render, because a screen reader would speak it.
+    expect(shown.filter(Boolean)).toEqual([]);
+    return view;
+  };
+  const pipelineLine = () => screen.queryByText(/^The Pipeline page shows/);
+
+  it('come back after a reload without a notice, and later ones raise it', async () => {
+    const { unmount } = render(<App />);
+    await ready();
+    act(() => {
+      store().setResults({ scoredPapers: [SCORED], finalRanking: [SCORED] });
+      store().addStatus('Scoring complete');
+      store().addError('Failed to analyze paper "Scored"');
+      store().addRefusal({ stage: 'pdf', scope: 'Declined paper' });
+      store().addSkippedDueToRecaptcha({ id: 'b', arxivId: 'b', title: 'Skipped paper' });
+    });
+    expect(pipelineLine()).toBeInTheDocument();
+    await waitFor(() => expect(stored()?.runLog?.errors).toHaveLength(1));
+
+    await reload(unmount);
+    goTo('Pipeline');
+    expect(screen.getByText(/Scoring complete$/)).toBeInTheDocument();
+    expect(screen.getByText(/Failed to analyze paper "Scored"$/)).toBeInTheDocument();
+    expect(screen.getByText(/Declined paper$/)).toBeInTheDocument();
+    expect(screen.getByText('1 paper skipped deep analysis')).toBeInTheDocument();
+    goTo('Settings');
+    expect(pipelineLine()).toBeNull();
+
+    act(() => store().addError('A later one'));
+    expect(pipelineLine()).toBeInTheDocument();
+  });
+
+  it('that a reload brought back are not named after the next briefing', async () => {
+    const { unmount } = render(<App />);
+    await ready();
+    act(() => store().addError('An old one'));
+    await waitFor(() => expect(stored()?.runLog?.errors).toHaveLength(1));
+    await reload(unmount);
+    goTo('Pipeline');
+    await saveBriefing('Text');
+    await screen.findByText('Text');
+    expect(pipelineLine()).toBeNull();
+
+    // A new run empties the lists, and then its own errors count.
+    act(() => store().setProcessing({ errors: [] }));
+    act(() => store().addError('From the new run'));
+    expect(pipelineLine()).toHaveTextContent('The Pipeline page shows an error.');
+  });
+
+  it('a briefing error stays on its card, and trying again takes it off the list', async () => {
+    const { unmount } = render(<App />);
+    await ready();
+    act(() => {
+      store().setResults({ finalRanking: [SCORED] });
+      store().setSynthesisError('The briefing was not written.');
+      store().addError('The briefing was not written.');
+    });
+    await waitFor(() => expect(stored()?.runLog?.errors).toHaveLength(1));
+    await reload(unmount);
+    goTo('Pipeline');
+    expect(screen.getByText('Error: The briefing was not written.')).toBeInTheDocument();
+    const rest = global.fetch.getMockImplementation();
+    const briefing = { executiveSummary: 'Second try', themes: [], papers: [] };
+    global.fetch.mockImplementation((url, init) =>
+      url === '/api/synthesize' ? Promise.resolve(respond(200, { briefing })) : rest(url, init)
+    );
+    goTo('Generate Briefing');
+    await screen.findByText('Second try');
+    expect(store().processing.errors).not.toContainEqual(
+      expect.stringMatching(/The briefing was not written\.$/)
+    );
+  });
+
+  it('go with Clear results, also after a reload', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { unmount } = render(<App />);
+    await ready();
+    act(() => {
+      store().setResults({ scoredPapers: [SCORED] });
+      store().addError('An old one');
+      store().addRefusal({ stage: 'pdf', scope: 'Declined paper' });
+    });
+    await waitFor(() => expect(stored()?.runLog?.errors).toHaveLength(1));
+    goTo('Pipeline');
+    goTo('Clear results');
+    await waitFor(() => expect(stored().runLog.errors).toEqual([]));
+    await reload(unmount);
+    expect(store().processing.errors).toEqual([]);
+    expect(store().refusals).toEqual([]);
+  });
+});
+
 describe('settings and results', () => {
   const stored = () => JSON.parse(localStorage.getItem('arxivAnalyzerState'));
 

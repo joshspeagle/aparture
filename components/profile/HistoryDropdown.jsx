@@ -435,11 +435,7 @@ export default function HistoryDropdown({
           }}
         >
           History {open ? '⏶' : '⏷'}
-          {revisions.length > 0 && (
-            <span style={{ color: 'var(--aparture-mute)', opacity: 0.7 }}>
-              ({revisions.length})
-            </span>
-          )}
+          {revisions.length > 0 && <span>({revisions.length})</span>}
         </button>
       </Collapsible.Trigger>
       <Collapsible.Content

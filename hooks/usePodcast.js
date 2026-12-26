@@ -2,10 +2,7 @@
 // that was held for the reader, or send or download Gemini Notebook's files.
 
 import { useCallback, useEffect, useState } from 'react';
-import {
-  mapFinalRankingToBriefingPapers,
-  resolveProvider,
-} from '../lib/analyzer/briefingClient.js';
+import { mapFinalRankingToBriefingPapers } from '../lib/analyzer/briefingClient.js';
 import { downloadBlob } from '../lib/analyzer/exportReport.js';
 import { resolvePodcastLength } from '../lib/notebooklm/podcastLength.js';
 import { isTestRunEntry } from '../lib/briefing/buildIndexEntry.js';
@@ -19,6 +16,7 @@ import {
 } from '../lib/podcast/episodeClient.js';
 import { notesForScope } from '../lib/profile/editorialNotes.js';
 import { useAnalyzerStore } from '../stores/analyzerStore.js';
+import { providerKeyForModel } from '../utils/models.js';
 import {
   DEFAULT_SPEECH_MODEL_ID,
   DEFAULT_VOICES,
@@ -171,7 +169,7 @@ export function usePodcast(entry) {
         date: entry.date,
         password,
       },
-      { provider: resolveProvider(model) }
+      { provider: providerKeyForModel(model) }
     );
   };
 

@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { FileText } from 'lucide-react';
 import Card from '../ui/Card.jsx';
 import DuplicateBadge from '../ui/DuplicateBadge.jsx';
@@ -6,6 +6,7 @@ import PaperDetails from '../ui/PaperDetails.jsx';
 import ScopedCommentInput from '../feedback/ScopedCommentInput.jsx';
 import ReviewGateBanner from '../run/ReviewGateBanner.jsx';
 import TestModeBadge from '../ui/TestModeBadge.jsx';
+import { focusByArrowKey } from '../ui/arrowKeyFocus.js';
 import { ROW_TINT as SHARED_ROW_TINT, SEMANTIC_COLORS } from '../ui/ActionPill.jsx';
 import {
   COMMENT_CANCEL_BUTTON_STYLE,
@@ -84,19 +85,6 @@ function VerdictButton({ option, isActive, disabled, originalVerdict, onClick })
   );
 }
 
-// Arrow keys move the focus and leave the verdict alone, because a change of
-// verdict moves the paper to another list. Space or Enter sets it.
-const ARROW_STEPS = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
-function moveVerdictFocus(e) {
-  const step = ARROW_STEPS[e.key];
-  // Alt+Left is the browser's Back.
-  if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
-  e.preventDefault();
-  const options = [...e.currentTarget.querySelectorAll('[role="radio"]')];
-  const next = options.indexOf(e.target) + step;
-  options[(next + options.length) % options.length].focus();
-}
-
 function RowComment({ arxivId, onAddPaperComment }) {
   const [expanded, setExpanded] = useState(false);
   const [text, setText] = useState('');
@@ -141,7 +129,7 @@ function RowComment({ arxivId, onAddPaperComment }) {
         style={{
           width: '100%',
           padding: '6px 10px',
-          border: '1px solid var(--aparture-border)',
+          border: '1px solid var(--aparture-field-border)',
           borderRadius: '4px',
           fontSize: 'var(--aparture-text-xs, 12px)',
           fontFamily: 'var(--aparture-font-sans, inherit)',
@@ -177,6 +165,7 @@ const FilterResultRow = memo(function FilterResultRow({
 
   return (
     <div
+      data-paper-id={paper.id}
       style={{
         background: ROW_TINT[verdict] ?? 'var(--aparture-bg)',
         borderRadius: '4px',
@@ -254,7 +243,9 @@ const FilterResultRow = memo(function FilterResultRow({
             alignItems: 'center',
           }}
           role="radiogroup"
-          onKeyDown={moveVerdictFocus}
+          // The arrows leave the verdict alone, because a change of verdict
+          // moves the paper to another list. Space or Enter sets it.
+          onKeyDown={focusByArrowKey}
           aria-label={
             overridden
               ? `Currently ${verdict} (filter said ${paper.originalVerdict}). Click YES, MAYBE, or NO to change.`
@@ -268,7 +259,7 @@ const FilterResultRow = memo(function FilterResultRow({
               isActive={option === verdict}
               disabled={processingIsRunning}
               originalVerdict={paper.originalVerdict}
-              onClick={() => onSetVerdict(paper.id, verdict, option)}
+              onClick={(e) => onSetVerdict(e, paper.id, verdict, option)}
             />
           ))}
         </div>
@@ -290,6 +281,28 @@ export default function FilterResultsList({
   onContinueAfterFilter,
   onSkipRemainingGates,
 }) {
+  // The row of a paper whose verdict changed mounts in another list, and the
+  // pill that had the focus is gone. Its new active pill takes the focus.
+  const listsRef = useRef(null);
+  const movedPaperRef = useRef(null);
+  const setVerdict = useCallback(
+    (e, paperId, currentVerdict, nextVerdict) => {
+      // A click from the keyboard has a click count of 0.
+      movedPaperRef.current = { id: paperId, byMouse: e.detail > 0 };
+      onSetVerdict(paperId, currentVerdict, nextVerdict);
+    },
+    [onSetVerdict]
+  );
+  useLayoutEffect(() => {
+    const moved = movedPaperRef.current;
+    if (!moved) return;
+    movedPaperRef.current = null;
+    listsRef.current
+      .querySelector(`[data-paper-id="${moved.id}"] [aria-checked="true"]`)
+      // A reader who clicked keeps their place in the page.
+      ?.focus({ preventScroll: moved.byMouse });
+  }, [filterResults]);
+
   const hasAny =
     filterResults.yes.length > 0 || filterResults.maybe.length > 0 || filterResults.no.length > 0;
   const hasFeedbackProps = onBucketFeedback != null;
@@ -404,7 +417,10 @@ export default function FilterResultsList({
           </p>
         )}
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--aparture-space-4)' }}>
+        <div
+          ref={listsRef}
+          style={{ display: 'flex', flexDirection: 'column', gap: 'var(--aparture-space-4)' }}
+        >
           <div>
             <h3 style={sectionTitleStyle('var(--aparture-success-text)')}>
               {'\u2713'} YES ({filterResults.yes.length})
@@ -439,7 +455,7 @@ export default function FilterResultsList({
                     verdict="YES"
                     borderColor="rgba(34,197,94,0.2)"
                     processingIsRunning={disableOverrides}
-                    onSetVerdict={onSetVerdict}
+                    onSetVerdict={setVerdict}
                     onAddPaperComment={onAddPaperComment}
                   />
                 ))}
@@ -481,7 +497,7 @@ export default function FilterResultsList({
                     verdict="MAYBE"
                     borderColor="rgba(245,158,11,0.2)"
                     processingIsRunning={disableOverrides}
-                    onSetVerdict={onSetVerdict}
+                    onSetVerdict={setVerdict}
                     onAddPaperComment={onAddPaperComment}
                   />
                 ))}
@@ -512,7 +528,7 @@ export default function FilterResultsList({
                     verdict="NO"
                     borderColor="rgba(239,68,68,0.2)"
                     processingIsRunning={disableOverrides}
-                    onSetVerdict={onSetVerdict}
+                    onSetVerdict={setVerdict}
                     onAddPaperComment={onAddPaperComment}
                   />
                 ))}

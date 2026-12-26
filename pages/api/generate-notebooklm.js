@@ -6,7 +6,7 @@ import { localDateStr } from '../../lib/dates.js';
 import { sendProviderErrorResponse } from '../../lib/llm/ProviderError.js';
 import { sendRefusalErrorResponse } from '../../lib/llm/RefusalError.js';
 import { checkRoutePassword, resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
-import { MODEL_REGISTRY } from '../../utils/models.js';
+import { getModel } from '../../utils/models.js';
 import { buildBundleFiles } from '../../lib/notebooklm/buildBundleFiles.js';
 import { bundleZip } from '../../lib/notebooklm/bundleZip.js';
 import { DEFAULT_PODCAST_LENGTH } from '../../lib/notebooklm/podcastLength.js';
@@ -54,7 +54,7 @@ export default async function handler(req, res) {
   const runDate = date ?? localDateStr();
 
   try {
-    const modelCfg = MODEL_REGISTRY[notebookLMModel];
+    const modelCfg = getModel(notebookLMModel);
     if (!modelCfg) {
       return res.status(400).json({ error: `unknown notebookLMModel: ${notebookLMModel}` });
     }

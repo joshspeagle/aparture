@@ -14,7 +14,7 @@ import {
 } from '../../lib/notebooklm/googleCredentials.js';
 import { createNotebookClient, fillNotebook } from '../../lib/notebooklm/notebookApi.js';
 import { podcastLengthInfo } from '../../lib/notebooklm/podcastLength.js';
-import { MODEL_REGISTRY } from '../../utils/models.js';
+import { getModel } from '../../utils/models.js';
 
 export const config = { api: { bodyParser: { sizeLimit: '20mb' } } };
 
@@ -41,7 +41,7 @@ export default async function handler(req, res) {
   if (!briefing || !Array.isArray(papers) || papers.length === 0) {
     return res.status(400).json({ error: 'briefing and a non-empty papers array are required' });
   }
-  const modelCfg = MODEL_REGISTRY[model];
+  const modelCfg = getModel(model);
   if (!modelCfg) return res.status(400).json({ error: `unknown model: ${model}` });
   const provider = modelCfg.provider.toLowerCase();
   const auth = resolveRouteAuth({ password, provider });

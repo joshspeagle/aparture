@@ -1,6 +1,9 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { useState } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import MobileTopBar from '../../../components/shell/MobileTopBar.jsx';
 import Sidebar from '../../../components/shell/Sidebar.jsx';
 
@@ -59,6 +62,7 @@ function DrawerHarness({ onSelectView }) {
       <Sidebar
         {...sidebarProps}
         mobileOpen={open}
+        onMobileClose={() => setOpen(false)}
         onSelectView={(view) => {
           onSelectView?.(view);
           setOpen(false);
@@ -91,5 +95,48 @@ describe('drawer toggle state (App wiring contract)', () => {
     fireEvent.click(screen.getByTestId('scrim'));
     expect(container.querySelector('.shell-sidebar--open')).toBeNull();
     expect(screen.queryByTestId('scrim')).toBeNull();
+  });
+});
+
+describe('drawer focus on a phone', () => {
+  // jsdom evaluates no media query, so the phone rules are applied without one.
+  let style;
+  beforeEach(() => {
+    const css = readFileSync(resolve('styles/shell.css'), 'utf8');
+    const phone = css.slice(css.indexOf('@media (max-width: 767px) {'));
+    style = document.createElement('style');
+    style.textContent = phone.slice(phone.indexOf('{') + 1, phone.lastIndexOf('}'));
+    document.head.append(style);
+  });
+  afterEach(() => style.remove());
+
+  const menuButton = () => screen.getByRole('button', { name: 'Open menu' });
+
+  it('hides the closed drawer from Tab and screen readers', async () => {
+    const user = userEvent.setup();
+    render(<DrawerHarness />);
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Settings' })).toBeNull();
+    await user.tab();
+    expect(menuButton()).toHaveFocus();
+    await user.tab();
+    expect(document.body).toHaveFocus();
+  });
+
+  it.each([
+    ['Escape', (user) => user.keyboard('{Escape}')],
+    ['the scrim', (user) => user.click(screen.getByTestId('scrim'))],
+    ['a choice', (user) => user.click(screen.getByRole('button', { name: 'Settings' }))],
+  ])('takes the focus and returns it to the button after %s', async (_, close) => {
+    const user = userEvent.setup();
+    render(<DrawerHarness />);
+    // Safari's click leaves the focus where it was.
+    fireEvent.click(menuButton());
+    expect(screen.getByRole('navigation')).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: '+ New Briefing' })).toHaveFocus();
+    await close(user);
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(menuButton()).toHaveFocus();
   });
 });
