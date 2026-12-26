@@ -76,28 +76,6 @@ describe('analyze-pdf API route (fixture mode)', () => {
     expect(jsonBody.cacheReadTok).toBe(0);
   });
 
-  it('returns analysis shape for the correction path', async () => {
-    // The explicit correctionPrompt branch uses APARTURE_TEST_PROMPT_OVERRIDE ?? correctionPrompt.
-    // Since the override is not set here, correctionPrompt is used as-is.
-    const { req, res, getResponse } = createMockReqRes({
-      password: 'test-pw',
-      apiKey: 'test-key',
-      model: 'claude-haiku-4.5',
-      correctionPrompt: 'Fix this JSON response.',
-      callModelMode: { mode: 'fixture', fixturesDir },
-    });
-    await handler(req, res);
-    const { statusCode, jsonBody } = getResponse();
-    expect(statusCode).toBe(200);
-    expect(jsonBody).toHaveProperty('analysis');
-    expect(jsonBody.analysis).toMatchObject({
-      updatedScore: expect.any(Number),
-      summary: expect.any(String),
-      keyFindings: expect.any(String),
-    });
-    expect(jsonBody.analysis.updatedScore).toBeGreaterThanOrEqual(0);
-  });
-
   it('rejects invalid password', async () => {
     const { req, res, getResponse } = createMockReqRes({
       password: 'wrong',

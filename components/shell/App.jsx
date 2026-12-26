@@ -83,7 +83,11 @@ export default function App() {
   // Read password before useBriefing so it can be passed in; the store read
   // is cheap and this is a render-time closure.
   const password = useAnalyzerStore((s) => s.password);
-  const seenPapers = useSeenPapers({ password });
+  // Until login the store holds what the reader has typed so far. The hooks that
+  // load data as soon as they have a password must not send it.
+  const isAuthenticated = useAnalyzerStore((s) => s.isAuthenticated);
+  const checkedPassword = isAuthenticated ? password : '';
+  const seenPapers = useSeenPapers({ password: checkedPassword });
   const { recordRun: recordSeenRun } = seenPapers;
 
   // Papers count as seen, and the covered announcement date advances, once
@@ -127,7 +131,7 @@ export default function App() {
     saveError: briefingSaveError,
     retryingUnsaved,
     retryUnsaved,
-  } = useBriefing({ password, onStored: recordStoredBriefing });
+  } = useBriefing({ password: checkedPassword, onStored: recordStoredBriefing });
   const feedback = useFeedback();
 
   // Reverting to a revision undoes every change made at or after it, so the
@@ -207,7 +211,6 @@ export default function App() {
   const filterResults = useAnalyzerStore((s) => s.filterResults);
   const processingTiming = useAnalyzerStore((s) => s.processingTiming);
   const testState = useAnalyzerStore((s) => s.testState);
-  const isAuthenticated = useAnalyzerStore((s) => s.isAuthenticated);
 
   // Flip the tab title while the pipeline waits at a review gate; restores
   // the previous title when processing resumes or ends.
@@ -414,11 +417,12 @@ export default function App() {
       });
 
       if (response.status === 401) {
-        addError('Invalid password');
+        addError('Invalid password. After several wrong tries, wait a few seconds first.');
         return;
       }
       if (!response.ok) {
-        addError('Authentication failed');
+        const reason = (await response.json().catch(() => null))?.error;
+        addError(reason ? `Authentication failed: ${reason}` : 'Authentication failed');
         return;
       }
 

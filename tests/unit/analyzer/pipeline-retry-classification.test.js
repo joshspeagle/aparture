@@ -8,6 +8,7 @@
 
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createAnalysisPipeline } from '../../../lib/analyzer/pipeline.js';
+import { createPipelineCore } from '../../../lib/analyzer/stages/core.js';
 import { useAnalyzerStore, initialState } from '../../../stores/analyzerStore.js';
 import { getLLMBarrier, _resetLLMBarriers } from '../../../lib/analyzer/rateLimit.js';
 
@@ -33,7 +34,6 @@ function setupStore(configOverrides = {}) {
         // One batch for the 5 TEST_PAPERS keeps the call counts exact.
         scoringBatchSize: 5,
         scoringConcurrency: 1,
-        maxCorrections: 0,
         maxRetries: 2,
         categoriesToScore: ['YES', 'MAYBE'],
         ...configOverrides,
@@ -139,5 +139,31 @@ describe('pipeline — retry classification', () => {
     expect(rateLimitedSpy).toHaveBeenCalledWith({ retryAfterMs: 5000 });
     const log = useAnalyzerStore.getState().processing.statusLog.join('\n');
     expect(log).toMatch(/anthropic: overloaded \(529\)/);
+  });
+
+  test('a saved maxCorrections from an older version adds no calls to a live run', async () => {
+    setupStore({ maxRetries: 0, maxCorrections: 5 });
+    const { makeRobustAPICall } = createPipelineCore({
+      store: () => useAnalyzerStore.getState(),
+      abortControllerRef: { current: null },
+      pauseRef: { current: false },
+    });
+    const call = vi.fn(async () => 'not JSON');
+
+    await expect(makeRobustAPICall(call, JSON.parse)).rejects.toThrow();
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  test('a dry run makes one mock correction whatever maxCorrections was saved', async () => {
+    setupStore({ maxRetries: 0, maxCorrections: 0 });
+    const { makeMockRobustAPICall } = createPipelineCore({
+      store: () => useAnalyzerStore.getState(),
+      abortControllerRef: { current: null },
+      pauseRef: { current: false },
+    });
+    const mock = vi.fn(async (isCorrection) => (isCorrection ? '["ok"]' : 'not JSON'));
+
+    await expect(makeMockRobustAPICall(mock, JSON.parse)).resolves.toEqual(['ok']);
+    expect(mock).toHaveBeenCalledTimes(2);
   });
 });
