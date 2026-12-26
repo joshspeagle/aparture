@@ -172,6 +172,24 @@ describe('computeActualCost', () => {
     expect(total).toBeCloseTo(expected, 10);
   });
 
+  it('uses the cost that a call reports, whether or not its model has a price', () => {
+    const call = { tokensIn: 1_000_000, tokensOut: 0, cost: 0.02 };
+    const { total, hasUnknownPricing, hasReportedCost } = computeActualCost({
+      filter: [{ ...call, model: 'openrouter/meta/muse-spark-1.3' }],
+      scoring: [{ ...call, model: 'openrouter/z-ai/glm-5.4' }],
+    });
+    expect(total).toBeCloseTo(0.04, 10);
+    expect(hasReportedCost).toBe(true);
+    expect(hasUnknownPricing).toBe(false);
+  });
+
+  it("counts the user's own server as free and an unpriced model as unknown", () => {
+    const priced = (model) =>
+      computeActualCost({ filter: [{ model, tokensIn: 1000, tokensOut: 1000 }] });
+    expect(priced('own-server/qwen3.8:27b')).toMatchObject({ total: 0, hasUnknownPricing: false });
+    expect(priced('openrouter/z-ai/glm-5.4').hasUnknownPricing).toBe(true);
+  });
+
   it("bills Anthropic cache reads at each model's own rate", () => {
     const cacheReadCost = (model) =>
       computeActualCost({

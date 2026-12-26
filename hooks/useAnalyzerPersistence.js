@@ -15,7 +15,7 @@
 // arrays) are dropped from the hot blob — they live only on disk now.
 
 import { useCallback, useEffect, useRef } from 'react';
-import { DEFAULT_MODEL_ID, DEFAULT_STAGE_MODELS, MODEL_REGISTRY } from '../utils/models.js';
+import { DEFAULT_MODEL_ID, DEFAULT_STAGE_MODELS, getModel } from '../utils/models.js';
 import { runInfoOf } from '../lib/analyzer/runInfo.js';
 import { postWithRetry } from '../lib/persistence/postWithRetry.js';
 import { safeSetItem } from '../lib/persistence/safeStorage.js';
@@ -110,7 +110,7 @@ const MODEL_SLOTS = [
 // was removed, or `fallback`, because calls to any other id fail.
 function currentModelId(savedId, fallback) {
   const id = RETIRED_MODEL_REMAP[savedId] ?? savedId;
-  return MODEL_REGISTRY[id] ? id : fallback;
+  return getModel(id) ? id : fallback;
 }
 
 // The podcast model is saved with the podcast settings, outside config.

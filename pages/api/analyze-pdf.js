@@ -7,11 +7,11 @@ import { parseRetryAfterHeader as parseRetryAfterMs } from '../../lib/llm/retryA
 import { openModelRequest } from '../../lib/llm/modelRequest.js';
 import { checkAccessPassword } from '../../lib/auth/checkAccessPassword.js';
 import { isPlausibleApiKey } from '../../lib/auth/apiKeyShape.js';
-import { MODEL_REGISTRY } from '../../utils/models.js';
+import { getModel } from '../../utils/models.js';
 import { cropFigure, figureNumber } from '../../lib/figures/cropFigure.js';
 import { figureStem, saveFigure } from '../../lib/figures/store.js';
 import { createPdfCache } from '../../lib/arxiv/pdfCache.js';
-import { pdfText } from '../../lib/arxiv/pdfText.js';
+import { MIN_PDF_TEXT_CHARS, pdfText } from '../../lib/arxiv/pdfText.js';
 import path from 'path';
 import fs from 'fs';
 
@@ -33,8 +33,6 @@ const loadPdf = createPdfCache();
 const MAX_PDF_BYTES = 23_000_000;
 // About 100,000 tokens, which fits every supported model beside the prompt.
 const MAX_PDF_TEXT_CHARS = 400_000;
-// Less than a page of text is a scan, whose text layer holds arXiv's stamp alone.
-const MIN_PDF_TEXT_CHARS = 2_000;
 
 // Chromium allows one browser per profile directory, so fallbacks take turns.
 let playwrightQueue = Promise.resolve();
@@ -346,7 +344,7 @@ export default async function handler(req, res) {
   } = req.body ?? {};
 
   // Resolve auth + API key
-  const modelConfig = MODEL_REGISTRY[model];
+  const modelConfig = getModel(model);
   if (!modelConfig) {
     return res.status(400).json({ error: `Unsupported model: ${model}` });
   }
@@ -447,7 +445,7 @@ export default async function handler(req, res) {
     // model never sees them (variableTail alone is just the per-paper tail).
     const finalPrompt = promptOverride ?? (useCaching ? variableTail : cachePrefix + variableTail);
 
-    const result = await callModel(
+    let result = await callModel(
       {
         provider,
         model: modelApiId,
@@ -484,7 +482,7 @@ export default async function handler(req, res) {
       // would be silently dropped for live Anthropic). See buildRetryPrompt.
       const retryBody = buildRetryPrompt({ promptOverride, cachePrefix, variableTail });
       const retryPrompt = retryBody + errorHint;
-      const correctedResult = await callModel(
+      result = await callModel(
         {
           provider,
           model: modelApiId,
@@ -497,8 +495,8 @@ export default async function handler(req, res) {
         },
         callMode
       );
-      responseText = correctedResult.text;
-      parsed = extractParsed(correctedResult);
+      responseText = result.text;
+      parsed = extractParsed(result);
     }
 
     // The corrective call above is the only retry an invalid reply gets.
@@ -514,7 +512,7 @@ export default async function handler(req, res) {
 
     const analysis = normalizeKeyFigure(parsed);
     analysis.figure = await extractKeyFigure(pdfBytes, arxivId, analysis.keyFigure);
-    if (pdfBytes && base64Data === null) analysis.source = 'text';
+    if (pdfBytes && (base64Data === null || result.textOnly)) analysis.source = 'text';
 
     send(200, {
       analysis,

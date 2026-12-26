@@ -1,9 +1,10 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { openModelRequest } from '../../lib/llm/modelRequest.js';
+import { PROVIDERS } from '../../lib/llm/providers.js';
 import { renderTemplate } from '../../lib/llm/renderTemplate.js';
 import { checkRoutePassword, resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
-import { MODEL_REGISTRY } from '../../utils/models.js';
+import { getModel } from '../../utils/models.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -64,9 +65,9 @@ export default async function handler(req, res) {
     const firstSlotIdx = template.indexOf('{{title}}');
     const cachePrefix = firstSlotIdx >= 0 ? template.slice(0, firstSlotIdx) : '';
 
-    // Resolve user-facing model ID → apiId via MODEL_REGISTRY; fall through
+    // Resolve user-facing model ID → apiId via getModel; fall through
     // unchanged if the caller already passed an apiId or an unknown value.
-    const modelApiId = MODEL_REGISTRY[model]?.apiId ?? model;
+    const modelApiId = getModel(model)?.apiId ?? model;
 
     // Disable caching in fixture mode so the fixture hash stays keyed on the
     // full rendered prompt only — the same shape the test's beforeAll seeded.
@@ -84,7 +85,7 @@ export default async function handler(req, res) {
         prompt: useCaching ? fullPrompt.slice(cachePrefix.length) : finalPrompt,
         apiKey,
         // Condensing a finished report needs little reasoning, and thinking bills as output.
-        ...(provider === 'google' ? { lightThinking: true } : {}),
+        ...(PROVIDERS[provider]?.lightThinking ? { lightThinking: true } : {}),
         ...(useCaching ? { cachePrefix, cacheable: true } : {}),
       },
       callMode

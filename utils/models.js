@@ -233,6 +233,47 @@ const MODELS = [
     description:
       'Lower-priced Grok that reasons less. Small Claude and GPT models cost less for filtering and summaries',
   },
+
+  // OpenRouter passes each request on to a company that hosts the model, at that
+  // company's price. The prices here feed the estimates before a run, and the
+  // cost after a run is the amount OpenRouter reports. The hosts of DeepSeek V4.1
+  // Flash ask different prices, so its entry holds DeepSeek's own.
+  // `reasoningEffort` marks a model that takes one. Every model listed here must
+  // read images, because lib/llm/structured/chatCompletions.js sends them. Other
+  // models work by name (see NAMED_MODELS below).
+  {
+    id: 'openrouter/meta/muse-spark-1.3',
+    apiId: 'meta/muse-spark-1.3',
+    name: 'Muse Spark 1.3 (OpenRouter)',
+    provider: 'OpenRouter',
+    role: 'main',
+    inputPerMTok: 1.25,
+    outputPerMTok: 4.25,
+    reasoningEffort: true,
+    description: "Meta's general model, through OpenRouter",
+  },
+  {
+    id: 'openrouter/deepseek/deepseek-v4.1-flash-1214',
+    apiId: 'deepseek/deepseek-v4.1-flash-1214',
+    name: 'DeepSeek V4.1 Flash (OpenRouter)',
+    provider: 'OpenRouter',
+    role: 'main',
+    inputPerMTok: 0.15,
+    outputPerMTok: 0.6,
+    description:
+      'Open model that many companies host, at a low price. OpenRouter picks the host for each call',
+  },
+  {
+    id: 'openrouter/meta/muse-ember-1.1',
+    apiId: 'meta/muse-ember-1.1',
+    name: 'Muse Ember 1.1 (OpenRouter)',
+    provider: 'OpenRouter',
+    role: 'small',
+    inputPerMTok: 0.07,
+    outputPerMTok: 0.35,
+    reasoningEffort: true,
+    description: "Meta's model for high-volume work such as filtering and summaries",
+  },
 ];
 
 // The model each stage uses when one provider runs the whole pipeline, keyed
@@ -275,6 +316,15 @@ const STAGE_MODELS = {
     briefingModel: 'grok-4.7',
     notebookLMModel: 'grok-4.7',
   },
+  OpenRouter: {
+    filterModel: 'openrouter/meta/muse-ember-1.1',
+    scoringModel: 'openrouter/meta/muse-spark-1.3',
+    postProcessingModel: 'openrouter/meta/muse-spark-1.3',
+    pdfModel: 'openrouter/meta/muse-spark-1.3',
+    quickSummaryModel: 'openrouter/meta/muse-ember-1.1',
+    briefingModel: 'openrouter/meta/muse-spark-1.3',
+    notebookLMModel: 'openrouter/meta/muse-spark-1.3',
+  },
 };
 
 // The default for every slot on a fresh install, and the fallback wherever a
@@ -287,17 +337,46 @@ const DEFAULT_MODEL_ID = DEFAULT_STAGE_MODELS.briefingModel;
 const MODEL_REGISTRY = Object.fromEntries(MODELS.map((model) => [model.id, model]));
 const AVAILABLE_MODELS = MODELS;
 
-// Helper functions
-const getModel = (modelId) => MODEL_REGISTRY[modelId];
-
-// Registry provider for a user-facing model id ('Anthropic' | 'OpenAI' |
-// 'Google' | 'xAI'), or null when the id isn't registered. Callers own their
-// own fallback: the API routes default to Google, and the client-side barrier
-// key in lib/analyzer/stages/support.js mirrors that so acquire/signal land
-// on the same rate-limit barrier.
-const providerForModel = (modelId) => {
-  return MODEL_REGISTRY[modelId]?.provider ?? null;
+// Models that the user names in .env.local. Their id is the prefix and the name
+// that the service knows the model by, so the id alone says where a call goes.
+const NAMED_MODELS = {
+  'openrouter/': {
+    provider: 'OpenRouter',
+    label: 'OpenRouter',
+    inputPerMTok: null,
+    outputPerMTok: null,
+    description:
+      'Named in .env.local. It reads the text of a paper without its figures, and its cost shows after the run',
+  },
+  'own-server/': {
+    provider: 'Own-server',
+    label: 'your server',
+    inputPerMTok: 0,
+    outputPerMTok: 0,
+    description: 'Runs at the address in .env.local. Aparture counts its cost as $0',
+  },
 };
+
+/** The entry of a model the user can pick: registered, or named in .env.local. */
+const getModel = (modelId) => {
+  if (Object.hasOwn(MODEL_REGISTRY, String(modelId))) return MODEL_REGISTRY[modelId];
+  const prefix = Object.keys(NAMED_MODELS).find((p) => String(modelId).startsWith(p));
+  const apiId = prefix && modelId.slice(prefix.length);
+  if (!apiId) return undefined;
+  const { label, ...entry } = NAMED_MODELS[prefix];
+  return { ...entry, id: modelId, apiId, name: `${apiId} (${label})` };
+};
+
+// Provider for a user-facing model id ('Anthropic', 'OpenAI', 'Google', 'xAI',
+// 'OpenRouter' or 'Own-server'), or null when the id is unknown.
+const providerForModel = (modelId) => {
+  return getModel(modelId)?.provider ?? null;
+};
+
+// The provider name that routes take, such as 'openai'. Rate limits are kept under
+// it, so the routes and the client must both get it here: a client that worked out
+// another name would wait on a barrier that no route ever signals.
+const providerKeyForModel = (modelId) => (providerForModel(modelId) ?? 'Google').toLowerCase();
 
 // Registry entry for the API model id an adapter receives, or undefined for an
 // unregistered id (smoke-script overrides, raw apiIds). Scans at call time
@@ -342,6 +421,7 @@ if (typeof module !== 'undefined' && module.exports) {
     getModel,
     MODEL_REGISTRY,
     providerForModel,
+    providerKeyForModel,
     registryEntryByApiId,
     STAGE_MODELS,
     supportsAdaptiveThinkingByApiId,
@@ -357,6 +437,7 @@ export {
   getModel,
   MODEL_REGISTRY,
   providerForModel,
+  providerKeyForModel,
   registryEntryByApiId,
   STAGE_MODELS,
   supportsAdaptiveThinkingByApiId,

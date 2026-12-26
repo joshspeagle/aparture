@@ -4,6 +4,7 @@ import {
   validateGoogle,
   validateOpenAI,
   validateXai,
+  validateOpenRouter,
   validateProviderSetup,
 } from '../../../lib/llm/validateSetup.js';
 
@@ -311,6 +312,40 @@ describe('validateXai', () => {
   it('classifies 404 as a model failure', async () => {
     const result = await validate(404, { error: 'The model does not exist.' });
     expect(result.checks).toEqual({ key: true, model: false, requestShape: null });
+  });
+});
+
+describe('validateOpenRouter', () => {
+  const answers = (key, model) => {
+    const replies = [key, model].map(([status, body]) => mockFetch(status, body));
+    return vi.fn((url, init) => replies[url.endsWith('/key') ? 0 : 1](url, init));
+  };
+  const validate = (fetchImpl) =>
+    validateOpenRouter({ model: 'meta/muse-spark-1.3', apiKey: 'sk-or-test', fetchImpl });
+  const hosts = (...supported) => ({
+    data: { endpoints: supported.map((supported_parameters) => ({ supported_parameters })) },
+  });
+
+  it('passes when one host of the model holds replies to a JSON schema', async () => {
+    const fetchImpl = answers([200, {}], [200, hosts(['tools'], ['structured_outputs'])]);
+    const result = await validate(fetchImpl);
+    expect(result).toMatchObject({ ok: true, checks: { key: true, model: true } });
+    expect(result.checks.requestShape).toBe(true);
+    const [, [url, init]] = fetchImpl.mock.calls;
+    expect(url).toBe('https://openrouter.ai/api/v1/models/meta/muse-spark-1.3/endpoints');
+    expect(init.headers.Authorization).toBe('Bearer sk-or-test');
+  });
+
+  it('fails when no host does', async () => {
+    const result = await validate(answers([200, {}], [200, hosts(['tools'])]));
+    expect(result).toMatchObject({ ok: false, checks: { model: true, requestShape: false } });
+  });
+
+  it('tells a wrong key from an unknown model', async () => {
+    const wrongKey = await validate(answers([401, openaiError('No auth')], [200, hosts()]));
+    expect(wrongKey.checks).toEqual({ key: false, model: null, requestShape: null });
+    const wrongModel = await validate(answers([200, {}], [404, openaiError('Not found')]));
+    expect(wrongModel.checks).toEqual({ key: true, model: false, requestShape: null });
   });
 });
 

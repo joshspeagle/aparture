@@ -1,19 +1,17 @@
 // Free pre-flight validation of the API setup. Unlike every other route in
 // pages/api/, this is NOT a pipeline stage and makes NO model calls: it runs
 // per-provider validation probes (Anthropic count_tokens, Google countTokens,
-// OpenAI and xAI model GET) that verify keys, model IDs, and — where the provider
+// model GETs for the others) that verify keys, model IDs, and — where the provider
 // supports it — request syntax, without sampling any tokens.
 //
 // Body: { slots: [{slot, model}], password?, apiKey? }
 // Auth follows the standard route pattern: apiKey (BYOK) OR password
 // validated against ACCESS_PASSWORD, swapped for the per-provider env key
-// via resolveApiKey. The key is never echoed back.
+// via resolveRouteAuth. The key is never echoed back.
 
-import { PROVIDERS } from '../../lib/llm/providers.js';
-import { resolveApiKey } from '../../lib/llm/resolveApiKey.js';
 import { validateProviderSetup } from '../../lib/llm/validateSetup.js';
-import { checkRoutePassword } from '../../lib/llm/resolveRouteAuth.js';
-import { MODEL_REGISTRY } from '../../utils/models.js';
+import { checkRoutePassword, resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
+import { getModel } from '../../utils/models.js';
 
 const PROBE_TIMEOUT_MS = 10000;
 
@@ -41,7 +39,7 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: 'missing credentials: supply apiKey or password' });
   }
   // Validate the password once up front so a wrong password 401s instead of
-  // producing per-slot failures (resolveApiKey re-checks it per provider).
+  // producing per-slot failures (resolveRouteAuth re-checks it per provider).
   // Only phase 1 of the shared route auth applies here: this route resolves
   // keys per (provider, model) slot below, not for a single provider.
   const gate = checkRoutePassword({ apiKey: clientApiKey, password });
@@ -53,7 +51,7 @@ export default async function handler(req, res) {
   // probe so seven slots on two models cost two requests, not seven.
   const pairs = new Map(); // pairKey -> {provider, modelApiId, promise}
   const slotEntries = slots.map(({ slot, model }) => {
-    const registryEntry = MODEL_REGISTRY[model];
+    const registryEntry = getModel(model);
     if (!registryEntry) {
       return { slot, model, provider: null, pairKey: null };
     }
@@ -61,19 +59,18 @@ export default async function handler(req, res) {
     const modelApiId = registryEntry.apiId;
     const pairKey = `${provider}|${modelApiId}`;
     if (!pairs.has(pairKey)) {
-      const resolved = resolveApiKey({ clientApiKey, password, provider });
-      const apiKey = resolved.apiKey;
-      const promise = apiKey
+      const auth = resolveRouteAuth({ apiKey: clientApiKey, password, provider });
+      const promise = auth.ok
         ? validateProviderSetup({
             provider,
             model: modelApiId,
-            apiKey,
+            apiKey: auth.apiKey,
             timeoutMs: PROBE_TIMEOUT_MS,
           })
         : Promise.resolve({
             ok: false,
             checks: { key: false, model: null, requestShape: null },
-            message: `No ${PROVIDERS[provider]?.apiKeyEnv ?? 'API'} key is set on the server.`,
+            message: auth.error,
           });
       pairs.set(pairKey, { provider, modelApiId, promise });
     }

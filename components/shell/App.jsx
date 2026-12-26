@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isAbortError } from '../../lib/abort.js';
 import { localDateStr } from '../../lib/dates.js';
-import { DEFAULT_MODEL_ID, MODEL_REGISTRY } from '../../utils/models';
+import { DEFAULT_MODEL_ID, providerKeyForModel } from '../../utils/models';
 import { runBriefingGeneration } from '../../lib/analyzer/briefingClient.js';
 import { buildGenerationMetadata } from '../../lib/analyzer/generationMetadata.js';
 import { exportAnalysisReport } from '../../lib/analyzer/exportReport.js';
@@ -29,6 +29,7 @@ import { useSeenPapers } from '../../hooks/useSeenPapers.js';
 import { useAutoProposals } from '../../hooks/useAutoProposals.js';
 import { runProposalRound } from '../../lib/profile/runProposalRound.js';
 import { longGap } from '../../lib/arxiv/coverage.js';
+import { encodePasswordHeader } from '../../lib/auth/passwordHeader.js';
 import { papersFromBriefing } from '../../lib/seenPapers/papersFromBriefing.js';
 import Sidebar from './Sidebar.jsx';
 import MobileTopBar from './MobileTopBar.jsx';
@@ -191,6 +192,16 @@ export default function App() {
       : null;
   const [loadedBriefing, setLoadedBriefing] = useState({ id: null, entry: null, error: null });
   const [loadAttempt, setLoadAttempt] = useState(0);
+  // The menus in Settings also list the models named in .env.local.
+  useEffect(() => {
+    if (!checkedPassword) return;
+    fetch('/api/named-models', {
+      headers: { 'x-aparture-password': encodePasswordHeader(checkedPassword) },
+    })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+      .then(({ models = [] }) => useAnalyzerStore.getState().setNamedModels(models))
+      .catch((err) => console.warn('[App] could not list the named models:', err.message));
+  }, [checkedPassword]);
   useEffect(() => {
     if (!viewedBriefingId) return;
     let cancelled = false;
@@ -1390,9 +1401,7 @@ export default function App() {
         briefingHistory={briefingHistory}
         loadBriefing={loadBriefing}
         briefingModel={config.briefingModel ?? config.pdfModel ?? DEFAULT_MODEL_ID}
-        provider={(
-          MODEL_REGISTRY[config.briefingModel ?? config.pdfModel]?.provider ?? 'Google'
-        ).toLowerCase()}
+        provider={providerKeyForModel(config.briefingModel ?? config.pdfModel)}
         password={password}
         rejectedSuggestions={profile?.rejectedSuggestions ?? []}
         preset={autoProposals.pending}

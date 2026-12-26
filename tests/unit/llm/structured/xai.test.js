@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('../../../../lib/llm/pdfPages.js', () => ({ pdfToPages: vi.fn() }));
+vi.mock('../../../../lib/llm/pdfPages.js', () => ({ pdfToParts: vi.fn() }));
 
-import { pdfToPages } from '../../../../lib/llm/pdfPages.js';
+import { pdfToParts } from '../../../../lib/llm/pdfPages.js';
 import {
   buildXaiRequest,
   parseXaiResponse,
@@ -47,29 +47,18 @@ describe('buildXaiRequest', () => {
     });
   });
 
-  it('puts every page before the prompt and never attaches the file', async () => {
-    pdfToPages.mockResolvedValue([
-      { page: 1, text: 'Abstract', image: 'data:image/jpeg;base64,AAAA' },
-      { page: 2, text: 'Appendix', image: null },
-    ]);
+  it('puts the pages before the prompt and never attaches the file', async () => {
+    pdfToParts.mockResolvedValue([{ text: 'Abstract' }, { image: 'data:image/jpeg;base64,AAAA' }]);
     const { body } = await buildXaiRequest({
       model: 'grok-4.7',
       prompt: 'Analyze this paper.',
       pdfBase64: 'JVBERi0=',
     });
-    const content = body.input[0].content;
-    expect(content.map((c) => c.type)).toEqual([
-      'input_text',
-      'input_text',
-      'input_image',
-      'input_text',
-      'input_text',
+    expect(body.input[0].content).toEqual([
+      { type: 'input_text', text: 'Abstract' },
+      { type: 'input_image', image_url: 'data:image/jpeg;base64,AAAA', detail: 'high' },
+      { type: 'input_text', text: 'Analyze this paper.' },
     ]);
-    expect(content[1].text).toContain('[Page 1: text, then an image of the page]\nAbstract');
-    expect(content[2].image_url).toBe('data:image/jpeg;base64,AAAA');
-    expect(content[3].text).toContain('[Page 2: text only]\nAppendix');
-    expect(content.at(-1).text).toBe('Analyze this paper.');
-    expect(JSON.stringify(body)).not.toContain('JVBERi0=');
   });
 });
 
