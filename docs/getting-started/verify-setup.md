@@ -59,7 +59,7 @@ During the Dry Run, the UI displays:
 - A yellow **TEST MODE** badge on the briefing card once synthesis finishes.
 - **TEST DATA** badges on the filter results, analysis results, and Download Report cards.
 - Activity log messages stepping through `"Mock filter batch 1/10"`, `"initial-scoring"`, `"Mock PDF API Call N"`, and `"Generating briefing..."`.
-- Simulated parse failures such as `"Mock parse failed: Response is not an array"` followed by `"Mock correction 1/3 succeeded"`, which verify the client retry loop.
+- Simulated parse failures such as `"Mock parse failed: Response is not an array"` followed by `"Mock correction succeeded"`, which verify the client retry loop.
 - A green checkmark on the Dry Run card upon completion.
 
 ### ⚠️ You'll need to click through three review gates

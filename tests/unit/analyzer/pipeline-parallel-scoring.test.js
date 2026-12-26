@@ -61,7 +61,6 @@ function setupStore(configOverrides = {}) {
         daysBack: 1,
         batchSize: 1,
         scoringBatchSize: 1,
-        maxCorrections: 0,
         maxRetries: 0,
         categoriesToScore: ['YES', 'MAYBE'],
         scoringConcurrency: 3,

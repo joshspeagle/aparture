@@ -66,7 +66,6 @@ function setupStore(configOverrides = {}) {
         daysBack: 1,
         batchSize: 3,
         scoringBatchSize: 3,
-        maxCorrections: 0,
         maxRetries: 0,
         categoriesToScore: ['YES', 'MAYBE'],
         pdfAnalysisConcurrency: 3,

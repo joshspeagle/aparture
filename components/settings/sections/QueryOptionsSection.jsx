@@ -30,13 +30,6 @@ export default function QueryOptionsSection({ config, setConfig, processing }) {
           </p>
         </div>
         <div style={{ flex: 1 }}>
-          <label htmlFor="setting-maxCorrections" style={FIELD_LABEL_STYLE}>
-            Correction Attempts
-          </label>
-          <Input {...integerInputProps('maxCorrections', 1, 0, 5)} />
-          <p style={HELP_TEXT_STYLE}>Fix malformed responses</p>
-        </div>
-        <div style={{ flex: 1 }}>
           <label htmlFor="setting-maxRetries" style={FIELD_LABEL_STYLE}>
             Retry Attempts
           </label>

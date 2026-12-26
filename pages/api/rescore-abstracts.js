@@ -73,7 +73,6 @@ export default async function handler(req, res) {
     password,
     apiKey: clientApiKey,
     model,
-    correctionPrompt,
     callModelMode,
   } = req.body ?? {};
 
@@ -99,7 +98,7 @@ export default async function handler(req, res) {
   // Empty batch is a no-op: a real call would render an empty papers section,
   // fail count validation on any model output, retry, and 502 — billing two
   // calls for nothing. Mirrors score-abstracts' early return.
-  if (!correctionPrompt && expectedCount === 0) {
+  if (expectedCount === 0) {
     return res.status(200).json({ rescores: [], rawResponse: '[]' });
   }
 
@@ -120,13 +119,53 @@ export default async function handler(req, res) {
     // client can accumulate per-stage cost.
     const { usage, addUsage } = createUsageAccumulator();
 
-    if (correctionPrompt) {
-      const finalPrompt = process.env.APARTURE_TEST_PROMPT_OVERRIDE ?? correctionPrompt;
-      const result = await callModel(
+    const { cachePrefix, variableTail } = await loadRubricPrompt(
+      'rubric-rescoring.md',
+      { profile: scoringCriteria ?? '' },
+      { papers: formatPapersForBatch(papers ?? []) }
+    );
+    const promptOverride = process.env.APARTURE_TEST_PROMPT_OVERRIDE;
+    const useCaching = cacheable && !isFixture && !promptOverride;
+    // When not caching, the rubric + profile must be in `prompt` or the
+    // model never sees them (variableTail alone is just the papers section).
+    const finalPrompt = promptOverride ?? (useCaching ? variableTail : cachePrefix + variableTail);
+
+    const result = await callModel(
+      {
+        provider,
+        model: modelApiId,
+        prompt: finalPrompt,
+        cachePrefix: useCaching ? cachePrefix : '',
+        cacheable: useCaching,
+        apiKey,
+        structuredOutput,
+      },
+      callMode
+    );
+    responseText = result.text;
+    addUsage(result);
+
+    reply = await correctBatchRows(readRows(result), async (errors) => {
+      console.log('Initial rescore response validation failed:', errors);
+      const errorHint = [
+        '',
+        '# RETRY NOTICE',
+        'Your previous output had these issues:',
+        ...errors.map((e) => `- ${e}`),
+        `Regenerate the complete response now. Return exactly ${expectedCount} rescores,`,
+        'one per paper in the input list above, with paperIndex values 1..' + expectedCount + '.',
+      ].join('\n');
+      // Retry is always uncached, so the body must be self-contained: it
+      // always inlines the rubric + profile prefix (the Anthropic adapter
+      // ignores cachePrefix when cacheable is false, so cachePrefix here
+      // would be silently dropped for live Anthropic). See buildRetryPrompt.
+      const retryBody = buildRetryPrompt({ promptOverride, cachePrefix, variableTail });
+      const retryPrompt = retryBody + errorHint;
+      const correctedResult = await callModel(
         {
           provider,
           model: modelApiId,
-          prompt: finalPrompt,
+          prompt: retryPrompt,
           cachePrefix: '',
           cacheable: false,
           apiKey,
@@ -134,70 +173,10 @@ export default async function handler(req, res) {
         },
         callMode
       );
-      responseText = result.text;
-      reply = readRows(result);
-      addUsage(result);
-    } else {
-      const { cachePrefix, variableTail } = await loadRubricPrompt(
-        'rubric-rescoring.md',
-        { profile: scoringCriteria ?? '' },
-        { papers: formatPapersForBatch(papers ?? []) }
-      );
-      const promptOverride = process.env.APARTURE_TEST_PROMPT_OVERRIDE;
-      const useCaching = cacheable && !isFixture && !promptOverride;
-      // When not caching, the rubric + profile must be in `prompt` or the
-      // model never sees them (variableTail alone is just the papers section).
-      const finalPrompt =
-        promptOverride ?? (useCaching ? variableTail : cachePrefix + variableTail);
-
-      const result = await callModel(
-        {
-          provider,
-          model: modelApiId,
-          prompt: finalPrompt,
-          cachePrefix: useCaching ? cachePrefix : '',
-          cacheable: useCaching,
-          apiKey,
-          structuredOutput,
-        },
-        callMode
-      );
-      responseText = result.text;
-      addUsage(result);
-
-      reply = await correctBatchRows(readRows(result), async (errors) => {
-        console.log('Initial rescore response validation failed:', errors);
-        const errorHint = [
-          '',
-          '# RETRY NOTICE',
-          'Your previous output had these issues:',
-          ...errors.map((e) => `- ${e}`),
-          `Regenerate the complete response now. Return exactly ${expectedCount} rescores,`,
-          'one per paper in the input list above, with paperIndex values 1..' + expectedCount + '.',
-        ].join('\n');
-        // Retry is always uncached, so the body must be self-contained: it
-        // always inlines the rubric + profile prefix (the Anthropic adapter
-        // ignores cachePrefix when cacheable is false, so cachePrefix here
-        // would be silently dropped for live Anthropic). See buildRetryPrompt.
-        const retryBody = buildRetryPrompt({ promptOverride, cachePrefix, variableTail });
-        const retryPrompt = retryBody + errorHint;
-        const correctedResult = await callModel(
-          {
-            provider,
-            model: modelApiId,
-            prompt: retryPrompt,
-            cachePrefix: '',
-            cacheable: false,
-            apiKey,
-            structuredOutput,
-          },
-          callMode
-        );
-        responseText = correctedResult.text;
-        addUsage(correctedResult);
-        return readRows(correctedResult);
-      });
-    }
+      responseText = correctedResult.text;
+      addUsage(correctedResult);
+      return readRows(correctedResult);
+    });
 
     // The corrective call above is the route's one retry. Papers without a valid
     // row are left out of the reply, and the stage decides about them.

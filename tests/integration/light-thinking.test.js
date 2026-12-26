@@ -34,13 +34,11 @@ describe('Gemini thinking level per stage', () => {
 
   const minimal = { thinkingLevel: 'minimal' };
 
-  it('is minimal for the filter, its automatic retry and its correction call', async () => {
+  it('is minimal for the filter and its corrective call', async () => {
     const batch = { papers: [paper], scoringCriteria: 'C', model: 'gemini-helium' };
     // An empty reply fails validation, so the route asks a second time.
-    const first = await requestBodyFor(quickFilter, batch);
-    expect(first.map((b) => b.generationConfig.thinkingConfig)).toEqual([minimal, minimal]);
-    const [correction] = await requestBodyFor(quickFilter, { ...batch, correctionPrompt: 'Fix' });
-    expect(correction.generationConfig.thinkingConfig).toEqual(minimal);
+    const bodies = await requestBodyFor(quickFilter, batch);
+    expect(bodies.map((b) => b.generationConfig.thinkingConfig)).toEqual([minimal, minimal]);
   });
 
   it('is minimal for quick summaries', async () => {

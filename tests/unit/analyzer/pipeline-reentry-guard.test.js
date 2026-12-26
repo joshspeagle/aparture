@@ -80,7 +80,6 @@ function setupStore() {
         batchSize: 1,
         filterBatchSize: 1,
         scoringBatchSize: 1,
-        maxCorrections: 0,
         maxRetries: 0,
         categoriesToScore: ['YES', 'MAYBE'],
         filterConcurrency: 1,

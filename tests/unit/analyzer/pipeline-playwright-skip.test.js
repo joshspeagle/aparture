@@ -92,7 +92,6 @@ describe('pipeline — Playwright skip handling', () => {
           daysBack: 1,
           batchSize: 3,
           scoringBatchSize: 3,
-          maxCorrections: 0,
           maxRetries: 0,
           categoriesToScore: ['YES', 'MAYBE'],
         },
