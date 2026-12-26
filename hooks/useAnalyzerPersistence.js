@@ -95,7 +95,6 @@ export const DEFAULT_CONFIG = {
   finalOutputCount: 30,
   daysBack: 1,
   batchSize: 3,
-  maxCorrections: 1,
   // 5 attempts (initial + 4 retries) with exponential + jittered backoff in
   // makeRobustAPICall covers a ~31s quota dip — well within Gemini's 60s
   // RPM reset window. Tunable via Settings.
@@ -192,7 +191,6 @@ export const INTEGER_CONFIG_KEYS = [
   'finalOutputCount',
   'daysBack',
   'batchSize',
-  'maxCorrections',
   'maxRetries',
   'filterBatchSize',
   'filterConcurrency',

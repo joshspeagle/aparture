@@ -19,7 +19,6 @@ function defaultProps(overrides = {}) {
       finalOutputCount: 30,
       daysBack: 1,
       batchSize: 3,
-      maxCorrections: 1,
       maxRetries: 4,
       useQuickFilter: true,
       filterModel: 'gemini-3.1-flash-lite',
@@ -122,5 +121,14 @@ describe('SettingsPanel — Remove duplicate papers toggle', () => {
     const labelEl = textSpan.closest('label');
     const checkbox = labelEl.querySelector('input[type="checkbox"]');
     expect(checkbox.disabled).toBe(true);
+  });
+});
+
+describe('SettingsPanel — Query Options', () => {
+  it('shows no Correction Attempts field, even when an old value is saved', () => {
+    render(<SettingsPanel {...defaultProps({ config: { maxCorrections: 3 } })} />);
+    expandAdvanced();
+    expect(screen.getByLabelText('Retry Attempts')).toBeInTheDocument();
+    expect(screen.queryByText(/correction/i)).not.toBeInTheDocument();
   });
 });

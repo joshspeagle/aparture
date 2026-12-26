@@ -38,7 +38,6 @@ test(
           finalOutputCount: 1,
           daysBack: 1,
           scoringBatchSize: 5,
-          maxCorrections: 0,
           maxRetries: 0,
           categoriesToScore: ['YES', 'MAYBE'],
           scoringConcurrency: 1,

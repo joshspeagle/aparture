@@ -116,7 +116,6 @@ describe('dry run with the quick filter on — no invented overrides (P0-2)', ()
             daysBack: 1,
             batchSize: 10,
             scoringBatchSize: 10,
-            maxCorrections: 3,
             maxRetries: 4,
             categoriesToScore: ['YES', 'MAYBE'],
           },

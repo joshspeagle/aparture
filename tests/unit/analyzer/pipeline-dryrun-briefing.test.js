@@ -53,7 +53,6 @@ describe('pipeline — dry-run briefing is fully mocked', () => {
           scoringBatchSize: 10,
           // Generous budgets so the mock's cycling failure scenarios
           // (malformed / missing_field / retry_failure / ...) all recover.
-          maxCorrections: 3,
           maxRetries: 4,
           categoriesToScore: ['YES', 'MAYBE'],
         },
