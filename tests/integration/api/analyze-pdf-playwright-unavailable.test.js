@@ -63,7 +63,7 @@ describe('analyze-pdf — Playwright unavailable', () => {
         // have the provider's key shape: implausible keys are rejected before
         // any download.
         apiKey: 'sk-ant-api03-test-key-not-real-0000000000',
-        model: 'claude-haiku-4.5',
+        model: 'claude-haiku-5.5',
       },
     };
     const res = {

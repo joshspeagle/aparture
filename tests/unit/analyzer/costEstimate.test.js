@@ -14,7 +14,7 @@ import { MODEL_REGISTRY } from '../../../utils/models.js';
 // A registry model with known pricing, used throughout. Assert the pricing
 // shape here so a registry change that would invalidate the arithmetic below
 // fails loudly instead of silently skewing expectations.
-const PRICED_MODEL = 'claude-haiku-4.5'; // $1 in / $5 out per MTok
+const PRICED_MODEL = 'claude-sonnet-5.6'; // $2 in / $10 out per MTok
 const ANTHROPIC_IN = MODEL_REGISTRY[PRICED_MODEL].inputPerMTok;
 const ANTHROPIC_OUT = MODEL_REGISTRY[PRICED_MODEL].outputPerMTok;
 
@@ -45,12 +45,12 @@ describe('estimateStageCost', () => {
   it('applies the long-prompt rate of Haiku 5.5 to single calls, not to the stage', () => {
     const estimate = (stage, paperCount, modelId) =>
       estimateStageCost({ stage, paperCount, modelId }).cost;
-    // Ten times cheaper than the comparison model below the limit, and twice above it.
+    // 1/20 of the comparison model's price below the limit, and 1/4 above it.
     const ratio = (stage, papers) =>
       estimate(stage, papers, 'claude-haiku-5.5') / estimate(stage, papers, PRICED_MODEL);
-    expect(ratio('pdf', 30)).toBeCloseTo(0.1, 10);
-    expect(ratio('briefing', 30)).toBeCloseTo(0.1, 10);
-    expect(ratio('briefing', 45)).toBeCloseTo(0.5, 10);
+    expect(ratio('pdf', 30)).toBeCloseTo(0.05, 10);
+    expect(ratio('briefing', 30)).toBeCloseTo(0.05, 10);
+    expect(ratio('briefing', 45)).toBeCloseTo(0.25, 10);
   });
 
   it('returns null cost for a model absent from the registry', () => {
@@ -163,25 +163,19 @@ describe('computeActualCost', () => {
     expect(total).toBeCloseTo(expected, 10);
   });
 
-  it('bills Anthropic cache reads at one-tenth the input rate', () => {
-    const base = computeActualCost({
-      scoring: [{ model: PRICED_MODEL, tokensIn: 1_000_000, tokensOut: 0, cacheReadTok: 0 }],
-    });
-    const withCache = computeActualCost({
-      scoring: [
-        {
-          model: PRICED_MODEL,
-          tokensIn: 1_000_000,
-          tokensOut: 0,
-          cacheReadTok: 1_000_000,
-        },
-      ],
-    });
-    expect(withCache.total - base.total).toBeCloseTo(ANTHROPIC_IN * 0.1, 10);
+  it("bills Anthropic cache reads at each model's own rate", () => {
+    const cacheReadCost = (model) =>
+      computeActualCost({
+        scoring: [{ model, tokensIn: 0, tokensOut: 0, cacheReadTok: 100_000 }],
+      }).total;
+    // 0.1x, 0.05x and 0.025x the input price respectively.
+    expect(cacheReadCost('claude-haiku-5.5')).toBeCloseTo(0.001, 10);
+    expect(cacheReadCost('claude-opus-5.6')).toBeCloseTo(0.02, 10);
+    expect(cacheReadCost('claude-fable-5.2')).toBeCloseTo(0.02, 10);
   });
 
   it('does not add a cache-read surcharge for non-Anthropic models (already in tokensIn)', () => {
-    const openaiModel = 'gpt-5.4-nano';
+    const openaiModel = 'gpt-6-luna';
     const base = computeActualCost({
       scoring: [{ model: openaiModel, tokensIn: 1_000_000, tokensOut: 0, cacheReadTok: 0 }],
     });
@@ -195,6 +189,7 @@ describe('computeActualCost', () => {
         },
       ],
     });
+    expect(base.total).toBeGreaterThan(0);
     expect(withCache.total).toBeCloseTo(base.total, 10);
   });
 
@@ -225,7 +220,7 @@ describe('computeActualCost', () => {
 
   // Three filter calls and two on the fallback model, as in a run with refusals.
   it('prices each call of a stage with the model that answered it', () => {
-    const slot = { model: 'claude-haiku-4.5', tokensIn: 30_000, tokensOut: 1000 };
+    const slot = { model: 'claude-haiku-5.5', tokensIn: 30_000, tokensOut: 1000 };
     const fallback = { ...slot, model: 'claude-opus-5.5' };
     const cost = (calls) => computeActualCost({ filter: calls }).total;
     const expected = 3 * cost([slot]) + 2 * cost([fallback]);

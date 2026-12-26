@@ -41,7 +41,7 @@ describe('score-abstracts API route (fixture mode)', () => {
         { id: '2504.02345', title: 'Paper B', abstract: 'abs B' },
       ],
       scoringCriteria: 'I study interpretability.',
-      model: 'claude-haiku-4.5',
+      model: 'claude-haiku-5.5',
       callModelMode: { mode: 'fixture', fixturesDir },
     });
     await handler(req, res);
@@ -69,7 +69,7 @@ describe('score-abstracts API route (fixture mode)', () => {
     const { req, res, getResponse } = createMockReqRes({
       password: 'wrong',
       papers: [],
-      model: 'claude-haiku-4.5',
+      model: 'claude-haiku-5.5',
     });
     await handler(req, res);
     expect(getResponse().statusCode).toBe(401);

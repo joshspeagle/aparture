@@ -26,7 +26,7 @@ function makeReqRes() {
       // Key-shaped (the route rejects implausible keys before downloading);
       // never reaches a provider — every case here fails at the download.
       apiKey: 'sk-ant-api03-test-key-not-real-0000000000',
-      model: 'claude-haiku-4.5',
+      model: 'claude-haiku-5.5',
     },
   };
   const res = {

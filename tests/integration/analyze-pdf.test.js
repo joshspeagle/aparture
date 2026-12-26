@@ -50,7 +50,7 @@ describe('analyze-pdf API route (fixture mode)', () => {
       pdfUrl: 'https://arxiv.org/pdf/2504.00001',
       scoringCriteria: 'I study interpretability.',
       originalScore: 7.5,
-      model: 'claude-haiku-4.5',
+      model: 'claude-haiku-5.5',
       _testPdfBase64: MINIMAL_PDF_B64,
       callModelMode: { mode: 'fixture', fixturesDir },
     });
@@ -79,7 +79,7 @@ describe('analyze-pdf API route (fixture mode)', () => {
   it('rejects invalid password', async () => {
     const { req, res, getResponse } = createMockReqRes({
       password: 'wrong',
-      model: 'claude-haiku-4.5',
+      model: 'claude-haiku-5.5',
       pdfUrl: 'https://arxiv.org/pdf/2504.00001',
     });
     await handler(req, res);

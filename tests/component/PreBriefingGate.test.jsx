@@ -165,8 +165,8 @@ describe('PreBriefingGate — the note is addressed to the briefing writer (P1-7
 
 describe('PreBriefingGate — projected briefing spend', () => {
   const pricedConfig = {
-    briefingModel: 'claude-haiku-4.5',
-    quickSummaryModel: 'claude-haiku-4.5',
+    briefingModel: 'claude-haiku-5.5',
+    quickSummaryModel: 'claude-haiku-5.5',
   };
 
   it('shows the briefing estimate when the models have registry pricing', () => {
@@ -184,7 +184,7 @@ describe('PreBriefingGate — projected briefing spend', () => {
     render(
       <PreBriefingGate
         {...base}
-        config={{ briefingModel: 'claude-haiku-4.5', quickSummaryModel: 'mystery-model' }}
+        config={{ briefingModel: 'claude-haiku-5.5', quickSummaryModel: 'mystery-model' }}
         results={{ allAnalyzedPapers: [], finalRanking: [mkPaper('a')] }}
       />
     );

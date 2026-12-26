@@ -57,7 +57,7 @@ describe('generate-notebooklm API route (fixture mode)', () => {
     const { req, res, getResponse } = createMockReqRes({
       password: 'test-pw',
       podcastDuration: 20,
-      notebookLMModel: 'gemini-4-argon',
+      notebookLMModel: 'gemini-4-carbon',
       provider: 'google',
       briefing: {
         executiveSummary: 'Short.',
@@ -133,7 +133,7 @@ describe('generate-notebooklm API route (fixture mode)', () => {
     const { req, res, getResponse } = createMockReqRes({
       password: 'test-pw',
       papers: [{ arxivId: 'x', title: 'y', finalScore: 1 }],
-      notebookLMModel: 'gemini-4-argon',
+      notebookLMModel: 'gemini-4-carbon',
       callModelMode: { mode: 'fixture', fixturesDir },
     });
     await handler(req, res);

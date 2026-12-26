@@ -270,6 +270,17 @@ describe('parseAnthropicResponse', () => {
     );
   });
 
+  it('discards a reply that ended with schema_enforcement_failed, even if it parses', () => {
+    const response = {
+      content: [{ type: 'text', text: '{"headline":"Big news"}' }],
+      stop_reason: 'schema_enforcement_failed',
+      usage: { input_tokens: 20, output_tokens: 8 },
+    };
+    expect(() => parseAnthropicResponse(response, { expectStructured: true })).toThrow(
+      expect.objectContaining({ status: 502, code: 'UNUSABLE_REPLY' })
+    );
+  });
+
   it('names a context window that ran out', () => {
     const response = {
       stop_reason: 'model_context_window_exceeded',

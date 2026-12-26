@@ -210,7 +210,7 @@ describe('POST /api/podcast-script', () => {
         ...body,
         step,
         ...input,
-        model: 'claude-haiku-4.5',
+        model: 'claude-sonnet-5.6',
       });
       expect(reply.usage).toEqual([
         {
@@ -243,7 +243,7 @@ describe('POST /api/podcast-script', () => {
     providerPost.mockImplementation(fetchMock);
     const { status, body: reply } = await post(scriptHandler, {
       ...body,
-      model: 'claude-haiku-4.5',
+      model: 'claude-sonnet-5.6',
     });
     expect(status).toBe(401);
     expect(reply.error).toContain('GOOGLE_AI_API_KEY');

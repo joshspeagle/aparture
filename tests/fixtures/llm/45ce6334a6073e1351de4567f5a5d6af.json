@@ -1,12 +1,12 @@
 {
-  "hash": "544a225209f111ee427467bc0100b358",
+  "hash": "45ce6334a6073e1351de4567f5a5d6af",
   "input": {
     "apiKey": "test-key",
     "cacheable": false,
     "cachePrefix": "",
-    "model": "claude-haiku-4-5",
+    "model": "claude-haiku-5-5",
     "pdfBase64": "ANALYZE_PDF_TEST_PDF_FIXTURE",
-    "prompt": "ANALYZE_PDF_TEST_FIXTURE",
+    "prompt": "ANALYZE_PDF_FIGURE_FIXTURE",
     "provider": "anthropic",
     "structuredOutput": {
       "name": "pdf_analysis",
@@ -62,8 +62,8 @@
       "limitations": "The method requires manual inspection to label discovered features, which does not scale well to very large models with millions of parameters.",
       "relevanceAssessment": "This work is highly relevant to mechanistic interpretability research and provides practical tools for understanding model internals, representing an improvement over the abstract-based score of 7.5/10.",
       "updatedScore": 7.2,
-      "keyFigure": null,
-      "keyFigureReason": null
+      "keyFigure": "Figure 1",
+      "keyFigureReason": "the recovered population tracks the injected one"
     },
     "tokensIn": 500,
     "tokensOut": 100
