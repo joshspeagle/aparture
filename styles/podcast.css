@@ -56,7 +56,7 @@
 }
 
 .podcast-card a {
-  color: var(--aparture-accent);
+  color: var(--aparture-accent-text);
   text-decoration: underline;
 }
 
@@ -103,7 +103,7 @@
 
 .podcast-chapters button {
   font-variant-numeric: tabular-nums;
-  color: var(--aparture-accent);
+  color: var(--aparture-accent-text);
   text-decoration: underline;
 }
 
