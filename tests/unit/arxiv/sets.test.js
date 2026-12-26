@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { prefixOf, narrowSetOf, groupByPrefix } from '../../../lib/arxiv/sets.js';
+import { buildHarvestWindow } from '../../../lib/arxiv/window.js';
+import { ARXIV_CATEGORIES } from '../../../utils/arxivCategories.js';
 
 describe('prefixOf', () => {
   it('returns top-level prefix for cs.AI', () => {
@@ -65,5 +67,23 @@ describe('groupByPrefix', () => {
 
   it('throws ArxivUnknownCategoryError for unknown subcategory', () => {
     expect(() => groupByPrefix(['cs.AI', 'foo.BAR'])).toThrowError(/foo\.BAR/);
+  });
+});
+
+describe('the category catalogue', () => {
+  // A paper lists its leaf categories, so a bare archive code matches nothing.
+  it('offers leaf categories alone', () => {
+    const codes = Object.values(ARXIV_CATEGORIES).flatMap(({ subcategories }) =>
+      Object.values(subcategories).map(({ code }) => code)
+    );
+    expect(codes).toEqual(expect.arrayContaining(['econ.EM', 'econ.GN', 'econ.TH']));
+    expect(codes.filter((code) => prefixOf(code) === null || prefixOf(code) === code)).toEqual([]);
+  });
+
+  it('reads a saved "econ" as its three categories', () => {
+    const { selectedSubcategories } = buildHarvestWindow({
+      selectedCategories: ['econ', 'stat.ML', 'econ.GN'],
+    });
+    expect(selectedSubcategories).toEqual(['econ.EM', 'econ.GN', 'econ.TH', 'stat.ML']);
   });
 });

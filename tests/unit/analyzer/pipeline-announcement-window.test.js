@@ -70,6 +70,21 @@ describe('pipeline.fetchPapers — announcement window', () => {
     expect(harvest.mock.calls[0][0]).toMatchObject({ since: null, targetDaysBack: 1 });
   });
 
+  it('names a category whose list arXiv cut', async () => {
+    const pipeline = setup({ seenPapersIndex: covered, ...run });
+    harvest.mockResolvedValue({
+      ...run,
+      modeUsed: 'auto-atom',
+      perPrefix: [],
+      fillups: [],
+      truncated: ['cs.AI'],
+    });
+    await pipeline.startProcessing();
+    expect(JSON.stringify(state().processing.errors)).toContain(
+      'Some papers in cs.AI may be missing'
+    );
+  });
+
   it('screens the newest announcement alone in a dry run', async () => {
     await setup({ seenPapersIndex: covered, ...run }).startProcessing(true, false);
     expect(harvest.mock.calls[0][0]).toMatchObject({ since: null, targetDaysBack: 1 });

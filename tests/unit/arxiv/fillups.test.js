@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { applyFillups, planFillupSteps } from '../../../lib/arxiv/fillups.js';
+import { ArxivThrottledError } from '../../../lib/arxiv/errors.js';
 
 describe('planFillupSteps', () => {
   it('produces cumulative slices from windowFrom and a schedule', () => {
@@ -105,6 +106,53 @@ describe('applyFillups', () => {
     expect(fetchFn).not.toHaveBeenCalled();
     expect(result.papers).toHaveLength(5);
     expect(result.fillups).toEqual([]);
+  });
+
+  it('counts a cross-listed paper for each selected category', async () => {
+    const both = (id) => ({ ...mkPaper(id, 'cs.LG'), categories: ['cs.LG', 'stat.ML'] });
+    const run = (papers, fetchFn) =>
+      applyFillups({
+        papers,
+        selectedSubcategories: ['cs.LG', 'stat.ML'],
+        schedule: [3, 7],
+        threshold: 2,
+        from: '2026-04-28',
+        fetchFn,
+      });
+
+    const unused = vi.fn();
+    await run([both('a'), both('b')], unused);
+    expect(unused).not.toHaveBeenCalled();
+
+    // So does a paper that a fill-up for the other category brought.
+    const fetchFn = vi.fn(async () => [both('c')]);
+    const { fillups } = await run([both('a')], fetchFn);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(fillups.map((f) => f.subcategory)).toEqual(['cs.LG']);
+  });
+
+  it('goes on to the next category after a failure, unless arXiv refuses requests', async () => {
+    const run = (error) => {
+      const fetchFn = vi
+        .fn()
+        .mockRejectedValueOnce(error)
+        .mockResolvedValue([mkPaper('x', 'cs.IT')]);
+      return applyFillups({
+        papers: [],
+        selectedSubcategories: ['cs.GT', 'cs.IT'],
+        schedule: [3, 7],
+        threshold: 1,
+        from: '2026-04-28',
+        fetchFn,
+      });
+    };
+    const other = await run(new Error('bad set'));
+    expect(other.papers.map((p) => p.id)).toEqual(['x']);
+    expect(other.fillups[0]).toMatchObject({ subcategory: 'cs.GT', error: 'bad set' });
+
+    const refused = await run(new ArxivThrottledError('rate limit'));
+    expect(refused.papers).toEqual([]);
+    expect(refused.fillups.map((f) => f.error)).toEqual(['rate limit', 'rate limit']);
   });
 
   it('threshold=0 disables fill-up', async () => {

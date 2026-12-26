@@ -107,6 +107,21 @@ describe('runner announcement coverage', () => {
     expect(ids).not.toContain('2026-12-21.1');
   });
 
+  it('replaces the chunk files of an earlier fetch', () => {
+    const { run } = fetchOn('2026-12-22', '--chunks', '4');
+    const chunks = path.join(run, 'chunks');
+    fs.writeFileSync(path.join(chunks, 'notes.md'), 'mine');
+    const { papers, truncated } = fetchOn('2026-12-22', '--chunks', '2');
+    const files = fs.readdirSync(chunks).sort();
+    expect(files).toEqual(['chunk-01.md', 'chunk-02.md', 'notes.md']);
+    const listed = files.flatMap(
+      (f) => fs.readFileSync(path.join(chunks, f), 'utf8').match(/^## \S+/gm) ?? []
+    );
+    expect(listed.sort()).toEqual(papers.map((p) => `## ${p.id}`).sort());
+    expect(truncated).toEqual([]);
+    // Two runs of the CLI can exceed the default limit on a busy machine.
+  }, 20_000);
+
   it('leaves seen.json alone when it refuses a failed briefing', () => {
     const { run } = fetchOn('2026-12-22');
     fs.writeFileSync(path.join(run, 'briefing.json'), '{"date":"2026-12-22","papers":[]}');

@@ -9,6 +9,8 @@
 // one of these cases produced a 422 sentinel.
 
 import { describe, test, expect, vi, beforeEach, afterEach, beforeAll } from 'vitest';
+import { RateLimitError, parseRouteError } from '../../../lib/analyzer/RateLimitError.js';
+import { getLLMBarrier } from '../../../lib/analyzer/rateLimit.js';
 
 function makeReqRes() {
   let statusCode = 200;
@@ -177,9 +179,16 @@ describe('analyze-pdf — download error routing', () => {
       // Direct fetch attempted twice (throttle + Retry-After preserved)…
       expect(global.fetch).toHaveBeenCalledTimes(2);
       // …then the real upstream status is forwarded so the client's
-      // parseRouteError builds a RateLimitError and pauses siblings.
+      // parseRouteError builds a RateLimitError. It names arXiv, so the
+      // barrier of the model provider stays open for the other workers.
       expect(res.getStatus()).toBe(429);
-      expect(res.getJson().error).not.toBe('PLAYWRIGHT_UNAVAILABLE_RECAPTCHA');
+      const error = await parseRouteError(
+        new Response(JSON.stringify(res.getJson()), { status: res.getStatus() }),
+        'google'
+      ).catch((err) => err);
+      expect(error).toBeInstanceOf(RateLimitError);
+      expect(error.message).toBe('arXiv: rate limited (429)');
+      expect(getLLMBarrier(error.provider)).not.toBe(getLLMBarrier('google'));
     }
   );
 

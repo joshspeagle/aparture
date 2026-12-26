@@ -2,6 +2,9 @@ import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest';
 import { harvest } from '../../../lib/arxiv/ingest.js';
 import { buildHarvestWindow } from '../../../lib/arxiv/window.js';
 import { ArxivThrottledError } from '../../../lib/arxiv/errors.js';
+import { fetchAtom } from '../../../lib/arxiv/fetchAtom.js';
+import { harvestOai } from '../../../lib/arxiv/harvestOai.js';
+import { createArxivFetch } from '../../../lib/headless/runtime.js';
 
 // No-op inter-request spacing so multi-request tests don't actually sleep the
 // jittered 3000–5000 ms between consecutive arXiv calls. Tests that assert the
@@ -654,6 +657,80 @@ describe('ingest.harvest — cache', () => {
     expect(harvestOaiImpl).toHaveBeenCalledTimes(2);
   });
 
+  describe('entries of an OAI harvest', () => {
+    const config = {
+      selectedCategories: ['cs.AI'],
+      arxivIngestion: 'oai-only',
+      lookbackExtensions: [],
+    };
+    const archive = [
+      announcedPaper('ai', 'cs.AI', '2026-05-04', '2026-05-05'),
+      announcedPaper('lg', 'cs.LG', '2026-05-04', '2026-05-05'),
+      // The newest announcement holds nothing in the selected category.
+      announcedPaper('newest', 'cs.CR', '2026-05-05', '2026-05-06'),
+    ];
+    const run = (harvestOaiImpl, selectedCategories = ['cs.AI']) =>
+      harvest(
+        buildHarvestWindow(
+          { ...config, selectedCategories },
+          { now: new Date('2026-05-06T12:00:00Z'), coveredThrough: '2026-05-04' }
+        ),
+        {
+          password: 'pw',
+          abortSignal: { aborted: false },
+          harvestOaiImpl,
+          fetchAtomImpl: vi.fn(),
+          sleepImpl: noSleep,
+        }
+      );
+
+    it('leave out unselected papers and still report the same coverage', async () => {
+      const harvestOaiImpl = vi.fn().mockResolvedValue(archive);
+      const first = await run(harvestOaiImpl);
+      expect(localStorage.getItem('aparture-arxiv-cache')).not.toContain('"lg"');
+      const second = await run(harvestOaiImpl);
+      expect(harvestOaiImpl).toHaveBeenCalledTimes(1);
+      expect(second.papers).toEqual(first.papers);
+      expect(second.coverage).toEqual(first.coverage);
+      expect(second.coverage.through).toBe('2026-05-06');
+    });
+
+    it('do not serve a run with another category selection', async () => {
+      const harvestOaiImpl = vi.fn().mockResolvedValue(archive);
+      await run(harvestOaiImpl);
+      const { papers } = await run(harvestOaiImpl, ['cs.AI', 'cs.LG']);
+      expect(papers.map((p) => p.id).sort()).toEqual(['ai', 'lg']);
+    });
+
+    it('cannot fail the harvest when the browser refuses the write', async () => {
+      const spy = vi.spyOn(window.Storage.prototype, 'setItem').mockImplementation(() => {
+        // Firefox's name for a full quota.
+        throw Object.assign(new Error('full'), { name: 'NS_ERROR_DOM_QUOTA_REACHED' });
+      });
+      onTestFinished(() => spy.mockRestore());
+      expect((await run(vi.fn().mockResolvedValue(archive))).papers).toHaveLength(1);
+    });
+  });
+
+  it('does not cache a list that Atom cut', async () => {
+    const fetchAtomImpl = vi.fn(async ({ onTruncated }) => {
+      onTruncated();
+      return [examplePaper('A', 'cs.AI')];
+    });
+    const window = {
+      ...baseWindow,
+      from: '2026-05-07T09:00',
+      until: '2026-05-07T10:00',
+      selectedSubcategories: ['cs.AI'],
+      cacheTtlMinutes: 60,
+    };
+    const deps = { password: 'pw', abortSignal: { aborted: false }, sleepImpl: noSleep };
+    await harvest(window, { ...deps, fetchAtomImpl });
+    const second = await harvest(window, { ...deps, fetchAtomImpl });
+    expect(fetchAtomImpl).toHaveBeenCalledTimes(2);
+    expect(second.truncated).toEqual(['cs.AI']);
+  });
+
   it('atom-only cacheTtlMinutes: 0 disables the broad Atom cache', async () => {
     const atomWindow = {
       ...baseWindow,
@@ -905,17 +982,139 @@ describe('ingest.harvest — Atom requests', () => {
       until: '2026-05-07T10:00',
       selectedSubcategories: ['cs.LG'],
     };
-    await harvest(window, { ...deps(fetchAtomImpl), sleepImpl, waitForResume });
-    // The hour-long requests get no onTruncated, so the driver warns.
-    expect(
-      fetchAtomImpl.mock.calls.map(([a]) => [a.from, a.until, Boolean(a.onTruncated)])
-    ).toEqual([
-      ['2026-05-07T08:00', '2026-05-07T10:00', true],
-      ['2026-05-07T08:00', '2026-05-07T09:00', false],
-      ['2026-05-07T09:00', '2026-05-07T10:00', false],
+    const statusCallback = vi.fn();
+    const result = await harvest(window, {
+      ...deps(fetchAtomImpl),
+      sleepImpl,
+      waitForResume,
+      statusCallback,
+    });
+    expect(requested(fetchAtomImpl)).toEqual([
+      ['2026-05-07T08:00', '2026-05-07T10:00'],
+      ['2026-05-07T08:00', '2026-05-07T09:00'],
+      ['2026-05-07T09:00', '2026-05-07T10:00'],
     ]);
+    expect(result.truncated).toEqual(['cs.LG']);
+    expect(
+      statusCallback.mock.calls.filter(([msg]) => /cs\.LG.*may be missing/.test(msg))
+    ).toHaveLength(2);
     expect(sleepImpl).toHaveBeenCalledTimes(2);
     expect(waitForResume).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('ingest.harvest — failures after part of the papers arrived', () => {
+  const window = {
+    ...baseWindow,
+    mode: 'auto',
+    selectedSubcategories: ['cs.LG', 'cs.GL'],
+    fillupSchedule: [3, 7],
+    minPapersPerSubcategory: 2,
+  };
+  const main = [1, 2, 3].map((i) =>
+    announcedPaper(`main-${i}`, 'cs.LG', '2026-04-27', '2026-04-28')
+  );
+  const older = { ...examplePaper('older', 'cs.GL'), published: '2026-04-24T12:00:00Z' };
+  const throttled = new ArxivThrottledError('arXiv rate limit');
+  const deps = (harvestOaiImpl, fetchAtomImpl) => ({
+    password: 'pw',
+    abortSignal: { aborted: false },
+    harvestOaiImpl,
+    fetchAtomImpl,
+    sleepImpl: noSleep,
+    statusCallback: vi.fn(),
+  });
+
+  it('asks Atom for a fill-up that OAI refused in auto mode', async () => {
+    const oai = vi.fn().mockResolvedValueOnce(main).mockRejectedValue(throttled);
+    const atom = vi.fn().mockResolvedValueOnce([older]).mockResolvedValue([]);
+    const result = await harvest(window, deps(oai, atom));
+    expect(result.papers.map((p) => p.id).sort()).toEqual(['main-1', 'main-2', 'main-3', 'older']);
+    expect(result.modeUsed).toBe('auto-mixed');
+    // The second fill-up step goes straight to Atom.
+    expect(oai).toHaveBeenCalledTimes(2);
+    expect(atom).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the finished harvest when no source answers a fill-up', async () => {
+    const oai = vi.fn().mockResolvedValueOnce(main).mockRejectedValue(throttled);
+    const run = deps(oai, vi.fn().mockRejectedValue(throttled));
+    const result = await harvest(window, run);
+    expect(result.papers).toHaveLength(3);
+    expect(result.fillups).toEqual([
+      expect.objectContaining({ subcategory: 'cs.GL', finalCount: 0, error: 'arXiv rate limit' }),
+    ]);
+    expect(run.statusCallback).toHaveBeenCalledWith(
+      expect.stringMatching(/No older papers could be added for cs\.GL/)
+    );
+  });
+
+  it('still ends the harvest when Stop lands during a fill-up', async () => {
+    const oai = vi
+      .fn()
+      .mockResolvedValueOnce(main)
+      .mockRejectedValue(new Error('Operation aborted'));
+    await expect(harvest(window, deps(oai, vi.fn()))).rejects.toThrow('Operation aborted');
+  });
+
+  describe('through the real drivers and routes', () => {
+    const timeout = () => Promise.reject(new DOMException('timed out', 'TimeoutError'));
+    const busy = async () => new Response('', { status: 503 });
+    const emptyList = async () => new Response('<OAI-PMH><ListRecords></ListRecords></OAI-PMH>');
+    const emptyFeed = async () => new Response('<feed></feed>');
+
+    async function run(oai, atom, options) {
+      vi.stubEnv('ACCESS_PASSWORD', 'pw');
+      for (const method of ['log', 'warn', 'error']) {
+        vi.spyOn(console, method).mockImplementation(() => {});
+      }
+      onTestFinished(() => {
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+      });
+      vi.stubGlobal('fetch', (url) => (new URL(url).pathname === '/oai' ? oai() : atom()));
+      const driver = { fetchImpl: await createArxivFetch(), sleepImpl: noSleep };
+      return harvest(
+        { ...window, ...options },
+        deps(
+          (args) => harvestOai({ ...args, ...driver }),
+          (args) => fetchAtom({ ...args, ...driver })
+        )
+      );
+    }
+
+    it('stays on OAI after one timeout', async () => {
+      const oai = vi.fn(emptyList).mockImplementationOnce(timeout);
+      const atom = vi.fn(emptyFeed);
+      const result = await run(oai, atom, { minPapersPerSubcategory: 0 });
+      expect(oai).toHaveBeenCalledTimes(2);
+      expect(atom).not.toHaveBeenCalled();
+      expect(result.modeUsed).toBe('auto-oai');
+    });
+
+    it.each([
+      ['a hanging', timeout, 2],
+      ['a busy', busy, 4],
+    ])('turns from %s OAI endpoint to Atom', async (_, answer, requests) => {
+      const oai = vi.fn(answer);
+      const result = await run(oai, vi.fn(emptyFeed), { minPapersPerSubcategory: 0 });
+      expect(oai).toHaveBeenCalledTimes(requests);
+      expect(result.modeUsed).toBe('auto-atom');
+    });
+
+    it.each([
+      ['does not answer', timeout, 1],
+      ['is busy', busy, 2],
+    ])('gives up a fill-up early when arXiv %s', async (_, answer, requests) => {
+      const oai = vi.fn(answer).mockImplementationOnce(emptyList);
+      const atom = vi.fn(answer);
+      const { fillups } = await run(oai, atom);
+      // The first OAI request is the main window.
+      expect(oai).toHaveBeenCalledTimes(1 + requests);
+      expect(atom).toHaveBeenCalledTimes(requests);
+      expect(fillups.every((f) => f.error)).toBe(true);
+    });
   });
 });
 

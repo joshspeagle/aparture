@@ -126,6 +126,34 @@ describe('fetch-arxiv API route', () => {
     expect(jsonBody.retryAfter).toBe(45);
   });
 
+  it.each([
+    ['a timeout', new DOMException('timed out', 'TimeoutError')],
+    ['a lost connection', new TypeError('fetch failed', { cause: new Error('ECONNRESET') })],
+  ])('sends %s through the 429 backoff path too', async (_, error) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(global, 'fetch').mockRejectedValueOnce(error);
+    const { req, res, getResponse } = createMockReqRes({
+      password: 'test-pw',
+      query: 'cat:cs.AI',
+    });
+    await handler(req, res);
+    expect(getResponse()).toMatchObject({ statusCode: 429, jsonBody: { upstreamStatus: 504 } });
+  });
+
+  it('names the cause of an error that a retry would repeat', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    // The real fetch() refuses the header before it opens a connection.
+    vi.stubEnv('ARXIV_CONTACT_EMAIL', 'josé→@example.com');
+    const { req, res, getResponse } = createMockReqRes({
+      password: 'test-pw',
+      query: 'cat:cs.AI',
+    });
+    await handler(req, res);
+    vi.unstubAllEnvs();
+    expect(getResponse().statusCode).toBe(500);
+    expect(getResponse().jsonBody.error).toMatch(/request to arXiv failed: .*ByteString/);
+  });
+
   it('omits sortBy/sortOrder from the arXiv query URL', async () => {
     const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce({
       ok: true,
