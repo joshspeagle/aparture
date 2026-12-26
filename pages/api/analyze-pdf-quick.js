@@ -83,6 +83,8 @@ export default async function handler(req, res) {
         model: modelApiId,
         prompt: useCaching ? fullPrompt.slice(cachePrefix.length) : finalPrompt,
         apiKey,
+        // Condensing a finished report needs little reasoning, and thinking bills as output.
+        ...(provider === 'google' ? { lightThinking: true } : {}),
         ...(useCaching ? { cachePrefix, cacheable: true } : {}),
       },
       callMode

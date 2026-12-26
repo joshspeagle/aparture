@@ -81,6 +81,8 @@ export default async function handler(req, res) {
   }
   const { apiKey, callMode, isFixture } = auth;
   const cacheable = provider === 'anthropic';
+  // A YES/NO/MAYBE verdict needs little reasoning, and thinking bills as output.
+  const lightThinking = provider === 'google' ? { lightThinking: true } : {};
   const expectedCount = (papers ?? []).length;
 
   // Empty batch is a no-op: a real call would render an empty papers section,
@@ -120,6 +122,7 @@ export default async function handler(req, res) {
       {
         provider,
         model: modelApiId,
+        ...lightThinking,
         prompt: finalPrompt,
         cachePrefix: useCaching ? cachePrefix : '',
         cacheable: useCaching,
@@ -155,6 +158,7 @@ export default async function handler(req, res) {
         {
           provider,
           model: modelApiId,
+          ...lightThinking,
           prompt: retryPrompt,
           cachePrefix: '',
           cacheable: false, // don't write cache for retry

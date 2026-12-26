@@ -1,5 +1,5 @@
-import { AVAILABLE_MODELS, getModel, getModelsForPDF } from '../../../utils/models.js';
-import Select from '../../ui/Select.jsx';
+import { DEFAULT_STAGE_MODELS, getModel } from '../../../utils/models.js';
+import ModelSelect from '../../ui/ModelSelect.jsx';
 
 const MODEL_SLOTS = [
   {
@@ -9,7 +9,6 @@ const MODEL_SLOTS = [
     description:
       'Triages each paper as YES / MAYBE / NO based on your profile. Processes papers in small batches (configurable under Advanced Options) so even lightweight models work well here.',
     getValue: (config) => config.filterModel,
-    getOptions: () => AVAILABLE_MODELS,
   },
   {
     key: 'scoringModel',
@@ -18,7 +17,6 @@ const MODEL_SLOTS = [
     description:
       'Reads each abstract and scores relevance 0–10 with a justification. This is where your profile has the most influence on paper ranking.',
     getValue: (config) => config.scoringModel,
-    getOptions: () => AVAILABLE_MODELS,
   },
   {
     key: 'pdfModel',
@@ -27,7 +25,6 @@ const MODEL_SLOTS = [
     description:
       'Downloads and analyzes the full PDF for top-ranked papers. Produces detailed summaries, key findings, and methodology assessments. Benefits from a capable model.',
     getValue: (config) => config.pdfModel,
-    getOptions: () => getModelsForPDF(),
   },
   {
     key: 'quickSummaryModel',
@@ -35,8 +32,7 @@ const MODEL_SLOTS = [
     label: 'Quick-Summary Model (briefing prep)',
     description:
       'Shortens each full report to about 300 words for the card in the briefing. It does not depend on the briefing model, and lightweight models work well here.',
-    getValue: (config) => config.quickSummaryModel ?? 'gemini-3.1-flash-lite',
-    getOptions: () => AVAILABLE_MODELS,
+    getValue: (config) => config.quickSummaryModel ?? DEFAULT_STAGE_MODELS.quickSummaryModel,
   },
   {
     key: 'briefingModel',
@@ -45,13 +41,11 @@ const MODEL_SLOTS = [
     description:
       'Synthesizes the analyzed papers into a structured briefing, and also powers the Suggest Improvements flow on the Profile page.',
     getValue: (config) => config.briefingModel ?? config.pdfModel,
-    getOptions: () => getModelsForPDF(),
   },
 ];
 
 function ModelSlotField({ slot, config, setConfig, disabled }) {
   const value = slot.getValue(config);
-  const options = slot.getOptions();
 
   return (
     <div>
@@ -79,18 +73,12 @@ function ModelSlotField({ slot, config, setConfig, disabled }) {
       >
         {slot.description}
       </p>
-      <Select
+      <ModelSelect
         id={slot.id}
         value={value}
         onChange={(e) => setConfig((prev) => ({ ...prev, [slot.key]: e.target.value }))}
         disabled={disabled}
-      >
-        {options.map((model) => (
-          <option key={model.id} value={model.id}>
-            {model.name}
-          </option>
-        ))}
-      </Select>
+      />
       <div
         style={{
           marginTop: 'var(--aparture-space-2)',
@@ -166,8 +154,9 @@ export default function ModelSelectionSection({ config, setConfig, processing })
             margin: 0,
           }}
         >
-          <strong>Tip:</strong> Use cheaper, faster models for early filtering and scoring, and more
-          capable models for PDF analysis and briefing synthesis.
+          <strong>Tip:</strong> The defaults use one Google model for every stage. To raise quality,
+          change the briefing and PDF models first. To lower cost, change the filter and
+          quick-summary models first.
         </p>
       </div>
 

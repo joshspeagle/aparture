@@ -1,432 +1,259 @@
-// Centralized model configuration
-// This file defines all available AI models and their capabilities
+// Centralized model configuration: every model Aparture offers, and the model
+// each stage uses by default. MODELS and STAGE_MODELS below are the only
+// places a model id or price is written in application code; the registry, the
+// Settings lists and the default config are all built from them. Update them
+// alongside docs/concepts/model-selection.md and docs/getting-started/
+// api-keys*.md (tests/unit/modelTables.test.js compares the two).
+
+// One entry per model, best first within each provider.
 //
-// Pricing fields (inputPerMTok / outputPerMTok) are USD per million tokens,
-// list price, snapshot 2026-10-17. `null` means the price was not verifiable
-// at snapshot time — never guess. A `promo` block carries a time-boxed price
-// the provider has published with an end date; effectivePricing() applies
-// it until `until` (inclusive) and falls back to list price after, so cost
-// estimates don't silently go stale. Update alongside
-// docs/concepts/model-selection.md and docs/getting-started/api-keys.md (see
-// CLAUDE.md doc-trigger table).
-//
-// The registry keeps each provider's current generation plus the one before
-// it. Superseded ids move to RETIRED_MODEL_REMAP in
+// `id` is the user-facing id that saved configs hold; `apiId` is what the
+// provider receives. Superseded ids move to RETIRED_MODEL_REMAP in
 // hooks/useAnalyzerPersistence.js so saved configs migrate.
 //
-// `supportsAdaptiveThinking` (Anthropic entries ONLY — non-Anthropic entries
-// omit it, the flag is meaningless for other providers): whether the API
-// model accepts `thinking: {type: 'adaptive'}`. True for every current
-// Anthropic model except Haiku 4.5 (live-verified 400: "adaptive thinking is
-// not supported on this model"). The Anthropic adapter consults this flag
-// via supportsAdaptiveThinkingByApiId below; keep it in sync when adding
-// Anthropic models. Structured output on Anthropic goes through
-// `output_config.format` (JSON schema), which every model here supports and
-// which needs no tool_choice: forced tool_choice is rejected outright by
-// Fable 5.1, Opus 5.5 and Sonnet 5.5.
-
-// Model registry with actual API model IDs
-const MODEL_REGISTRY = {
-  // User-facing ID -> Actual API model ID mapping (+ pricing)
-
-  // Anthropic — current
-  // Fable 5.1 is Anthropic's most capable widely released model. Thinking is
-  // ALWAYS on (an explicit {type: 'disabled'} returns a 400), and it requires
-  // the org's data retention to be 30 days: under zero data retention every
-  // request 400s.
-  'claude-fable-5.1': {
-    apiId: 'claude-fable-5-1',
+// `role` is how Aparture uses the model, following the provider's own
+// model-choice page (sources and dates: docs/concepts/model-selection.md):
+//   'flagship' — the strongest choice, for the stages that matter most
+//   'main'     — recommended for most work
+//   'small'    — for high-volume, simple calls
+//   'backup'   — a substitute for another model here, marked "(backup)" in
+//                Settings
+//
+// `inputPerMTok` / `outputPerMTok` are USD per million tokens, list price,
+// snapshot 2026-12-25. `null` means the price was not verifiable at snapshot
+// time — never guess. A `promo` block ({inputPerMTok, outputPerMTok, until})
+// carries a time-boxed price the provider has published with an end date;
+// effectivePricing() applies it until `until` (inclusive) and falls back to
+// list price after, so cost estimates don't silently go stale.
+//
+// `longPrompt` ({above, factor}): a call whose prompt holds more than `above`
+// tokens bills all its tokens at `factor` times these prices.
+//
+// Anthropic entries only:
+// - `cachedInputPerMTok` is the price of a prompt-cache read. Anthropic
+//   reports cache reads outside input_tokens, so cost tracking adds them at
+//   this rate; the discount differs by model.
+// - `supportsAdaptiveThinking`: whether the API model accepts
+//   `thinking: {type: 'adaptive'}`. The Anthropic adapter reads it through
+//   supportsAdaptiveThinkingByApiId below.
+//
+// Google entries only:
+// - `gemini4`: whether the model follows the Gemini 4 request rules. The
+//   Google adapter then turns off paid prompt-cache writes and asks for the
+//   PDF text layer explicitly (see buildGoogleRequest).
+// - `minThinkingLevel`: the lowest thinking level the model accepts, used by
+//   the filter and quick-summary stages. The other stages send no level and
+//   get the model's own default.
+const MODELS = [
+  // Anthropic. Fable 5.2 and Opus 5.6 require 30-day data retention on the
+  // org; under zero data retention every request 400s, and Opus 5.5 is the
+  // substitute that still works.
+  {
+    id: 'claude-fable-5.2',
+    apiId: 'claude-fable-5-2',
+    name: 'Claude Fable 5.2',
     provider: 'Anthropic',
+    role: 'flagship',
     supportsAdaptiveThinking: true,
-    inputPerMTok: 10,
-    outputPerMTok: 50,
+    inputPerMTok: 8,
+    outputPerMTok: 40,
+    cachedInputPerMTok: 0.2,
+    description:
+      "Anthropic's most capable model. Costs twice as much as Opus 5.6 and requires 30-day data retention on your organization",
   },
-  'claude-opus-5.5': {
-    apiId: 'claude-opus-5-5',
+  {
+    id: 'claude-opus-5.6',
+    apiId: 'claude-opus-5-6',
+    name: 'Claude Opus 5.6',
     provider: 'Anthropic',
+    role: 'main',
     supportsAdaptiveThinking: true,
     inputPerMTok: 4,
     outputPerMTok: 20,
-  },
-  'claude-sonnet-5.5': {
-    apiId: 'claude-sonnet-5-5',
-    provider: 'Anthropic',
-    supportsAdaptiveThinking: true,
-    inputPerMTok: 2,
-    outputPerMTok: 10,
-  },
-  // Haiku 5.5 bills $0.10/$0.50 for prompts up to 100K tokens and
-  // $0.50/$2.50 above that. Aparture's per-call prompts stay far below the
-  // threshold, so the registry carries the short-prompt rate.
-  'claude-haiku-5.5': {
-    apiId: 'claude-haiku-5-5',
-    provider: 'Anthropic',
-    supportsAdaptiveThinking: true,
-    inputPerMTok: 0.1,
-    outputPerMTok: 0.5,
-  },
-
-  // Anthropic — previous generation (still served)
-  'claude-fable-5': {
-    apiId: 'claude-fable-5',
-    provider: 'Anthropic',
-    supportsAdaptiveThinking: true,
-    inputPerMTok: 10,
-    outputPerMTok: 50,
-  },
-  'claude-opus-5': {
-    apiId: 'claude-opus-5',
-    provider: 'Anthropic',
-    supportsAdaptiveThinking: true,
-    inputPerMTok: 5,
-    outputPerMTok: 25,
-  },
-  'claude-sonnet-5': {
-    apiId: 'claude-sonnet-5',
-    provider: 'Anthropic',
-    supportsAdaptiveThinking: true,
-    inputPerMTok: 2,
-    outputPerMTok: 10,
-  },
-  'claude-haiku-4.5': {
-    apiId: 'claude-haiku-4-5',
-    provider: 'Anthropic',
-    supportsAdaptiveThinking: false,
-    inputPerMTok: 1,
-    outputPerMTok: 5,
-  },
-
-  // OpenAI — GPT-6 family (Astra 2026-09-03, Luna 2026-09-22, 6.1 Sol 2026-09-29)
-  'gpt-6-astra': {
-    apiId: 'gpt-6-astra',
-    provider: 'OpenAI',
-    inputPerMTok: 10,
-    outputPerMTok: 50,
-  },
-  'gpt-6.1-sol': {
-    apiId: 'gpt-6.1-sol',
-    provider: 'OpenAI',
-    inputPerMTok: 2,
-    outputPerMTok: 10,
-  },
-  'gpt-6-luna': {
-    apiId: 'gpt-6-luna',
-    provider: 'OpenAI',
-    inputPerMTok: 0.1,
-    outputPerMTok: 0.5,
-  },
-
-  // OpenAI — GPT-5.6 family (previous generation, still served)
-  'gpt-5.6-sol': {
-    apiId: 'gpt-5.6-sol',
-    provider: 'OpenAI',
-    inputPerMTok: 5,
-    outputPerMTok: 30,
-    promo: { inputPerMTok: 4, outputPerMTok: 20, until: '2026-11-21' },
-  },
-  'gpt-5.6-terra': {
-    apiId: 'gpt-5.6-terra',
-    provider: 'OpenAI',
-    inputPerMTok: 2,
-    outputPerMTok: 12,
-  },
-  'gpt-5.6-luna': {
-    apiId: 'gpt-5.6-luna',
-    provider: 'OpenAI',
-    inputPerMTok: 0.2,
-    outputPerMTok: 1.2,
-  },
-
-  // Google — current. Gemini 4 Argon is the flagship (GA 2026-10-13; paid
-  // tier only). Over non-streaming generateContent its output is capped at
-  // 32,768 tokens, well above anything Aparture asks for.
-  'gemini-4-argon': {
-    apiId: 'gemini-4-argon',
-    provider: 'Google',
-    inputPerMTok: 4,
-    outputPerMTok: 20,
-    promo: { inputPerMTok: 2, outputPerMTok: 10, until: '2026-11-30' },
-  },
-  'gemini-3.8-flash': {
-    apiId: 'gemini-3.8-flash',
-    provider: 'Google',
-    inputPerMTok: 1.5,
-    outputPerMTok: 7.5,
-    promo: { inputPerMTok: 0.75, outputPerMTok: 3.75, until: '2026-12-31' },
-  },
-  'gemini-3.5-flash-lite': {
-    apiId: 'gemini-3.5-flash-lite',
-    provider: 'Google',
-    inputPerMTok: 0.3,
-    outputPerMTok: 2.5,
-  },
-
-  // Google — previous generation (still served)
-  'gemini-3.6-flash': {
-    apiId: 'gemini-3.6-flash',
-    provider: 'Google',
-    inputPerMTok: 1.5,
-    outputPerMTok: 7.5,
-    promo: { inputPerMTok: 0.75, outputPerMTok: 3.75, until: '2026-12-31' },
-  },
-  // Earliest shutdown 2027-05-07; Google names 3.5 Flash-Lite as the successor.
-  'gemini-3.1-flash-lite': {
-    apiId: 'gemini-3.1-flash-lite',
-    provider: 'Google',
-    inputPerMTok: 0.25,
-    outputPerMTok: 1.5,
-  },
-
-  // Google — legacy. Gemini 2.5 is not deprecated, but since 2026-09-18 only
-  // projects that already used it can call it, so new keys get errors.
-  'gemini-2.5-pro': {
-    apiId: 'gemini-2.5-pro',
-    provider: 'Google',
-    inputPerMTok: 1.25,
-    outputPerMTok: 10,
-  },
-  'gemini-2.5-flash': {
-    apiId: 'gemini-2.5-flash',
-    provider: 'Google',
-    inputPerMTok: 0.3,
-    outputPerMTok: 2.5,
-  },
-  'gemini-2.5-flash-lite': {
-    apiId: 'gemini-2.5-flash-lite',
-    provider: 'Google',
-    inputPerMTok: 0.1,
-    outputPerMTok: 0.4,
-  },
-};
-
-// Default model ID for app-level fallbacks (store defaults, briefing-model
-// fallback chains). A GA Google model: broadly capable, free-tier friendly,
-// and not subject to preview-alias shutdown churn.
-const DEFAULT_MODEL_ID = 'gemini-3.8-flash';
-
-// Model metadata for UI and capabilities
-const AVAILABLE_MODELS = [
-  // --- Anthropic: current ---
-  {
-    id: 'claude-fable-5.1',
-    name: 'Claude Fable 5.1',
-    provider: 'Anthropic',
-    supportsPDF: true,
-    supportsQuickFilter: false, // Highest-priced model in the registry
+    cachedInputPerMTok: 0.2,
     description:
-      "Anthropic's most capable model; thinking always on, 1M context. Priced 2.5x Opus 5.5, and requires 30-day data retention on your org",
-    apiKeyEnv: 'CLAUDE_API_KEY',
+      "Anthropic's suggested starting point for most work: careful reading and long analytical writing. Requires 30-day data retention on your organization",
   },
   {
-    id: 'claude-opus-5.5',
-    name: 'Claude Opus 5.5',
+    id: 'claude-sonnet-5.6',
+    apiId: 'claude-sonnet-5-6',
+    name: 'Claude Sonnet 5.6',
     provider: 'Anthropic',
-    supportsPDF: true,
-    supportsQuickFilter: false, // Too expensive for simple filtering
-    description:
-      'Current Opus; strongest at careful reading and long analytical writing, thinking always on, 1M context',
-    apiKeyEnv: 'CLAUDE_API_KEY',
-  },
-  {
-    id: 'claude-sonnet-5.5',
-    name: 'Claude Sonnet 5.5',
-    provider: 'Anthropic',
-    supportsPDF: true,
-    supportsQuickFilter: false,
-    description: 'Current Sonnet; near-Opus quality at half the price, 1M context',
-    apiKeyEnv: 'CLAUDE_API_KEY',
+    role: 'main',
+    supportsAdaptiveThinking: true,
+    inputPerMTok: 2,
+    outputPerMTok: 10,
+    cachedInputPerMTok: 0.1,
+    description: 'Faster than Opus 5.6 at half the price, with no data retention requirement',
   },
   {
     id: 'claude-haiku-5.5',
+    apiId: 'claude-haiku-5-5',
     name: 'Claude Haiku 5.5',
     provider: 'Anthropic',
-    supportsPDF: true,
-    supportsQuickFilter: true,
+    role: 'small',
+    supportsAdaptiveThinking: true,
+    inputPerMTok: 0.1,
+    outputPerMTok: 0.5,
+    cachedInputPerMTok: 0.01,
+    longPrompt: { above: 100_000, factor: 5 },
+    description: "Anthropic's model for high-volume work such as filtering and summaries",
+  },
+  {
+    id: 'claude-opus-5.5',
+    apiId: 'claude-opus-5-5',
+    name: 'Claude Opus 5.5',
+    provider: 'Anthropic',
+    role: 'backup',
+    supportsAdaptiveThinking: true,
+    inputPerMTok: 4,
+    outputPerMTok: 20,
+    cachedInputPerMTok: 0.2,
     description:
-      'Current Haiku; fast and very cheap, good for filtering and scoring, adaptive thinking, 1M context',
-    apiKeyEnv: 'CLAUDE_API_KEY',
+      'The Opus before 5.6, at the same price. Use it if your organization has zero data retention',
   },
 
-  // --- Anthropic: previous generation ---
+  // OpenAI. Prices are for prompts up to 272K tokens; longer ones bill 2x
+  // input, 1.5x output.
   {
-    id: 'claude-fable-5',
-    name: 'Claude Fable 5',
-    provider: 'Anthropic',
-    supportsPDF: true,
-    supportsQuickFilter: false,
-    description: 'Previous Fable; thinking always on, requires 30-day data retention on your org',
-    apiKeyEnv: 'CLAUDE_API_KEY',
-  },
-  {
-    id: 'claude-opus-5',
-    name: 'Claude Opus 5',
-    provider: 'Anthropic',
-    supportsPDF: true,
-    supportsQuickFilter: false,
-    description: 'Previous Opus; priced above Opus 5.5',
-    apiKeyEnv: 'CLAUDE_API_KEY',
-  },
-  {
-    id: 'claude-sonnet-5',
-    name: 'Claude Sonnet 5',
-    provider: 'Anthropic',
-    supportsPDF: true,
-    supportsQuickFilter: false,
-    description: 'Previous Sonnet; same price as Sonnet 5.5',
-    apiKeyEnv: 'CLAUDE_API_KEY',
-  },
-  {
-    id: 'claude-haiku-4.5',
-    name: 'Claude Haiku 4.5',
-    provider: 'Anthropic',
-    supportsPDF: true,
-    supportsQuickFilter: true,
-    description: 'Previous Haiku; no adaptive thinking, 200K context, priced above Haiku 5.5',
-    apiKeyEnv: 'CLAUDE_API_KEY',
-  },
-
-  // --- OpenAI: GPT-6 family ---
-  {
-    id: 'gpt-6-astra',
-    name: 'OpenAI GPT-6 Astra',
+    id: 'gpt-6.3-astra',
+    apiId: 'gpt-6.3-astra',
+    name: 'OpenAI GPT-6.3 Astra',
     provider: 'OpenAI',
-    supportsPDF: true,
-    supportsQuickFilter: false,
-    description: "OpenAI's flagship; strongest reasoning, priced like Claude Fable",
-    apiKeyEnv: 'OPENAI_API_KEY',
+    role: 'flagship',
+    inputPerMTok: 8,
+    outputPerMTok: 40,
+    description: "OpenAI's most capable model. Costs four times as much as GPT-6.2 Sol",
   },
   {
-    id: 'gpt-6.1-sol',
-    name: 'OpenAI GPT-6.1 Sol',
+    id: 'gpt-6.2-sol',
+    apiId: 'gpt-6.2-sol',
+    name: 'OpenAI GPT-6.2 Sol',
     provider: 'OpenAI',
-    supportsPDF: true,
-    supportsQuickFilter: false,
-    description: 'Balanced GPT-6 model; strong reading and writing at mid-tier pricing',
-    apiKeyEnv: 'OPENAI_API_KEY',
+    role: 'main',
+    inputPerMTok: 2,
+    outputPerMTok: 10,
+    description: "OpenAI's recommended model for everyday work",
+  },
+  {
+    id: 'gpt-6.1-terra',
+    apiId: 'gpt-6.1-terra',
+    name: 'OpenAI GPT-6.1 Terra',
+    provider: 'OpenAI',
+    role: 'main',
+    inputPerMTok: 1,
+    outputPerMTok: 5,
+    description: 'Faster than GPT-6.2 Sol at half the price',
   },
   {
     id: 'gpt-6-luna',
+    apiId: 'gpt-6-luna',
     name: 'OpenAI GPT-6 Luna',
     provider: 'OpenAI',
-    supportsPDF: true,
-    supportsQuickFilter: true,
-    description: 'Fastest, cheapest GPT-6 model; good for high-volume filtering and scoring',
-    apiKeyEnv: 'OPENAI_API_KEY',
+    role: 'small',
+    inputPerMTok: 0.1,
+    outputPerMTok: 0.5,
+    description: "OpenAI's model for high-volume work such as filtering and summaries",
   },
 
-  // --- OpenAI: GPT-5.6 family (previous generation) ---
+  // Google. Neon and Carbon are paid tier only. Helium and Hydrogen are on the
+  // free tier too, with a daily request limit too low for a normal run.
   {
-    id: 'gpt-5.6-sol',
-    name: 'OpenAI GPT-5.6 Sol',
-    provider: 'OpenAI',
-    supportsPDF: true,
-    supportsQuickFilter: false,
-    description: 'Previous-generation flagship',
-    apiKeyEnv: 'OPENAI_API_KEY',
-  },
-  {
-    id: 'gpt-5.6-terra',
-    name: 'OpenAI GPT-5.6 Terra',
-    provider: 'OpenAI',
-    supportsPDF: true,
-    supportsQuickFilter: false,
-    description: 'Previous-generation balanced model',
-    apiKeyEnv: 'OPENAI_API_KEY',
-  },
-  {
-    id: 'gpt-5.6-luna',
-    name: 'OpenAI GPT-5.6 Luna',
-    provider: 'OpenAI',
-    supportsPDF: true,
-    supportsQuickFilter: true,
-    description: 'Previous-generation cheap model; priced above GPT-6 Luna',
-    apiKeyEnv: 'OPENAI_API_KEY',
-  },
-
-  // --- Google: current ---
-  {
-    id: 'gemini-4-argon',
-    name: 'Gemini 4 Argon',
+    id: 'gemini-4-neon',
+    apiId: 'gemini-4-neon',
+    name: 'Gemini 4 Neon',
     provider: 'Google',
-    supportsPDF: true,
-    supportsQuickFilter: false,
-    description: "Google's flagship; deepest reasoning. Paid tier only (no free-tier access)",
-    apiKeyEnv: 'GOOGLE_AI_API_KEY',
+    role: 'flagship',
+    gemini4: true,
+    minThinkingLevel: 'low',
+    inputPerMTok: 3,
+    outputPerMTok: 15,
+    description: 'Reasons more deeply than Helium at twice the price. Paid tier only',
   },
   {
-    id: 'gemini-3.8-flash',
-    name: 'Gemini 3.8 Flash',
+    id: 'gemini-helium',
+    apiId: 'gemini-helium',
+    name: 'Gemini Helium',
     provider: 'Google',
-    supportsPDF: true,
-    supportsQuickFilter: true,
+    role: 'main',
+    gemini4: true,
+    minThinkingLevel: 'minimal',
+    inputPerMTok: 1.5,
+    outputPerMTok: 7.5,
+    description: "Google's general-purpose model for documents and high-volume work",
+  },
+  {
+    id: 'gemini-4-carbon',
+    apiId: 'gemini-4-carbon',
+    name: 'Gemini 4 Carbon',
+    provider: 'Google',
+    role: 'backup',
+    gemini4: true,
+    minThinkingLevel: 'low',
+    inputPerMTok: 4,
+    outputPerMTok: 20,
     description:
-      "Google's most capable Flash model; strong reading and writing, free-tier friendly",
-    apiKeyEnv: 'GOOGLE_AI_API_KEY',
+      'Substitute for Neon: built for long background reasoning, slower and more expensive. Paid tier only',
   },
   {
-    id: 'gemini-3.5-flash-lite',
-    name: 'Gemini 3.5 Flash-Lite',
+    id: 'gemini-4-hydrogen',
+    apiId: 'gemini-4-hydrogen',
+    name: 'Gemini 4 Hydrogen',
     provider: 'Google',
-    supportsPDF: true,
-    supportsQuickFilter: true,
-    description: 'Fastest and most cost-effective current Google model; good for filtering',
-    apiKeyEnv: 'GOOGLE_AI_API_KEY',
-  },
-
-  // --- Google: previous generation ---
-  {
-    id: 'gemini-3.6-flash',
-    name: 'Gemini 3.6 Flash',
-    provider: 'Google',
-    supportsPDF: true,
-    supportsQuickFilter: true,
-    description: 'Previous Flash model; same price as 3.8 Flash',
-    apiKeyEnv: 'GOOGLE_AI_API_KEY',
-  },
-  {
-    id: 'gemini-3.1-flash-lite',
-    name: 'Gemini 3.1 Flash-Lite',
-    provider: 'Google',
-    supportsPDF: true,
-    supportsQuickFilter: true,
-    description: 'Previous Flash-Lite; shuts down no earlier than May 2027',
-    apiKeyEnv: 'GOOGLE_AI_API_KEY',
-  },
-
-  // --- Google: legacy (projects that used it before 2026-09-18 only) ---
-  {
-    id: 'gemini-2.5-pro',
-    name: 'Gemini 2.5 Pro (legacy)',
-    provider: 'Google',
-    supportsPDF: true,
-    supportsQuickFilter: false,
-    description: 'Legacy; only projects that already used Gemini 2.5 can call it',
-    apiKeyEnv: 'GOOGLE_AI_API_KEY',
-  },
-  {
-    id: 'gemini-2.5-flash',
-    name: 'Gemini 2.5 Flash (legacy)',
-    provider: 'Google',
-    supportsPDF: true,
-    supportsQuickFilter: false,
-    description: 'Legacy; only projects that already used Gemini 2.5 can call it',
-    apiKeyEnv: 'GOOGLE_AI_API_KEY',
-  },
-  {
-    id: 'gemini-2.5-flash-lite',
-    name: 'Gemini 2.5 Flash-Lite (legacy)',
-    provider: 'Google',
-    supportsPDF: true,
-    supportsQuickFilter: true,
-    description: 'Legacy; only projects that already used Gemini 2.5 can call it',
-    apiKeyEnv: 'GOOGLE_AI_API_KEY',
+    role: 'backup',
+    gemini4: true,
+    minThinkingLevel: 'low',
+    inputPerMTok: 1.5,
+    outputPerMTok: 7.5,
+    description: 'Substitute for Helium, which replaced it at the same price',
   },
 ];
 
-// Helper functions
-const getModel = (modelId) => {
-  return AVAILABLE_MODELS.find((m) => m.id === modelId);
+// The model each stage uses when one provider runs the whole pipeline, keyed
+// by config slot (`notebookLMModel` lives in the store's notebookLM slice).
+// The Google column is what a fresh install gets.
+const STAGE_MODELS = {
+  Google: {
+    filterModel: 'gemini-helium',
+    scoringModel: 'gemini-helium',
+    postProcessingModel: 'gemini-helium',
+    pdfModel: 'gemini-helium',
+    quickSummaryModel: 'gemini-helium',
+    briefingModel: 'gemini-helium',
+    notebookLMModel: 'gemini-helium',
+  },
+  Anthropic: {
+    filterModel: 'claude-haiku-5.5',
+    scoringModel: 'claude-sonnet-5.6',
+    postProcessingModel: 'claude-sonnet-5.6',
+    pdfModel: 'claude-opus-5.6',
+    quickSummaryModel: 'claude-haiku-5.5',
+    briefingModel: 'claude-opus-5.6',
+    notebookLMModel: 'claude-opus-5.6',
+  },
+  OpenAI: {
+    filterModel: 'gpt-6-luna',
+    scoringModel: 'gpt-6.2-sol',
+    postProcessingModel: 'gpt-6.2-sol',
+    pdfModel: 'gpt-6.2-sol',
+    quickSummaryModel: 'gpt-6-luna',
+    briefingModel: 'gpt-6.2-sol',
+    notebookLMModel: 'gpt-6.2-sol',
+  },
 };
+
+// The default for every slot on a fresh install, and the fallback wherever a
+// request or a saved session names no usable model.
+const DEFAULT_STAGE_MODELS = STAGE_MODELS.Google;
+const DEFAULT_MODEL_ID = DEFAULT_STAGE_MODELS.briefingModel;
+
+// The same entries as a lookup by user-facing id, for the server and the cost
+// estimates, and as an ordered list, for the Settings menus.
+const MODEL_REGISTRY = Object.fromEntries(MODELS.map((model) => [model.id, model]));
+const AVAILABLE_MODELS = MODELS;
+
+// Helper functions
+const getModel = (modelId) => MODEL_REGISTRY[modelId];
 
 // Registry provider for a user-facing model id ('Anthropic' | 'OpenAI' |
 // 'Google'), or null when the id isn't registered. Callers own their own
@@ -437,21 +264,21 @@ const providerForModel = (modelId) => {
   return MODEL_REGISTRY[modelId]?.provider ?? null;
 };
 
-// Adaptive-thinking capability lookup keyed by API model id (what the
-// Anthropic adapter receives), with the user-facing registry key accepted as
-// a fallback for callers that pass ids straight through unresolved. Returns
-// `true`/`false` when the id is registered, `undefined` when it is not —
-// callers (lib/llm/structured/anthropic.js) fall back to version-parsing
-// heuristics for unregistered ids (smoke-script overrides, raw apiIds).
-// Scans at call time rather than precomputing so registry edits (including
-// test fixtures) are always reflected.
-const supportsAdaptiveThinkingByApiId = (apiId) => {
-  if (!apiId) return undefined;
-  const entry =
-    Object.values(MODEL_REGISTRY).find((m) => m.apiId === apiId) ?? MODEL_REGISTRY[apiId];
-  if (!entry || !('supportsAdaptiveThinking' in entry)) return undefined;
-  return entry.supportsAdaptiveThinking === true;
-};
+// Registry entry for the API model id an adapter receives, or undefined for an
+// unregistered id (smoke-script overrides, raw apiIds). Scans at call time
+// rather than precomputing so registry edits (including test fixtures) are
+// always reflected.
+const registryEntryByApiId = (apiId) =>
+  Object.values(MODEL_REGISTRY).find((m) => m.apiId === apiId);
+
+// Adaptive-thinking capability lookup keyed by API model id, with the
+// user-facing registry key accepted as a fallback for callers that pass ids
+// straight through unresolved. Returns `true`/`false` when the id is
+// registered, `undefined` when it is not — callers
+// (lib/llm/structured/anthropic.js) fall back to version-parsing heuristics
+// for unregistered ids.
+const supportsAdaptiveThinkingByApiId = (apiId) =>
+  (registryEntryByApiId(apiId) ?? MODEL_REGISTRY[apiId])?.supportsAdaptiveThinking;
 
 // Effective per-MTok prices for a registry entry on a given date: the promo
 // price while it runs (through `until`, inclusive, compared as YYYY-MM-DD in
@@ -470,31 +297,18 @@ const effectivePricing = (entry, now = new Date()) => {
   return { inputPerMTok: entry.inputPerMTok, outputPerMTok: entry.outputPerMTok, promo: false };
 };
 
-const getModelsForPDF = () => {
-  return AVAILABLE_MODELS.filter((m) => m.supportsPDF);
-};
-
-const getModelsForQuickFilter = () => {
-  return AVAILABLE_MODELS.filter((m) => m.supportsQuickFilter);
-};
-
-const getModelsByProvider = (provider) => {
-  return AVAILABLE_MODELS.filter((m) => m.provider === provider);
-};
-
-// Default model configuration
 // Export for both CommonJS and ES modules
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    MODEL_REGISTRY,
     AVAILABLE_MODELS,
     DEFAULT_MODEL_ID,
+    DEFAULT_STAGE_MODELS,
     effectivePricing,
     getModel,
-    getModelsForPDF,
-    getModelsForQuickFilter,
-    getModelsByProvider,
+    MODEL_REGISTRY,
     providerForModel,
+    registryEntryByApiId,
+    STAGE_MODELS,
     supportsAdaptiveThinkingByApiId,
   };
 }
@@ -503,12 +317,12 @@ if (typeof module !== 'undefined' && module.exports) {
 export {
   AVAILABLE_MODELS,
   DEFAULT_MODEL_ID,
+  DEFAULT_STAGE_MODELS,
   effectivePricing,
   getModel,
-  getModelsByProvider,
-  getModelsForPDF,
-  getModelsForQuickFilter,
   MODEL_REGISTRY,
   providerForModel,
+  registryEntryByApiId,
+  STAGE_MODELS,
   supportsAdaptiveThinkingByApiId,
 };

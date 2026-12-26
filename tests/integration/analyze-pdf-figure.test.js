@@ -50,7 +50,7 @@ async function analyze(promptOverride, arxivId = '2504.00001') {
         arxivId,
         scoringCriteria: 'I study population inference.',
         originalScore: 7,
-        model: 'claude-haiku-4.5',
+        model: 'claude-haiku-5.5',
         _testPdfBase64: FIGURE_PDF_B64,
         callModelMode: { mode: 'fixture', fixturesDir },
       },

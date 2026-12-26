@@ -1,46 +1,37 @@
-// Enforces the "always update together" invariant between MODEL_REGISTRY and
-// AVAILABLE_MODELS in utils/models.js, plus per-entry shape requirements
-// (apiId, provider, and explicit pricing fields). This is the test that would
-// have caught the retired-model rot class (a registry ID going live-404 while
-// still selectable in the UI, or a UI entry with no registry mapping).
+// Checks the model table in utils/models.js: the fields every entry needs,
+// the per-provider stage table, and that ids removed from the registry have a
+// replacement for saved configs.
 
 import { describe, it, expect } from 'vitest';
 import {
   MODEL_REGISTRY,
   AVAILABLE_MODELS,
   DEFAULT_MODEL_ID,
+  DEFAULT_STAGE_MODELS,
+  STAGE_MODELS,
   effectivePricing,
-  getModel,
   supportsAdaptiveThinkingByApiId,
 } from '../../../utils/models.js';
 import { RETIRED_MODEL_REMAP } from '../../../hooks/useAnalyzerPersistence.js';
 
-describe('utils/models.js — registry ↔ UI-list consistency', () => {
-  it('every AVAILABLE_MODELS id has a MODEL_REGISTRY entry', () => {
-    for (const model of AVAILABLE_MODELS) {
-      expect(
-        MODEL_REGISTRY[model.id],
-        `AVAILABLE_MODELS id "${model.id}" missing from registry`
-      ).toBeDefined();
+describe('utils/models.js — model table', () => {
+  it('has no duplicate ids or API ids', () => {
+    for (const key of ['id', 'apiId']) {
+      const values = AVAILABLE_MODELS.map((m) => m[key]);
+      expect(new Set(values).size, key).toBe(values.length);
     }
   });
+});
 
-  it('every MODEL_REGISTRY id has an AVAILABLE_MODELS entry', () => {
-    for (const id of Object.keys(MODEL_REGISTRY)) {
-      expect(getModel(id), `MODEL_REGISTRY id "${id}" missing from AVAILABLE_MODELS`).toBeDefined();
-    }
-  });
-
-  it('has no duplicate ids in AVAILABLE_MODELS', () => {
-    const ids = AVAILABLE_MODELS.map((m) => m.id);
-    expect(new Set(ids).size).toBe(ids.length);
-  });
-
-  it('registry and UI list agree on provider for every model', () => {
-    for (const model of AVAILABLE_MODELS) {
-      expect(MODEL_REGISTRY[model.id].provider, `provider mismatch for "${model.id}"`).toBe(
-        model.provider
-      );
+describe('utils/models.js — STAGE_MODELS', () => {
+  it("fills the same slots for every provider, with that provider's own models", () => {
+    const slots = Object.keys(DEFAULT_STAGE_MODELS).sort();
+    for (const [provider, stages] of Object.entries(STAGE_MODELS)) {
+      expect(Object.keys(stages).sort(), provider).toEqual(slots);
+      for (const [slot, id] of Object.entries(stages)) {
+        expect(MODEL_REGISTRY[id]?.provider, `${provider} ${slot}`).toBe(provider);
+        expect(MODEL_REGISTRY[id].role, `${provider} ${slot}`).not.toBe('backup');
+      }
     }
   });
 });
@@ -91,16 +82,36 @@ describe('utils/models.js — per-entry required fields', () => {
     }
   });
 
-  it('every AVAILABLE_MODELS entry carries UI metadata (name, capability flags, apiKeyEnv)', () => {
-    for (const model of AVAILABLE_MODELS) {
-      expect(typeof model.name, `name missing for "${model.id}"`).toBe('string');
-      expect(typeof model.supportsPDF, `supportsPDF missing for "${model.id}"`).toBe('boolean');
+  it('every Google registry entry declares its Gemini request flags; other providers omit them', () => {
+    // A missing gemini4 would send a Gemini 4 model through Google's defaults:
+    // paid cache writes, and no PDF text layer on Helium. A missing
+    // minThinkingLevel would leave the filter at the model's full thinking.
+    for (const [id, entry] of Object.entries(MODEL_REGISTRY)) {
+      const expected = entry.provider === 'Google';
+      expect(typeof entry.gemini4 === 'boolean', `gemini4 for "${id}"`).toBe(expected);
       expect(
-        typeof model.supportsQuickFilter,
-        `supportsQuickFilter missing for "${model.id}"`
-      ).toBe('boolean');
-      expect(typeof model.description, `description missing for "${model.id}"`).toBe('string');
-      expect(typeof model.apiKeyEnv, `apiKeyEnv missing for "${model.id}"`).toBe('string');
+        ['minimal', 'low'].includes(entry.minThinkingLevel),
+        `minThinkingLevel for "${id}"`
+      ).toBe(expected);
+    }
+  });
+
+  it('every Anthropic registry entry carries a cache-read price below its input price', () => {
+    for (const [id, entry] of Object.entries(MODEL_REGISTRY)) {
+      if (entry.provider === 'Anthropic') {
+        expect(entry.cachedInputPerMTok, id).toBeGreaterThan(0);
+        expect(entry.cachedInputPerMTok, id).toBeLessThan(entry.inputPerMTok);
+      } else {
+        expect('cachedInputPerMTok' in entry, id).toBe(false);
+      }
+    }
+  });
+
+  it('every entry carries what Settings shows: a name, a description and a known role', () => {
+    for (const model of AVAILABLE_MODELS) {
+      expect(model.name, model.id).toEqual(expect.any(String));
+      expect(model.description, model.id).toEqual(expect.any(String));
+      expect(['flagship', 'main', 'small', 'backup'], model.id).toContain(model.role);
     }
   });
 });
@@ -108,19 +119,18 @@ describe('utils/models.js — per-entry required fields', () => {
 describe('utils/models.js — supportsAdaptiveThinkingByApiId', () => {
   it('resolves registered Anthropic apiIds to their flag', () => {
     expect(supportsAdaptiveThinkingByApiId('claude-opus-5-5')).toBe(true);
-    expect(supportsAdaptiveThinkingByApiId('claude-sonnet-5-5')).toBe(true);
+    expect(supportsAdaptiveThinkingByApiId('claude-sonnet-5-6')).toBe(true);
     expect(supportsAdaptiveThinkingByApiId('claude-haiku-5-5')).toBe(true);
-    expect(supportsAdaptiveThinkingByApiId('claude-haiku-4-5')).toBe(false);
   });
 
   it('accepts dotted user-facing registry keys as a fallback', () => {
     // 'claude-opus-5.5' is a registry KEY whose apiId is 'claude-opus-5-5';
     // callers occasionally pass the user-facing form straight through.
     expect(supportsAdaptiveThinkingByApiId('claude-opus-5.5')).toBe(true);
-    expect(supportsAdaptiveThinkingByApiId('claude-haiku-4.5')).toBe(false);
   });
 
   it('returns undefined for unregistered ids so callers can fall back', () => {
+    expect(supportsAdaptiveThinkingByApiId('claude-haiku-4-5')).toBeUndefined();
     expect(supportsAdaptiveThinkingByApiId('claude-opus-4-5')).toBeUndefined();
     expect(supportsAdaptiveThinkingByApiId('gpt-5.6-sol')).toBeUndefined();
     expect(supportsAdaptiveThinkingByApiId('')).toBeUndefined();
@@ -131,7 +141,6 @@ describe('utils/models.js — supportsAdaptiveThinkingByApiId', () => {
 describe('utils/models.js — DEFAULT_MODEL_ID', () => {
   it('is a registered model', () => {
     expect(MODEL_REGISTRY[DEFAULT_MODEL_ID]).toBeDefined();
-    expect(getModel(DEFAULT_MODEL_ID)).toBeDefined();
   });
 });
 

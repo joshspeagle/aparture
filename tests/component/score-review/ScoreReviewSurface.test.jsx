@@ -299,11 +299,11 @@ describe('ScoreReviewSurface — projected PDF spend', () => {
         {...base}
         availablePapers={[mkPaper('a', 8), mkPaper('b', 7)]}
         maxDeepAnalysis={1}
-        pdfModel="claude-haiku-4.5"
+        pdfModel="claude-sonnet-5.6"
       />
     );
     expect(
-      screen.getByText(/1 paper will be read in full, est\. \$\d+\.\d{2} \(Claude Haiku 4\.5\)/)
+      screen.getByText(/1 paper will be read in full, est\. \$\d+\.\d{2} \(Claude Sonnet 5\.6\)/)
     ).toBeInTheDocument();
   });
 
@@ -313,7 +313,7 @@ describe('ScoreReviewSurface — projected PDF spend', () => {
         {...base}
         availablePapers={[mkPaper('a', 8), mkPaper('b', 7)]}
         maxDeepAnalysis={1}
-        pdfModel="claude-haiku-4.5"
+        pdfModel="claude-sonnet-5.6"
       />
     );
     expect(screen.getByText(/1 paper will be read in full/)).toBeInTheDocument();
@@ -324,7 +324,7 @@ describe('ScoreReviewSurface — projected PDF spend', () => {
         starredIds={new Set(['b'])}
         availablePapers={[mkPaper('a', 8), mkPaper('b', 7)]}
         maxDeepAnalysis={1}
-        pdfModel="claude-haiku-4.5"
+        pdfModel="claude-sonnet-5.6"
       />
     );
     expect(screen.getByText(/2 papers will be read in full/)).toBeInTheDocument();
@@ -336,7 +336,7 @@ describe('ScoreReviewSurface — projected PDF spend', () => {
         dismissedIds={new Set(['a'])}
         availablePapers={[mkPaper('a', 8), mkPaper('b', 7)]}
         maxDeepAnalysis={1}
-        pdfModel="claude-haiku-4.5"
+        pdfModel="claude-sonnet-5.6"
       />
     );
     expect(screen.getByText(/1 paper will be read in full/)).toBeInTheDocument();

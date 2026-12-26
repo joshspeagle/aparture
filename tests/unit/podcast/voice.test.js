@@ -329,9 +329,8 @@ describe('episode cost', () => {
         speechModel: 'gemini-3.8-flash-tts',
         speechUsage: { tokensIn: 0, tokensOut: 0 },
       });
-    expect(cost('claude-haiku-4.5')).toBeCloseTo(
-      6 * MODEL_REGISTRY['claude-haiku-4.5'].inputPerMTok
-    );
+    const { inputPerMTok, cachedInputPerMTok } = MODEL_REGISTRY['claude-sonnet-5.6'];
+    expect(cost('claude-sonnet-5.6')).toBeCloseTo(5 * inputPerMTok + 10 * cachedInputPerMTok);
     expect(cost(DEFAULT_MODEL_ID)).toBe(0);
   });
 });

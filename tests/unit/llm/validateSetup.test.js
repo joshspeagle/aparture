@@ -164,17 +164,19 @@ describe('validateGoogle', () => {
 
   it('posts adapter contents to :countTokens with header auth', async () => {
     const fetchImpl = mockFetch(200, { totalTokens: 12 });
-    await validateGoogle({ model: 'gemini-2.5-flash', apiKey: 'AIza-test', fetchImpl });
+    await validateGoogle({ model: 'gemini-helium', apiKey: 'AIza-test', fetchImpl });
 
     const [url, init] = fetchImpl.mock.calls[0];
     expect(url).toBe(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:countTokens'
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:countTokens'
     );
     expect(init.headers['x-goog-api-key']).toBe('AIza-test');
     const body = JSON.parse(init.body);
-    expect(body.contents).toEqual([{ role: 'user', parts: [{ text: expect.any(String) }] }]);
-    // countTokens accepts contents only — generationConfig must not leak in.
-    expect(body.generationConfig).toBeUndefined();
+    // countTokens accepts contents only: generationConfig and cacheControl
+    // must not leak in.
+    expect(body).toEqual({
+      contents: [{ role: 'user', parts: [{ text: expect.any(String) }] }],
+    });
   });
 
   it('classifies an invalid-key 400 as a key failure', async () => {

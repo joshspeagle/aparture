@@ -16,7 +16,7 @@ The podcast workflow is an optional add-on, and many researchers rely solely on 
 Both routes share two settings at the top of the card:
 
 - **Length:** Select **Short** (approximately 5–8 minutes), **Default** (approximately 10–15 minutes), or **Long** (approximately 20–30 minutes). In Gemini Notebook, **Short** covers 1–2 themes with 2–3 papers in depth, **Default** covers 2–3 themes with 4–6 papers, and **Long** covers 3–4 themes with 6–9 papers, or fewer on a small day. Papers you starred are added even past these counts, as brief mentions. Aparture's own episodes cover 2–3, 3–5, or 5–8 papers, and choose them for the question they help answer.
-- **Model:** Choose the text model that writes the episode script or the notebook's `discussion-guide.md` (populated from `AVAILABLE_MODELS` and defaulting to `gemini-3.8-flash`). Because outlining an episode is a cross-paper synthesis task, select a capable synthesis model ([Model selection](/concepts/model-selection)).
+- **Model:** Choose the text model that writes the episode script or the notebook's `discussion-guide.md` (populated from `AVAILABLE_MODELS` and defaulting to `gemini-helium`). Because outlining an episode is a cross-paper synthesis task, select a capable synthesis model ([Model selection](/concepts/model-selection)).
 
 Editorial notes with the **Podcast** scope reach both routes ([Editorial notes](/using/writing-a-profile#editorial-notes)).
 
@@ -192,7 +192,7 @@ Because `buildFocusPrompt.js` is part of the server code, restart `npm run dev` 
 - **A notebook episode's length differs from your target:** Verify that the duration option selected in Gemini Notebook (**Shorter**, **Default**, or **Longer**) matches the preset you chose in Aparture.
 - **The hosts spend the opening minute on banter or meta-narration:** Although `focus-prompt.txt` instructs the hosts to begin directly with the science and avoid announcing their format, Gemini Notebook occasionally inserts conversational preamble on longer duration settings; switching to the **Short** preset reduces filler.
 - **Gemini Notebook hits a source limit or truncates:** On very large runs, upload only `briefing.md` and `discussion-guide.md` so the source set stays compact.
-- **Bundle generation takes a long time:** Generating `discussion-guide.md` requires a full synthesis call; switching `notebookLMModel` to a faster model (such as `gemini-3.8-flash` or `claude-sonnet-5.5`) reduces generation latency.
+- **Bundle generation takes a long time:** Generating `discussion-guide.md` requires a full synthesis call; switching `notebookLMModel` to a faster model (such as `claude-haiku-5.5` or `gpt-6-luna`) reduces generation latency.
 
 ## Next
 

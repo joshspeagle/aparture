@@ -72,7 +72,7 @@ afterEach(async () => {
 const post = (path, body, signal) =>
   realFetch(`http://127.0.0.1:${server.address().port}${path}`, {
     method: 'POST',
-    body: JSON.stringify({ password: 'pw', model: 'gemini-3.8-flash', ...body }),
+    body: JSON.stringify({ password: 'pw', model: 'gemini-helium', ...body }),
     signal,
   });
 const readPdf = (url, signal) => post('/api/analyze-pdf', { pdfUrl: url }, signal);

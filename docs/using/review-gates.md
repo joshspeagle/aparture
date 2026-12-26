@@ -53,7 +53,7 @@ At Gates 2 and 3, <span class="ui-action">Continue →</span> and **Skip remaini
 
 ### What it does
 
-In Stage 2, the `filterModel` slot (default `gemini-3.5-flash-lite`) assigns a <span class="verdict is-yes">YES</span>, <span class="verdict is-maybe">MAYBE</span>, or <span class="verdict is-no">NO</span> triage verdict to every fetched abstract along with a one-sentence summary and brief justification, filtering out clearly unrelated papers before Stage 3 abstract scoring.
+In Stage 2, the `filterModel` slot (default `gemini-helium`) assigns a <span class="verdict is-yes">YES</span>, <span class="verdict is-maybe">MAYBE</span>, or <span class="verdict is-no">NO</span> triage verdict to every fetched abstract along with a one-sentence summary and brief justification, filtering out clearly unrelated papers before Stage 3 abstract scoring.
 
 When `pauseAfterFilter` is enabled (default: **on**), the pipeline pauses immediately after Stage 2 completes and displays the Gate 1 review banner with a <span class="ui-action">Continue to scoring →</span> button above the three verdict buckets. The gate also opens when the filter rejects every paper, so you can move a paper to <span class="verdict is-yes">YES</span> before the run ends.
 

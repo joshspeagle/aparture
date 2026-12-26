@@ -2,12 +2,12 @@ import { Download, FileAudio, Loader2, Send } from 'lucide-react';
 import Card from '../ui/Card.jsx';
 import Button from '../ui/Button.jsx';
 import Select from '../ui/Select.jsx';
+import ModelSelect from '../ui/ModelSelect.jsx';
 import EpisodeMaker from '../podcast/EpisodeMaker.jsx';
 import EpisodePlayer from '../podcast/EpisodePlayer.jsx';
 import HeldScript from '../podcast/HeldScript.jsx';
 import NotebookSent from '../podcast/NotebookSent.jsx';
 import { papersOfBriefing, usePodcast, useVoiceSettings } from '../../hooks/usePodcast.js';
-import { AVAILABLE_MODELS } from '../../utils/models.js';
 import {
   PODCAST_LENGTHS,
   PODCAST_LENGTH_IDS,
@@ -73,17 +73,11 @@ export default function NotebookLMCard({
         </label>
         <label>
           Model
-          <Select
+          <ModelSelect
             value={notebookLMModel}
             onChange={(e) => setNotebookLMModel(e.target.value)}
             disabled={disabled}
-          >
-            {AVAILABLE_MODELS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </Select>
+          />
         </label>
       </div>
 

@@ -81,7 +81,7 @@ Run the interactive web application in your browser (mixing Anthropic, OpenAI, a
 <a class="step-card" :href="withBase('/getting-started/verify-setup.html')">
   <span class="step-number">STEP 03</span>
   <h4>Verify setup</h4>
-  <p>Run the free Dry Run and the Minimal API Test (~$0.20–$1 on paid tiers).</p>
+  <p>Run the free Dry Run and the Minimal API Test (~$0.45–$1.10 on paid tiers).</p>
 </a>
 
 </div>

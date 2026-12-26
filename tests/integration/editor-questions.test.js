@@ -25,7 +25,7 @@ function createMockReqRes(body) {
 }
 
 const PROMPT = 'EDITOR_QUESTIONS_FIXTURE';
-const MODEL = 'claude-sonnet-5.5';
+const MODEL = 'claude-sonnet-5.6';
 const papers = [{ arxivId: '2610.00001', title: 'Paper one', score: 7.8, pitch: 'Does X.' }];
 const nearMisses = [{ arxivId: '2610.00002', title: 'Paper two', score: 7.1 }];
 

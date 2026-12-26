@@ -4,11 +4,11 @@ import { buildGoogleRequest, parseGoogleResponse } from '../../../../lib/llm/str
 describe('buildGoogleRequest', () => {
   it('builds a plain text request with a contents array', () => {
     const req = buildGoogleRequest({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       prompt: 'Say hi.',
       apiKey: 'test-key',
     });
-    expect(req.url).toContain('gemini-2.5-flash');
+    expect(req.url).toContain('gemini-3.8-flash');
     // The key rides in a header, never in the URL (URLs end up in logs).
     expect(req.url).not.toContain('test-key');
     expect(req.headers['x-goog-api-key']).toBe('test-key');
@@ -18,7 +18,7 @@ describe('buildGoogleRequest', () => {
 
   it('adds responseSchema + responseMimeType when structuredOutput is provided', () => {
     const req = buildGoogleRequest({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       prompt: 'Summarize.',
       apiKey: 'test-key',
       structuredOutput: {
@@ -100,7 +100,7 @@ describe('buildGoogleRequest', () => {
 
   it('produces a single text part when no pdfBase64', () => {
     const req = buildGoogleRequest({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       prompt: 'Hello.',
       apiKey: 'KEY',
     });
@@ -109,7 +109,7 @@ describe('buildGoogleRequest', () => {
 
   it('appends an inlineData part after the text part when pdfBase64 is provided', () => {
     const req = buildGoogleRequest({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       prompt: 'Analyze this.',
       apiKey: 'KEY',
       pdfBase64: 'BBBB',
@@ -118,6 +118,44 @@ describe('buildGoogleRequest', () => {
       { text: 'Analyze this.' },
       { inlineData: { mimeType: 'application/pdf', data: 'BBBB' } },
     ]);
+    expect(req.body.cacheControl).toBeUndefined();
+  });
+
+  it('on Gemini 4 models turns off paid cache writes and asks for the PDF text layer', () => {
+    for (const model of [
+      'gemini-helium',
+      'gemini-4-neon',
+      'gemini-4-carbon',
+      'gemini-4-hydrogen',
+    ]) {
+      const req = buildGoogleRequest({ model, prompt: 'P', apiKey: 'KEY', pdfBase64: 'BBBB' });
+      expect(req.body.cacheControl, model).toEqual({ mode: 'OFF' });
+      expect(req.body.contents[0].parts[1], model).toEqual({
+        inlineData: { mimeType: 'application/pdf', data: 'BBBB' },
+        documentMetadata: { contentLayers: ['PAGE_IMAGE', 'PAGE_TEXT'] },
+      });
+    }
+  });
+});
+
+describe('buildGoogleRequest thinking level', () => {
+  const thinkingFor = (input) =>
+    buildGoogleRequest({ prompt: 'P', apiKey: 'KEY', ...input }).body.generationConfig
+      .thinkingConfig;
+
+  it("asks for each model's lowest level when the call needs little reasoning", () => {
+    expect(thinkingFor({ model: 'gemini-helium', lightThinking: true })).toEqual({
+      thinkingLevel: 'minimal',
+    });
+    // The other Gemini 4 models reject 'minimal'.
+    for (const model of ['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen']) {
+      expect(thinkingFor({ model, lightThinking: true }), model).toEqual({ thinkingLevel: 'low' });
+    }
+  });
+
+  it('otherwise leaves the level to the model, and sends none to an unregistered one', () => {
+    expect(thinkingFor({ model: 'gemini-helium' })).toBeUndefined();
+    expect(thinkingFor({ model: 'gemini-99', lightThinking: true })).toBeUndefined();
   });
 });
 

@@ -3,7 +3,7 @@
 // useAnalyzerStore.getState(), and no React Context provider is needed.
 
 import { create } from 'zustand';
-import { DEFAULT_MODEL_ID } from '../utils/models.js';
+import { DEFAULT_STAGE_MODELS } from '../utils/models.js';
 import { DEFAULT_PODCAST_LENGTH } from '../lib/notebooklm/podcastLength.js';
 
 // Initial state factory — called from tests to reset between cases,
@@ -56,7 +56,7 @@ export function initialState() {
     // --- notebookLM slice ---
     notebookLM: {
       podcastDuration: DEFAULT_PODCAST_LENGTH,
-      notebookLMModel: DEFAULT_MODEL_ID,
+      notebookLMModel: DEFAULT_STAGE_MODELS.notebookLMModel,
     },
 
     // --- podcast slice (session-only) ---
