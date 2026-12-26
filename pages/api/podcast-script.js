@@ -11,6 +11,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { checkAccessPassword } from '../../lib/auth/checkAccessPassword.js';
 import { openModelRequest } from '../../lib/llm/modelRequest.js';
+import { renderTemplate } from '../../lib/llm/renderTemplate.js';
 import { unusableReply } from '../../lib/llm/ProviderError.js';
 import { resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
 import { DEFAULT_PODCAST_LENGTH, podcastLengthInfo } from '../../lib/notebooklm/podcastLength.js';
@@ -57,8 +58,7 @@ function promptSlots({
 
 async function renderPrompt(name, slots) {
   const template = await fs.readFile(path.join(PROMPTS_DIR, `${name}.md`), 'utf8');
-  // One pass, so text inside a paper can't fill a later slot.
-  return template.replace(/\{\{(\w+)\}\}/g, (slot, key) => String(slots[key] ?? slot));
+  return renderTemplate(template, slots);
 }
 
 const renderProblems = (problems) =>

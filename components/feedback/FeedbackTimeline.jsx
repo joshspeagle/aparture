@@ -11,6 +11,7 @@ export function filterEvents(events, filters, { now = Date.now(), cutoff = 0 } =
       return false;
     if (filters.type === 'overrides' && e.type !== 'filter-override') return false;
     if (filters.type === 'scoped' && e.type !== 'scoped-feedback') return false;
+    if (filters.type === 'answers' && e.type !== 'answer') return false;
     if (filters.dateRange && filters.dateRange !== 'all') {
       const days = parseInt(filters.dateRange, 10);
       if (Number.isFinite(days)) {
@@ -22,26 +23,17 @@ export function filterEvents(events, filters, { now = Date.now(), cutoff = 0 } =
   });
 }
 
+// Events on one paper form a group. Every other event is a group of its own.
 export function groupByPaper(events) {
   const groupsMap = new Map();
   for (const e of events) {
-    if (e.type === 'general-comment') {
-      const key = `general-${e.id}`;
-      groupsMap.set(key, { key, kind: 'general', events: [e], newestTs: e.timestamp });
-    } else if (e.arxivId) {
-      const key = `paper-${e.arxivId}`;
-      const existing = groupsMap.get(key);
-      if (existing) {
-        existing.events.push(e);
-        if (e.timestamp > existing.newestTs) existing.newestTs = e.timestamp;
-      } else {
-        groupsMap.set(key, {
-          key,
-          kind: 'paper',
-          events: [e],
-          newestTs: e.timestamp,
-        });
-      }
+    const key = e.arxivId ? `paper-${e.arxivId}` : `event-${e.id}`;
+    const existing = groupsMap.get(key);
+    if (existing) {
+      existing.events.push(e);
+      if (e.timestamp > existing.newestTs) existing.newestTs = e.timestamp;
+    } else {
+      groupsMap.set(key, { key, events: [e], newestTs: e.timestamp });
     }
   }
   return Array.from(groupsMap.values()).sort((a, b) => b.newestTs - a.newestTs);

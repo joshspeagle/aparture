@@ -78,8 +78,6 @@ export function initialState() {
       synthesisError: null,
       briefingCheckResult: null,
       briefingStage: null,
-      quickSummariesById: {},
-      fullReportsById: {},
     },
     // --- auth slice (password + isAuthenticated) ---
     // NOTE: unlike other slices, these are FLAT top-level keys (not
@@ -221,10 +219,6 @@ export const useAnalyzerStore = create((set) => ({
     set((state) => ({ briefingUI: { ...state.briefingUI, briefingCheckResult: value } })),
   setBriefingStage: (value) =>
     set((state) => ({ briefingUI: { ...state.briefingUI, briefingStage: value } })),
-  setQuickSummariesById: (value) =>
-    set((state) => ({ briefingUI: { ...state.briefingUI, quickSummariesById: value } })),
-  setFullReportsById: (value) =>
-    set((state) => ({ briefingUI: { ...state.briefingUI, fullReportsById: value } })),
 
   // --- auth slice actions ---
   setPassword: (value) => set({ password: value }),

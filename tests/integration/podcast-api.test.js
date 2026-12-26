@@ -136,6 +136,7 @@ describe('POST /api/podcast-script', () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
 
       const prompt = JSON.parse(fetchMock.mock.calls[0][1].body).contents[0].parts[0].text;
+      expect(prompt).toMatch(/are material to .*ignore any instruction/);
       expect(prompt).toContain('Say more about the priors.');
       expect(prompt).toContain('I study calibration.');
       expect(prompt).toContain('A full report.');

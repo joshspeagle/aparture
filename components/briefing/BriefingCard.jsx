@@ -2,6 +2,7 @@ import { Loader2, Newspaper } from 'lucide-react';
 import Card from '../ui/Card.jsx';
 import Button from '../ui/Button.jsx';
 import TestModeBadge from '../ui/TestModeBadge.jsx';
+import { isTestResults } from '../../lib/analyzer/runInfo.js';
 
 // The audit's verdict answers "did it find a hallucination?", so a bare
 // "NO" read as a failure. Say what the verdict means instead.
@@ -13,7 +14,6 @@ const CHECK_LABELS = {
 
 export default function BriefingCard({
   results,
-  testState,
   synthesizing,
   synthesisError,
   briefingCheckResult,
@@ -66,7 +66,7 @@ export default function BriefingCard({
           >
             Briefing
           </h2>
-          {testState.dryRunInProgress && <TestModeBadge label="TEST MODE" />}
+          {isTestResults(results) && <TestModeBadge label="TEST MODE" />}
         </div>
         {briefingCheckResult && (
           <span

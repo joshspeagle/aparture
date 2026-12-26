@@ -22,13 +22,14 @@ describe('applyCap', () => {
     expect(stats.dismissCount).toBe(1);
   });
 
-  it('always keeps all stars and dismisses regardless of count', () => {
+  it('keeps the newest 100 stars and the newest 100 dismisses', () => {
     const events = [];
-    for (let i = 0; i < 100; i += 1) events.push(makeEvent('star', i));
+    for (let i = 0; i < 103; i += 1) events.push(makeEvent('star', i));
     for (let i = 0; i < 100; i += 1) events.push(makeEvent('dismiss', 1000 + i));
-    const { kept, dropped } = applyCap(events, { commentCap: 10 });
+    const { kept, dropped, stats } = applyCap(events, { commentCap: 10 });
     expect(kept).toHaveLength(200);
-    expect(dropped).toHaveLength(0);
+    expect(dropped.map((e) => e.id)).toEqual(['star-2', 'star-1', 'star-0']);
+    expect(stats).toMatchObject({ starCount: 100, dismissCount: 100, trimmed: true });
   });
 
   it('caps paper-comments at the most recent commentCap entries', () => {
@@ -64,8 +65,8 @@ describe('applyCap', () => {
   });
 });
 
-describe('applyCap — scoped-feedback passthrough', () => {
-  it('passes scoped-feedback events through uncapped', () => {
+describe('applyCap — scoped-feedback', () => {
+  it('keeps scoped-feedback events', () => {
     const events = [
       { id: '1', type: 'star', arxivId: 'a', timestamp: 1 },
       {
@@ -122,8 +123,8 @@ describe('applyCap — scoped-feedback passthrough', () => {
   });
 });
 
-describe('applyCap — filter-override passthrough', () => {
-  it('passes filter-override events through uncapped', () => {
+describe('applyCap — filter-override', () => {
+  it('keeps filter-override events', () => {
     const events = [
       { id: '1', type: 'star', arxivId: 'a', timestamp: 1 },
       {
@@ -166,8 +167,8 @@ describe('applyCap — filter-override passthrough', () => {
   });
 });
 
-describe('applyCap — answer passthrough', () => {
-  it('keeps every answer uncapped and counts them', () => {
+describe('applyCap — answer', () => {
+  it('leaves answers out of the comment cap and counts them', () => {
     const answers = Array.from({ length: 3 }, (_, i) => ({ type: 'answer', timestamp: i }));
     const { kept, stats } = applyCap(answers, { commentCap: 1 });
     expect(kept).toHaveLength(3);

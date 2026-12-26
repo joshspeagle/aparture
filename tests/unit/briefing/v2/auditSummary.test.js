@@ -6,7 +6,10 @@ import { summarizeAuditRounds, readAuditRounds } from '../../../../lib/briefing/
 
 const flagged = (n, verdict = 'MAYBE') => ({
   verdict,
-  flaggedClaims: Array.from({ length: n }, (_, i) => ({ excerpt: `claim ${i}` })),
+  flaggedClaims: Array.from({ length: n }, (_, i) => ({
+    excerpt: `claim ${i}`,
+    severity: verdict === 'YES' ? 'unsupported' : 'uncertain',
+  })),
 });
 
 describe('summarizeAuditRounds', () => {
@@ -24,6 +27,28 @@ describe('summarizeAuditRounds', () => {
     );
     expect(summarizeAuditRounds([flagged(1)])).toBe(
       'one audit round; 1 claim flagged and revised before publishing'
+    );
+  });
+});
+
+describe('summarizeAuditRounds — a last round that is still YES', () => {
+  it('does not say that its claims were revised', () => {
+    expect(summarizeAuditRounds([flagged(5, 'YES'), flagged(3, 'YES')])).toBe(
+      'the last audit round found 3 claims unsupported or uncertain, and no later round checked the revision'
+    );
+    expect(summarizeAuditRounds([flagged(0, 'YES')])).toBe(
+      'the last audit round found unsupported claims and did not list them'
+    );
+  });
+});
+
+describe('summarizeAuditRounds — a stated verdict that its claims contradict', () => {
+  it('goes by the claims', () => {
+    expect(summarizeAuditRounds([{ ...flagged(1, 'YES'), verdict: 'NO' }])).toMatch(
+      /last audit round found 1 claim unsupported/
+    );
+    expect(summarizeAuditRounds([flagged(0, 'MAYBE')])).toBe(
+      'the last audit round found uncertain claims and did not list them'
     );
   });
 });

@@ -77,7 +77,7 @@ Read `references/briefing.md` for the schema, editorial voice, and section struc
 node bin/aparture.mjs validate --run $RUN --state <state>
 ```
 
-This validator verifies the JSON schema, checks that every cited arXiv ID belongs to the selected reading set or near misses, and confirms that every quoted string appears verbatim in that paper's full text. Fix any reported errors and re-run validation until it passes cleanly before proceeding.
+This validator verifies the JSON schema, checks that every selected paper has an entry and that every cited arXiv ID or DOI is real, and confirms that every quoted string appears verbatim in that paper's full text and states the numbers in the result it supports. Fix any reported errors and re-run validation until it passes cleanly before proceeding.
 
 After deterministic validation passes, launch one audit worker (`references/briefing.md` § Audit) to compare the briefing against the deep-read reports and flag any unsupported per-paper claims. Revise or remove every flagged claim while preserving valid cross-paper synthesis.
 

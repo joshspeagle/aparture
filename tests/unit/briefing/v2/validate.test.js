@@ -91,6 +91,54 @@ describe('validateBriefingV2', () => {
     );
   });
 
+  it('rejects a result whose number differs from its quote', () => {
+    const b = briefing();
+    b.papers[0].result.text = 'Recovers the mean to 30 per cent.';
+    expect(validateBriefingV2(b, ctx()).errors).toEqual([
+      expect.stringMatching(/papers\[2610.00001\].result.text: states 30 per cent, which/),
+    ]);
+  });
+
+  it('rejects a paper that was selected for reading and has no entry', () => {
+    const r = validateBriefingV2(
+      briefing(),
+      ctx({ readIds: new Set(['2610.00001', '2610.00007']) })
+    );
+    expect(r.errors).toEqual(['papers: no entry for 2610.00007, which is in the reading set']);
+  });
+
+  it('rejects invented arXiv IDs and DOIs in any prose field', () => {
+    const b = briefing({ lede: 'Compare 2611.09999 and astro-ph/0601001.' });
+    b.readFirst.why = 'It beats arXiv:2611.0999.';
+    b.papers[0].whyYou = 'It extends doi:10.1093/mnras/stz9999.';
+    b.nearMisses[0].line = 'See [1412.6980].';
+    const { errors } = validateBriefingV2(b, ctx());
+    expect(errors.map((e) => e.match(/^(\S+): cites (?:DOI )?([^\s,]+)/).slice(1))).toEqual([
+      ['lede', '2611.09999'],
+      ['lede', 'astro-ph/0601001'],
+      ['readFirst.why', '2611.0999'],
+      ['papers[2610.00001].whyYou', '10.1093/mnras/stz9999'],
+      ['nearMisses[2610.00002].line', '1412.6980'],
+    ]);
+  });
+
+  it('accepts IDs and ID-shaped numbers from the material that the writer had', () => {
+    const b = briefing({
+      lede: 'Uses O I 1302.1685 and Si IV 1402.7697 lines at z = 9.3, unlike arXiv:2610.00005v2.',
+    });
+    b.papers[0].whyYou = 'Your profile names 2401.01234, and you starred 2610.09999.';
+    const targets = { profile: 'I wrote 2401.01234.', learned: '' };
+    const titles = new Map([['2610.00005', 'Another paper']]);
+    b.nearMisses[0].line = 'It extends arXiv:2310.06825.';
+    const paperText = new Map([
+      ['2610.00001', `${TEXT} We fit O I 1302.1685 and Si IV 1402.7697.`],
+    ]);
+    const otherText = 'Extends arXiv:2310.06825.';
+    const all = { targets, titles, paperText, otherText };
+    expect(validateBriefingV2(b, ctx(all)).errors).toEqual([]);
+    expect(validateBriefingV2(b, ctx({ ...all, otherText: '' })).errors).toHaveLength(1);
+  });
+
   it('tolerates whitespace and typographic quote differences in a faithful copy', () => {
     expect(normalizeForQuote('the naive  stacking’s estimator — biased')).toBe(
       normalizeForQuote("the naive stacking's estimator - biased")
@@ -133,11 +181,23 @@ describe('validateBriefingV2', () => {
             rationale: 'x',
             evidence: ['comment 2026-10-15'],
           },
+          {
+            id: 'p3',
+            target: 'learned',
+            edit: { type: 'delete', anchor: '- Same note', content: '' },
+            rationale: 'x',
+            evidence: ['comment 2026-10-15'],
+          },
         ],
       },
     });
-    const r = validateBriefingV2(b, ctx());
-    expect(r.errors).toEqual(['notes.proposals[p2]: anchor not found verbatim in profile']);
+    const { targets, ...rest } = ctx();
+    const learned = '- Same note\n- Same note\n';
+    const r = validateBriefingV2(b, { ...rest, targets: { ...targets, learned } });
+    expect(r.errors).toEqual([
+      'notes.proposals[p2]: anchor not found verbatim in profile',
+      'notes.proposals[p3]: anchor occurs more than once in learned',
+    ]);
   });
 });
 
@@ -154,8 +214,9 @@ describe('applyProposalEdit', () => {
       'I like A.'
     );
   });
-  it('returns null when the anchor no longer matches', () => {
+  it('returns null when the anchor no longer matches, or matches twice', () => {
     expect(applyProposalEdit(text, { type: 'replace', anchor: 'Z', content: 'y' })).toBeNull();
+    expect(applyProposalEdit(text, { type: 'replace', anchor: 'I like', content: 'y' })).toBeNull();
   });
 });
 

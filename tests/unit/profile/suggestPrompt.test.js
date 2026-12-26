@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  citedEventIds,
   renderSuggestPrompt,
   pairCommentsWithOverrides,
 } from '../../../lib/profile/suggestPrompt.js';
@@ -406,6 +407,84 @@ describe('renderFeedbackSection — pairing integration', () => {
     expect(out).toMatch(/FILTER OVERRIDES \(1, with rationale/);
     expect(out).toMatch(/overrode NO → YES, with comments:/);
     expect(out).toMatch(/"wrong justification"/);
+  });
+});
+
+describe('renderFeedbackSection — what each event tells the model', () => {
+  const render = (events, briefings) =>
+    renderSuggestPrompt('{{profile}}{{notes}}{{feedback}}', { profile: '', events, briefings });
+  const override = {
+    id: 'o',
+    type: 'filter-override',
+    arxivId: '2511.0001',
+    originalVerdict: 'NO',
+    newVerdict: 'YES',
+    summary: 'Applies SBI to lensing.',
+    justification: 'The profile does not name lensing.',
+    briefingDate: '2026-05-17',
+    timestamp: 2,
+  };
+  const comment = {
+    id: 'c',
+    type: 'paper-comment',
+    arxivId: '2511.0001',
+    text: 'Core for me.',
+    briefingDate: '2026-05-17',
+    timestamp: 3,
+  };
+
+  it("an override keeps the filter's summary and justification when it has a comment", () => {
+    for (const events of [[override], [override, comment]]) {
+      const out = render(events);
+      expect(out).toContain('  Filter summary: Applies SBI to lensing.');
+      expect(out).toContain('  Filter justification: The profile does not name lensing.');
+    }
+  });
+
+  it('pairs a comment with the override of the same run alone', () => {
+    const events = [
+      { ...override, runId: 'r1' },
+      { ...comment, runId: 'r2' },
+    ];
+    expect(pairCommentsWithOverrides(events).pairedOverrides).toEqual([]);
+  });
+
+  it('lists Gate 3 notes as instructions for one day, apart from general comments', () => {
+    const general = { type: 'general-comment', briefingDate: '2026-12-20', timestamp: 1 };
+    const out = render([
+      { ...general, id: 'g1', text: 'Lead with diffusion today.', origin: 'pre-briefing' },
+      { ...general, id: 'g2', text: 'Too much theory.' },
+    ]);
+    expect(out).toMatch(/GENERAL COMMENTS \(1\):\n- \[f2\] \[2026-12-20\] "Too much theory."/);
+    expect(out).toMatch(/INSTRUCTIONS FOR ONE DAY'S BRIEFING \(1\).*\n- \[f1\] .*"Lead with/);
+  });
+
+  it('gives every event a handle that citedEventIds maps back to its id', () => {
+    const base = { briefingDate: '2026-12-20', timestamp: 1 };
+    const events = [
+      { ...base, id: 'star', type: 'star', arxivId: '2612.1' },
+      { ...base, id: 'dismiss', type: 'dismiss', arxivId: '2612.2' },
+      { ...base, id: 'general', type: 'general-comment', text: 't' },
+      { ...base, id: 'answer', type: 'answer', question: 'Q?', answer: 'Yes' },
+      { ...base, id: 'run', type: 'scoped-feedback', scope: { kind: 'run' }, text: 't' },
+      { ...base, id: 'score', type: 'scoped-feedback', scope: { kind: 'score-review' }, text: 't' },
+      { ...base, id: 'yes', type: 'scoped-feedback', scope: { kind: 'bucket', bucket: 'YES' } },
+      override,
+      comment,
+      { type: 'rejected-suggestion', edit: { type: 'delete', anchor: 'x' } },
+    ];
+    const handles = [...render(events).matchAll(/- \[(f\d+)\]/g)].map((m) => m[1]);
+    expect(citedEventIds(handles, events).sort()).toEqual(
+      events
+        .map((e) => e.id)
+        .filter(Boolean)
+        .sort()
+    );
+    expect(citedEventIds(['f1', '[f4]', 'f10', 'f99', '2612.2'], events)).toEqual([
+      'star',
+      'answer',
+    ]);
+    expect(citedEventIds(undefined, events)).toEqual([]);
   });
 });
 

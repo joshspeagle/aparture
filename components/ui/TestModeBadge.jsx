@@ -1,8 +1,8 @@
 // Shared amber "this is mock data" pill. Replaces five hand-rolled copies
 // (BriefingHeader, BriefingCard, FilterResultsList, AnalysisResultsList,
-// DownloadReportCard). Each site keeps its own label and its own trigger —
-// live testState.dryRunInProgress on the run surfaces, the persisted
-// generationMetadata.testMode on the briefing header.
+// DownloadReportCard). Each site keeps its own label. The run surfaces show it
+// for test results (lib/analyzer/runInfo.js), the briefing header for a
+// briefing from a test run.
 
 import { TestTube } from 'lucide-react';
 
