@@ -57,7 +57,7 @@ The Dry Run connects a live Stage 1 arXiv harvest to a mocked LLM pipeline so yo
 During the Dry Run, the UI displays:
 
 - A yellow **TEST MODE** badge on the briefing card once synthesis finishes.
-- **TEST DATA** badges on the filter results, analysis results, and Download Report cards.
+- **TEST DATA** badges on the filter results, analysis results, and Download Report cards, for as long as these cards show the results of the test.
 - Activity log messages stepping through `"Mock filter batch 1/10"`, `"initial-scoring"`, `"Mock PDF API Call N"`, and `"Generating briefing..."`.
 - Simulated parse failures such as `"Mock parse failed: Response is not an array"` followed by `"Mock correction succeeded"`, which verify the client retry loop.
 - A green checkmark on the Dry Run card upon completion.
@@ -111,7 +111,7 @@ The Minimal API Test costs roughly $0.45–$1.10 on paid tiers depending on your
 
 During the test run, you will observe:
 
-- Activity log status lines progressing through `"Starting minimal test with real API calls"`, `"Filter batch 1/1"`, `"initial-scoring"`, `"pdf-analysis"`, `"synthesizing"`, and `"Minimal test completed successfully"`.
+- Activity log status lines progressing through `"Starting minimal test with real API calls"`, `"Filter batch 1/1"`, `"initial-scoring"`, `"pdf-analysis"`, `"synthesizing"`, and `"Minimal test completed successfully"`. If no briefing was written, the last line reads `"Minimal test failed because no briefing was written"`, and the card gets no green checkmark.
 - A rendered briefing saved with the `testRun` flag so that any stars, dismissals, or comments you test during the run are tagged as test feedback and excluded from future profile suggestions.
 - A completion timestamp recorded on the Minimal API Test card.
 

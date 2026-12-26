@@ -16,6 +16,7 @@
 
 import { useCallback, useEffect, useRef } from 'react';
 import { DEFAULT_MODEL_ID, DEFAULT_STAGE_MODELS, MODEL_REGISTRY } from '../utils/models.js';
+import { runInfoOf } from '../lib/analyzer/runInfo.js';
 import { postWithRetry } from '../lib/persistence/postWithRetry.js';
 import { safeSetItem } from '../lib/persistence/safeStorage.js';
 import { encodePasswordHeader } from '../lib/auth/passwordHeader.js';
@@ -582,6 +583,13 @@ export function useAnalyzerPersistence({
         // run without papers yet, or a briefing written on request, still
         // needs the merge: the next save would write empty lists to the file.
         if (useAnalyzerStore.getState().results.allPapers?.length > 0) return;
+        // The two tiers can hold different runs, because either save can fail.
+        // The ranking on screen then stays with its own run, and the file with
+        // the other one.
+        if (parsed.results?.finalRanking?.length && parsed.results.runId !== cold.results?.runId) {
+          blockEmptyColdSaveRef.current = true;
+          return;
+        }
         // Merge cold heavy fields into the existing hot finalRanking so
         // we don't overwrite it with whatever the cold tier had (cold may
         // be slightly stale if save was mid-flight at refresh time).
@@ -590,6 +598,8 @@ export function useAnalyzerPersistence({
         setResults((prev) => ({
           ...(prev ?? {}),
           ...(cold.results ?? {}),
+          // Without a ranking, the hot tier may name a run that saved nothing here.
+          ...runInfoOf(cold.results),
           allPapers: cold.results?.allPapers ?? [],
           scoredPapers: cold.results?.scoredPapers ?? [],
           finalRanking: prev?.finalRanking?.length
@@ -664,6 +674,7 @@ export function useAnalyzerPersistence({
       const hotEntry = buildHotEntry({
         config,
         sessionId,
+        runInfo: runInfoOf(results),
         finalRanking: results?.finalRanking,
         filterResults,
         processingTiming,

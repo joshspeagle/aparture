@@ -6,12 +6,14 @@
 import { Lock } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isAbortError } from '../../lib/abort.js';
-import { localDateStr } from '../../lib/dates.js';
 import { DEFAULT_MODEL_ID, MODEL_REGISTRY } from '../../utils/models';
 import { runBriefingGeneration } from '../../lib/analyzer/briefingClient.js';
 import { buildGenerationMetadata } from '../../lib/analyzer/generationMetadata.js';
 import { exportAnalysisReport } from '../../lib/analyzer/exportReport.js';
+import { MockAPITester } from '../../lib/analyzer/mockApi.js';
 import { createAnalysisPipeline } from '../../lib/analyzer/pipeline.js';
+import { briefingStamp, resultsStamp, runKey } from '../../lib/analyzer/runInfo.js';
+import { isTestRunEntry } from '../../lib/briefing/buildIndexEntry.js';
 import {
   forgetStoredPassword,
   readInitialConfig,
@@ -21,7 +23,7 @@ import { useAnalyzerStore } from '../../stores/analyzerStore.js';
 import { useGateTitle } from '../../hooks/useGateTitle.js';
 import { useProfile } from '../../hooks/useProfile.js';
 import { useBriefing } from '../../hooks/useBriefing.js';
-import { buildReactionIndex, useFeedback } from '../../hooks/useFeedback.js';
+import { buildReactionIndex, samePartition, useFeedback } from '../../hooks/useFeedback.js';
 import { useSeenPapers } from '../../hooks/useSeenPapers.js';
 import { useAutoProposals } from '../../hooks/useAutoProposals.js';
 import { runProposalRound } from '../../lib/profile/runProposalRound.js';
@@ -35,9 +37,13 @@ import SuggestDialog from '../profile/SuggestDialog.jsx';
 import RankedPaperCard from '../results/RankedPaperCard.jsx';
 import { briefingPaperSummary } from '../briefing/PaperCard.jsx';
 
-// Local-timezone "today" — shared convention with SidebarBriefingList's
-// "Today" label detection (see lib/dates.js for the UTC-drift rationale).
-const todayStr = () => localDateStr();
+const scopedNotesOn = (events, stamp) =>
+  events.filter(
+    (e) =>
+      e.type === 'scoped-feedback' &&
+      runKey(e) === runKey(stamp) &&
+      samePartition(e, stamp.testMode)
+  );
 
 // Views that a finished briefing may replace.
 const AUTO_SWITCH_VIEWS = new Set(['pipeline', 'welcome']);
@@ -46,7 +52,6 @@ const AUTO_SWITCH_VIEWS = new Set(['pipeline', 'welcome']);
 export default function App() {
   const [config, setConfig] = useState(readInitialConfig);
   const [showSuggestDialog, setShowSuggestDialog] = useState(false);
-  const autoProposals = useAutoProposals();
 
   // activeView: 'welcome' | 'profile' | 'settings' | 'pipeline' | 'briefing:<date>'
   const [activeView, setActiveView] = useState('welcome');
@@ -81,6 +86,23 @@ export default function App() {
     deleteProfile,
     renameProfile,
   } = useProfile({ scoringCriteria: config.scoringCriteria });
+  const autoProposals = useAutoProposals(activeProfileName);
+  const renameProposals = autoProposals.renameProfile;
+  const handleRenameProfile = useCallback(
+    (from, to) => {
+      renameProfile(from, to);
+      renameProposals(from, to);
+    },
+    [renameProfile, renameProposals]
+  );
+  const dropProposals = autoProposals.dropProfile;
+  const handleDeleteProfile = useCallback(
+    (name) => {
+      deleteProfile(name);
+      dropProposals(name);
+    },
+    [deleteProfile, dropProposals]
+  );
   // Read password before useBriefing so it can be passed in; the store read
   // is cheap and this is a render-time closure.
   const password = useAnalyzerStore((s) => s.password);
@@ -135,15 +157,21 @@ export default function App() {
   } = useBriefing({ password: checkedPassword, onStored: recordStoredBriefing });
   const feedback = useFeedback();
 
-  // Reverting to a revision undoes every change made at or after it, so the
-  // feedback those changes incorporated is pending again.
-  const reopenIncorporatedSince = feedback.reopenIncorporatedSince;
+  // Reverting to a revision undoes every change made to this profile at or
+  // after it, so the feedback status goes back with the text.
+  const { undoIncorporation } = feedback;
+  const revisions = profile?.revisions;
   const handleRevertToRevision = useCallback(
     (createdAt) => {
-      revertToRevision(createdAt);
-      reopenIncorporatedSince(createdAt);
+      const now = Date.now();
+      const isOwn = (r) => !r.profileName || r.profileName === activeProfileName;
+      const undone = (revisions ?? [])
+        .filter((r) => isOwn(r) && r.createdAt >= createdAt)
+        .map((r) => r.createdAt);
+      revertToRevision(createdAt, now);
+      undoIncorporation(undone, now);
     },
-    [revertToRevision, reopenIncorporatedSince]
+    [revisions, activeProfileName, revertToRevision, undoIncorporation]
   );
 
   // Resolve the active briefing entry. Current briefing returns synchronously
@@ -230,14 +258,9 @@ export default function App() {
     notebookLMContent,
     notebookLMGenerating,
   } = useAnalyzerStore((s) => s.notebookLM);
-  const {
-    synthesizing,
-    synthesisError,
-    briefingCheckResult,
-    briefingStage,
-    quickSummariesById,
-    fullReportsById,
-  } = useAnalyzerStore((s) => s.briefingUI);
+  const { synthesizing, synthesisError, briefingCheckResult, briefingStage } = useAnalyzerStore(
+    (s) => s.briefingUI
+  );
 
   // Actions — stable identity, no selector needed.
   const {
@@ -254,8 +277,6 @@ export default function App() {
     setSynthesisError,
     setBriefingCheckResult,
     setBriefingStage,
-    setQuickSummariesById,
-    setFullReportsById,
     setPassword,
     setIsAuthenticated,
     addError,
@@ -301,7 +322,10 @@ export default function App() {
     // (lib/profile/runProposalRound.js): one briefing-model call when the
     // pending feedback adds up; nothing changes until the reader accepts.
     const inputs = proposalInputsRef.current;
-    if (!metadata?.testMode && inputs?.config?.autoProposals !== false) {
+    if (
+      !isTestRunEntry({ generationMetadata: metadata }) &&
+      inputs?.config?.autoProposals !== false
+    ) {
       runProposalRound({ ...inputs, briefingDate: date, addStatus }).catch((err) => {
         console.warn('[App] automatic proposals failed:', err);
         addStatus(`⚠️ Could not prepare profile proposals: ${err.message}`);
@@ -375,21 +399,25 @@ export default function App() {
     onColdSaveFailed: addError,
   });
 
-  // Default activeView: if a current briefing exists, show it; else welcome.
+  // Default activeView: the current briefing, or the newest real one when the
+  // current one is from a test run; else welcome.
   // Runs only on mount (and when currentBriefing identity changes from null
   // to populated, e.g. after localStorage hydration).
   const initialViewSet = useRef(false);
   useEffect(() => {
-    if (initialViewSet.current) return;
-    if (currentBriefing?.id) {
+    if (initialViewSet.current || !currentBriefing?.id) return;
+    initialViewSet.current = true;
+    const landing = isTestRunEntry(currentBriefing)
+      ? briefingHistory.find((b) => !isTestRunEntry(b))
+      : currentBriefing;
+    if (landing) {
       // After hydration on purpose: the server renders the welcome view, so
       // picking the stored briefing during render would mismatch its HTML.
       // Another view means that the reader chose it before the first briefing.
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setActiveView((view) => (view === 'welcome' ? `briefing:${currentBriefing.id}` : view));
-      initialViewSet.current = true;
+      setActiveView((view) => (view === 'welcome' ? `briefing:${landing.id}` : view));
     }
-  }, [currentBriefing]);
+  }, [currentBriefing, briefingHistory]);
 
   const { startProcessing, runDryRunTest, runMinimalTest, generateNotebookLM, skipRemainingGates } =
     pipeline;
@@ -576,6 +604,14 @@ export default function App() {
     exportAnalysisReport({ results: liveResults, processingTiming: liveTiming, config });
   }, [config]);
 
+  // The run that the Pipeline page shows, for feedback given there. Rebuilt only
+  // when another run's results land, so that the handlers keep their identity.
+  const { runId, runDate, fromDryRun, fromTestPapers } = results;
+  const runStamp = useMemo(
+    () => resultsStamp({ runId, runDate, fromDryRun, fromTestPapers }),
+    [runId, runDate, fromDryRun, fromTestPapers]
+  );
+
   // --- Filter verdict cycling ---
   // Each click is also recorded as a filter-override feedback event right
   // away (latest-wins per paper; moving a paper back to the filter's verdict
@@ -586,8 +622,8 @@ export default function App() {
     (paperId, currentVerdict, nextVerdict) => {
       if (currentVerdict === nextVerdict) return;
       const BUCKET_BY_VERDICT = { YES: 'yes', MAYBE: 'maybe', NO: 'no' };
-      const live = useAnalyzerStore.getState();
-      const livePaper = live.filterResults[BUCKET_BY_VERDICT[currentVerdict]]?.find(
+      const { filterResults: liveFilterResults } = useAnalyzerStore.getState();
+      const livePaper = liveFilterResults[BUCKET_BY_VERDICT[currentVerdict]]?.find(
         (p) => p.id === paperId
       );
       if (livePaper) {
@@ -598,11 +634,7 @@ export default function App() {
           justification: livePaper.filterJustification ?? '',
           originalVerdict: livePaper.originalVerdict,
           newVerdict: nextVerdict,
-          briefingDate: todayStr(),
-          // The buckets always belong to the current run; after a dry run
-          // has ended they still hold its mock verdicts. (During a test run
-          // useFeedback tags the event on its own.)
-          testMode: Boolean(live.results?.fromDryRun),
+          ...runStamp,
         });
       }
       setFilterResults((prev) => {
@@ -619,77 +651,44 @@ export default function App() {
         };
       });
     },
-    [setFilterResults, recordFilterOverride]
+    [setFilterResults, recordFilterOverride, runStamp]
   );
 
-  // Shared filter pass: all scoped-feedback events for today. Three derived
-  // memos (bucketFeedbackByBucket, runFeedbackSavedText, scoreReviewFeedbackSavedText)
-  // source from this single array so feedback.events is only iterated once.
-  // Test-run notes and real notes are kept apart (useFeedback never lets one
-  // replace the other), so show the ones matching the current run's mode.
-  const testRunActive = Boolean(testState?.dryRunInProgress || testState?.minimalTestInProgress);
-  const todayScopedEvents = useMemo(() => {
-    const today = todayStr();
-    return feedback.events.filter(
-      (e) =>
-        e.type === 'scoped-feedback' &&
-        e.briefingDate === today &&
-        Boolean(e.testMode) === testRunActive
-    );
-  }, [feedback.events, testRunActive]);
-
-  // --- Bucket feedback ---
+  // --- Notes on the run that the Pipeline page shows ---
+  const { addScopedFeedback } = feedback;
+  const notesOnRun = useMemo(
+    () => scopedNotesOn(feedback.events, runStamp),
+    [feedback.events, runStamp]
+  );
   const bucketFeedbackByBucket = useMemo(
     () =>
-      todayScopedEvents
-        .filter((e) => e.scope?.kind === 'bucket')
-        .reduce((acc, e) => {
-          acc[e.scope.bucket] = e.text;
-          return acc;
-        }, {}),
-    [todayScopedEvents]
+      Object.fromEntries(
+        notesOnRun.filter((e) => e.scope?.kind === 'bucket').map((e) => [e.scope.bucket, e.text])
+      ),
+    [notesOnRun]
   );
-
   const handleBucketFeedback = useCallback(
     ({ bucket, text }) =>
-      feedback.addScopedFeedback({
-        scope: { kind: 'bucket', bucket },
-        text,
-        briefingDate: todayStr(),
-      }),
-    [feedback]
+      addScopedFeedback({ scope: { kind: 'bucket', bucket }, text, ...runStamp }),
+    [addScopedFeedback, runStamp]
   );
-
-  // --- Run-scope feedback ---
-  const runFeedbackSavedText = useMemo(
-    () => todayScopedEvents.find((e) => e.scope?.kind === 'run')?.text ?? '',
-    [todayScopedEvents]
-  );
-
-  const handleRunFeedback = useCallback(
-    (text) =>
-      feedback.addScopedFeedback({
-        scope: { kind: 'run' },
-        text,
-        briefingDate: todayStr(),
-      }),
-    [feedback]
-  );
-
-  // --- Score-review feedback ---
-  const scoreReviewFeedbackSavedText = useMemo(
-    () => todayScopedEvents.find((e) => e.scope?.kind === 'score-review')?.text ?? '',
-    [todayScopedEvents]
-  );
-
+  const scoreReviewFeedbackSavedText =
+    notesOnRun.find((e) => e.scope?.kind === 'score-review')?.text ?? '';
   const handleScoreReviewFeedback = useCallback(
-    (text) =>
-      feedback.addScopedFeedback({
-        scope: { kind: 'score-review' },
-        text,
-        briefingDate: todayStr(),
-      }),
-    [feedback]
+    (text) => addScopedFeedback({ scope: { kind: 'score-review' }, text, ...runStamp }),
+    [addScopedFeedback, runStamp]
+  );
+
+  // --- Run note, written below the briefing of that run ---
+  const viewedStamp = useMemo(() => briefingStamp(selectedEntry), [selectedEntry]);
+  const runFeedbackSavedText = useMemo(
+    () =>
+      scopedNotesOn(feedback.events, viewedStamp).find((e) => e.scope?.kind === 'run')?.text ?? '',
+    [feedback.events, viewedStamp]
+  );
+  const handleRunFeedback = useCallback(
+    (text) => addScopedFeedback({ scope: { kind: 'run' }, text, ...viewedStamp }),
+    [addScopedFeedback, viewedStamp]
   );
 
   // --- Filter row paper comment ---
@@ -708,19 +707,18 @@ export default function App() {
         ...(liveFilterResults.maybe ?? []),
         ...(liveFilterResults.no ?? []),
       ].find((p) => (p.arxivId ?? p.id) === arxivId);
-      const today = todayStr();
       feedback.addPaperComment(
         {
           arxivId,
           paperTitle: paper?.title ?? '',
           quickSummary: paper?.filterSummary ?? '',
           score: null,
-          briefingDate: today,
+          ...runStamp,
         },
         text
       );
     },
-    [feedback]
+    [feedback, runStamp]
   );
 
   // --- MS gate per-row paper comment ---
@@ -740,12 +738,12 @@ export default function App() {
           paperTitle: paper?.title ?? '',
           quickSummary: paper?.filterSummary ?? '',
           score: paper?.relevanceScore ?? null,
-          briefingDate: todayStr(),
+          ...runStamp,
         },
         text
       );
     },
-    [feedback]
+    [feedback, runStamp]
   );
 
   // --- Gate resume handler (shared) ---
@@ -771,52 +769,33 @@ export default function App() {
   // the underlying events change — listing it is equivalent to listing
   // individual methods and matches the existing pattern in the codebase.
 
-  // Star a paper at the score-review gate: updates the MS store AND fires a
-  // useFeedback event so the selection flows into the suggest-profile prompt.
-  // Non-toggling ensureStar: msAddStar toggles the gate's Set, but the
-  // feedback log must never silently DROP a pre-existing star event while
-  // the gate UI shows the paper as starred — ensureStar no-ops when the
-  // latest event already matches. (Un-starring at the gate only affects the
-  // gate's PDF selection, not the accumulated feedback signal.)
-  const handleMSStar = useCallback(
-    (id) => {
-      msAddStar(id);
-      const liveResults = useAnalyzerStore.getState().results;
+  // Star or dismiss a paper at the score-review gate: toggles it in the MS
+  // store, which decides the PDF selection, and records the same reaction as
+  // feedback. ensureStar and ensureDismiss leave a matching earlier event
+  // alone, and undoing the click takes back only an event of this run.
+  const handleMSReaction = useCallback(
+    (type, id) => {
+      const { msStarredIds, msDismissedIds, results: liveResults } = useAnalyzerStore.getState();
+      const isUndo = (type === 'star' ? msStarredIds : msDismissedIds).has(id);
+      if (type === 'star') msAddStar(id);
+      else msAddDismiss(id);
       const paper = (liveResults.availablePapers ?? []).find((p) => (p.id ?? p.arxivId) === id);
-      if (paper) {
-        const today = todayStr();
-        feedback.ensureStar({
-          arxivId: paper.arxivId ?? paper.id,
-          paperTitle: paper.title,
-          quickSummary: paper.filterSummary ?? '',
-          score: paper.relevanceScore,
-          briefingDate: today,
-        });
-      }
+      if (!paper) return;
+      const reaction = {
+        arxivId: paper.arxivId ?? paper.id,
+        paperTitle: paper.title,
+        quickSummary: paper.filterSummary ?? '',
+        score: paper.relevanceScore,
+        ...runStamp,
+      };
+      if (isUndo) feedback.withdrawReaction(type, reaction);
+      else if (type === 'star') feedback.ensureStar(reaction);
+      else feedback.ensureDismiss(reaction);
     },
-    [msAddStar, feedback]
+    [msAddStar, msAddDismiss, feedback, runStamp]
   );
-
-  // Dismiss a paper at the score-review gate: updates the MS store AND fires a
-  // useFeedback event (non-toggling — see handleMSStar).
-  const handleMSDismiss = useCallback(
-    (id) => {
-      msAddDismiss(id);
-      const liveResults = useAnalyzerStore.getState().results;
-      const paper = (liveResults.availablePapers ?? []).find((p) => (p.id ?? p.arxivId) === id);
-      if (paper) {
-        const today = todayStr();
-        feedback.ensureDismiss({
-          arxivId: paper.arxivId ?? paper.id,
-          paperTitle: paper.title,
-          quickSummary: paper.filterSummary ?? '',
-          score: paper.relevanceScore,
-          briefingDate: today,
-        });
-      }
-    },
-    [msAddDismiss, feedback]
-  );
+  const handleMSStar = useCallback((id) => handleMSReaction('star', id), [handleMSReaction]);
+  const handleMSDismiss = useCallback((id) => handleMSReaction('dismiss', id), [handleMSReaction]);
 
   // --- Pre-briefing paper promotion ---
   // ★-ing a cut paper in the expander promotes it into finalRanking so the
@@ -834,16 +813,17 @@ export default function App() {
         );
         return { ...prev, finalRanking: merged };
       });
-      // Also record a feedback star so the promotion is visible in the timeline
-      feedback.addStar({
+      // Also record a feedback star so the promotion is visible in the timeline.
+      // The paper may already have one.
+      feedback.ensureStar({
         arxivId: paper.arxivId ?? paper.id,
         paperTitle: paper.title,
         quickSummary: paper.deepAnalysis?.summary ?? paper.scoreJustification ?? '',
         score: paper.finalScore ?? paper.relevanceScore ?? 0,
-        briefingDate: todayStr(),
+        ...runStamp,
       });
     },
-    [setResults, feedback]
+    [setResults, feedback, runStamp]
   );
 
   // --- Briefing generation ---
@@ -857,12 +837,8 @@ export default function App() {
       processing: { stage: stageBefore },
     } = useAnalyzerStore.getState();
 
-    // Run-origin signal: results.fromDryRun is stamped by startProcessing on
-    // every finalRanking write, so a regenerate over dry-run results stays
-    // mocked (and marked TEST MODE) even after testState.dryRunInProgress has
-    // flipped back to false at run end. Live dryRunInProgress is NOT usable
-    // here — the button is disabled while a run is in progress, so at the
-    // first clickable moment that flag is always false.
+    // Mock results must never reach the paid models. The results say where
+    // they came from (lib/analyzer/runInfo.js), also after a reload.
     const fromDryRun = !!liveResults?.fromDryRun;
 
     const generationMetadata = buildGenerationMetadata({
@@ -911,16 +887,20 @@ export default function App() {
         setSynthesisError,
         setBriefingCheckResult,
         setBriefingStage,
-        setQuickSummariesById,
-        setFullReportsById,
         addStatus,
         onRefusal: (entry) => useAnalyzerStore.getState().addRefusal(entry),
         // Per-stage token-usage accumulation, same sink the pipeline uses.
         onUsage: useAnalyzerStore.getState().addStageUsage,
         abortSignal: controller.signal,
-        // Regenerating over dry-run results must stay fully mocked — real
-        // routes would 401 on a keyless install and bill a configured one.
-        mockTester: fromDryRun ? mockAPITesterRef.current : null,
+        // The dry run's own tester is gone after a reload. Nothing can pause a
+        // manual generation, so a new one has nothing to wait for.
+        mockTester: fromDryRun
+          ? (mockAPITesterRef.current ??= new MockAPITester({
+              abortControllerRef,
+              pauseRef,
+              waitForResume: async () => {},
+            }))
+          : null,
       });
     } catch (err) {
       if (!isAbortError(err)) throw err;
@@ -958,10 +938,9 @@ export default function App() {
     };
   }, [results.scoredPapers, results.failedPapers, filterResults.yes, filterResults.maybe]);
 
-  const activeTestMode = Boolean(testState?.dryRunInProgress || testState?.minimalTestInProgress);
   const feedbackIndex = useMemo(
-    () => buildReactionIndex(feedback.events, activeTestMode),
-    [feedback.events, activeTestMode]
+    () => buildReactionIndex(feedback.events, runStamp.testMode),
+    [feedback.events, runStamp]
   );
 
   // Shared "feedback since the last profile update" list — consumed by both
@@ -977,8 +956,10 @@ export default function App() {
       pendingFeedback: newFeedback,
       autoProposals,
       profile,
+      profileName: activeProfileName,
       config,
       briefingHistory,
+      loadBriefing,
       password,
     };
   });
@@ -996,7 +977,6 @@ export default function App() {
     [processing.stage, processing.isRunning, processing.isPaused]
   );
 
-  const paperCardBriefingDate = currentBriefing?.date ?? todayStr();
   // useCallback: renderPaperCard is handed down through the memoized MainArea
   // to the results list; card props themselves are stable references
   // (feedback hook is memoized), so the memo'd RankedPaperCard skips re-renders.
@@ -1011,16 +991,15 @@ export default function App() {
           showDeepAnalysis={showDeepAnalysis}
           starred={entry?.starred ?? false}
           dismissed={entry?.dismissed ?? false}
-          briefingDate={paperCardBriefingDate}
+          run={runStamp}
           feedbackEvents={feedback.events}
-          testMode={activeTestMode}
           onStar={feedback.addStar}
           onDismiss={feedback.addDismiss}
           onComment={feedback.addPaperComment}
         />
       );
     },
-    [feedbackIndex, paperCardBriefingDate, feedback, activeTestMode]
+    [feedbackIndex, runStamp, feedback]
   );
 
   // --- Stable wrappers for handlers previously declared inline in JSX ---
@@ -1032,22 +1011,10 @@ export default function App() {
     [forgetBriefing]
   );
 
-  // Resolve the paper from whichever briefing is active. Current briefing
-  // has full in-memory papers; archived briefings use the async-loaded
-  // selectedEntry. Sidebar index has arxivId/title/score too, so it's fine
-  // as a last-resort fallback.
+  // --- Feedback on the briefing in view ---
   const handleBriefingAddComment = useCallback(
     (arxivId, text) => {
-      const entryKey = activeView.startsWith('briefing:')
-        ? activeView.slice('briefing:'.length)
-        : currentBriefing?.id;
-      const entry =
-        currentBriefing?.id === entryKey
-          ? currentBriefing
-          : selectedEntry?.id === entryKey
-            ? selectedEntry
-            : briefingHistory?.find((b) => b.id === entryKey);
-      const paper = entry?.briefing?.papers?.find((p) => p.arxivId === arxivId);
+      const paper = selectedEntry?.briefing?.papers?.find((p) => p.arxivId === arxivId);
       if (!paper) return;
       feedback.addPaperComment(
         {
@@ -1057,23 +1024,31 @@ export default function App() {
           // why-it-matters so Suggest sees more than a bare title.
           quickSummary: briefingPaperSummary(paper),
           score: paper.score,
-          briefingDate: entry.date ?? todayStr(),
-          // A comment on a TEST MODE (dry-run) briefing is test feedback.
-          testMode: Boolean(entry.generationMetadata?.testMode),
+          ...viewedStamp,
         },
         text
       );
     },
-    [activeView, currentBriefing, selectedEntry, briefingHistory, feedback]
+    [selectedEntry, viewedStamp, feedback]
+  );
+  const briefingReactions = useMemo(
+    () => ({
+      star: (paper) => feedback.addStar({ ...paper, ...viewedStamp }),
+      dismiss: (paper) => feedback.addDismiss({ ...paper, ...viewedStamp }),
+      answer: (answer) => feedback.recordAnswer({ ...answer, ...viewedStamp }),
+    }),
+    [feedback, viewedStamp]
   );
 
-  // `options` carries e.g. { origin: 'pre-briefing' } from the Gate 3 note,
-  // which briefingClient forwards to the briefing writer.
+  // Written below a briefing (`briefingId`), or at Gate 3, whose
+  // `options.origin` 'pre-briefing' has briefingClient forward the note to the
+  // briefing writer.
   const handleAddGeneralComment = useCallback(
     (text, briefingId, options) => {
-      feedback.addGeneralComment(text, todayStr(), briefingId, options);
+      const { briefingDate, ...run } = briefingId ? viewedStamp : runStamp;
+      feedback.addGeneralComment(text, briefingDate, briefingId, { ...options, ...run });
     },
-    [feedback]
+    [feedback, viewedStamp, runStamp]
   );
 
   // --- Auth gate ---
@@ -1293,14 +1268,12 @@ export default function App() {
           onRetryLoadBriefing={retryLoadBriefing}
           onRemoveOrphanBriefing={handleRemoveOrphanBriefing}
           currentBriefing={currentBriefing}
-          quickSummariesById={quickSummariesById}
-          fullReportsById={fullReportsById}
           results={results}
           feedbackEvents={feedback.events}
-          onStar={feedback.addStar}
-          onDismiss={feedback.addDismiss}
+          onStar={briefingReactions.star}
+          onDismiss={briefingReactions.dismiss}
           onAddComment={handleBriefingAddComment}
-          onAnswer={feedback.recordAnswer}
+          onAnswer={briefingReactions.answer}
           // Profile view
           profile={profile}
           updateProfile={updateProfile}
@@ -1320,8 +1293,8 @@ export default function App() {
           activeProfileName={activeProfileName}
           onSaveProfileAs={saveAs}
           onSwitchProfile={switchTo}
-          onDeleteProfile={deleteProfile}
-          onRenameProfile={renameProfile}
+          onDeleteProfile={handleDeleteProfile}
+          onRenameProfile={handleRenameProfile}
           // Settings view
           config={config}
           setConfig={setConfig}
@@ -1392,7 +1365,7 @@ export default function App() {
         notes={profile?.notes ?? []}
         newFeedback={newFeedback}
         briefingHistory={briefingHistory}
-        cap={{ commentCap: 30 }}
+        loadBriefing={loadBriefing}
         briefingModel={config.briefingModel ?? config.pdfModel ?? DEFAULT_MODEL_ID}
         provider={(
           MODEL_REGISTRY[config.briefingModel ?? config.pdfModel]?.provider ?? 'Google'
@@ -1400,7 +1373,9 @@ export default function App() {
         password={password}
         rejectedSuggestions={profile?.rejectedSuggestions ?? []}
         preset={autoProposals.pending}
-        onProposals={(proposals) => autoProposals.recordRound({ pending: proposals })}
+        onProposals={(proposals) =>
+          autoProposals.recordRound({ pending: { ...proposals, profileName: activeProfileName } })
+        }
         onAccept={(outcome) => {
           // Profile side: content + revision for accepted changes. Feedback
           // side: only the events behind accepted changes become

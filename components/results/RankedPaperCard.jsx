@@ -16,7 +16,7 @@ import {
 // Phase 1.5.1 D5 fix: RankedPaperCard hoisted to module scope so React can reconcile
 // cards across re-renders rather than unmount/remount them (which would destroy
 // the inline comment textarea state during active scoring / progress ticks).
-// All closure-captured data (feedback state, callbacks, briefing date) is now
+// All closure-captured data (feedback state, callbacks, the run) is now
 // passed explicitly as props.
 //
 // Memoized: with stable handler props from App, a card re-renders only when
@@ -28,9 +28,8 @@ const RankedPaperCard = memo(function RankedPaperCard({
   showDeepAnalysis,
   starred,
   dismissed,
-  briefingDate,
+  run,
   feedbackEvents = [],
-  testMode = false,
   onStar,
   onDismiss,
   onComment,
@@ -46,8 +45,7 @@ const RankedPaperCard = memo(function RankedPaperCard({
     paperTitle: paper.title,
     quickSummary: paper.deepAnalysis?.summary ?? paper.scoreJustification ?? '',
     score: paper.finalScore ?? paper.relevanceScore ?? 0,
-    briefingDate,
-    ...(testMode ? { testMode: true } : {}),
+    ...run,
   });
 
   const handleStar = () => onStar?.(buildPaperMeta());
@@ -315,7 +313,7 @@ const RankedPaperCard = memo(function RankedPaperCard({
                     (e) =>
                       e.type === 'paper-comment' &&
                       e.arxivId === paper.id &&
-                      Boolean(e.testMode) === Boolean(testMode)
+                      Boolean(e.testMode) === run.testMode
                   );
                   if (pastComments.length === 0) return null;
                   return (
@@ -478,9 +476,13 @@ RankedPaperCard.propTypes = {
   showDeepAnalysis: PropTypes.bool.isRequired,
   starred: PropTypes.bool,
   dismissed: PropTypes.bool,
-  briefingDate: PropTypes.string,
+  // resultsStamp(results), see lib/analyzer/runInfo.js.
+  run: PropTypes.shape({
+    runId: PropTypes.string,
+    briefingDate: PropTypes.string.isRequired,
+    testMode: PropTypes.bool.isRequired,
+  }).isRequired,
   feedbackEvents: PropTypes.array,
-  testMode: PropTypes.bool,
   onStar: PropTypes.func,
   onDismiss: PropTypes.func,
   onComment: PropTypes.func,

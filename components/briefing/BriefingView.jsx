@@ -65,8 +65,12 @@ export default function BriefingView({
   // { from, to } announcement dates, or null for older briefings.
   coverage = null,
   testMode = false,
+  // The test run used the fixed sample papers instead of mock model output.
+  samplePapers = false,
   // { kind, text } from summarizeAudit(generationMetadata), or null.
   audit = null,
+  // Opens the claims check's result below the briefing.
+  onShowAudit,
   // Up to two questions saved with the briefing (entry.editorQuestions).
   editorQuestions = [],
   onAnswer,
@@ -96,15 +100,17 @@ export default function BriefingView({
 
   const renderCard = (id) => {
     const paper = papersById[id];
+    // composeFullReport returns '' for a paper whose PDF was not analyzed.
+    const noReport = fullReportsById[id] === '';
     return (
       <div key={id}>
         <PaperCard
           paper={paper}
           starred={isStarred(paper.arxivId)}
           dismissed={isDismissed(paper.arxivId)}
-          briefingDate={briefingDate}
           feedbackEvents={feedbackEvents}
           testMode={testMode}
+          readStatus={paper.readStatus ?? (noReport ? 'abstract only' : undefined)}
           figure={figuresById[paper.arxivId] ?? null}
           onStar={onStar}
           onDismiss={onDismiss}
@@ -114,7 +120,12 @@ export default function BriefingView({
         />
         <QuickSummaryInline
           open={openQuickId === id}
-          text={quickSummariesById[id] ?? 'Quick summary not yet generated.'}
+          text={
+            quickSummariesById[id] ??
+            (noReport
+              ? 'No quick summary for this paper: its PDF was not analyzed in this run.'
+              : 'Quick summary not yet generated.')
+          }
         />
       </div>
     );
@@ -129,7 +140,9 @@ export default function BriefingView({
         coverage={coverage}
         readingTimeMinutes={readingTimeMinutes}
         testMode={testMode}
+        samplePapers={samplePapers}
         audit={audit}
+        onShowAudit={onShowAudit}
       />
       <ExecutiveSummary text={briefing.executiveSummary} />
 

@@ -139,27 +139,6 @@ describe('BriefingView', () => {
     expect(container.querySelectorAll('.active-dismiss').length).toBe(0);
   });
 
-  it('tags stars from a TEST MODE briefing as test feedback', () => {
-    const onStar = vi.fn();
-    render(
-      <BriefingView
-        briefing={sample}
-        date="April 13, 2026"
-        briefingDate="2026-04-13"
-        testMode
-        quickSummariesById={{}}
-        fullReportsById={{}}
-        feedbackEvents={[]}
-        onStar={onStar}
-        onDismiss={() => {}}
-        onAddComment={() => {}}
-      />
-    );
-    fireEvent.click(screen.getAllByRole('button', { name: /star/i })[0]);
-    expect(onStar).toHaveBeenCalledTimes(1);
-    expect(onStar.mock.calls[0][0].testMode).toBe(true);
-  });
-
   it('marks a paper as dismissed when feedbackEvents contains a dismiss for that arxivId', () => {
     const feedbackEvents = [
       {
@@ -206,6 +185,11 @@ describe('BriefingHeader — claims-check status', () => {
         },
       }).text
     ).toBe('claims check flagged 2 claims');
+    // Briefings saved before the verdict was computed from the claims.
+    const inconsistent = { verdict: 'NO', flaggedClaims: [{ excerpt: 'a' }] };
+    expect(summarizeAudit({ hallucinationCheck: inconsistent }).text).toBe(
+      'claims check flagged 1 claim'
+    );
   });
 
   it('shows the status on the reading view', () => {
@@ -224,6 +208,38 @@ describe('BriefingHeader — claims-check status', () => {
       />
     );
     expect(screen.getByText('claims check did not run')).toBeInTheDocument();
+  });
+});
+
+describe('BriefingView — papers that were not read in full', () => {
+  it('labels them on the card, older briefings included', () => {
+    const paper = (id, readStatus) => ({ ...card(id, `Title ${id}`), readStatus });
+    const papers = [
+      paper('p1', 'full PDF'),
+      paper('p2', 'text only'),
+      paper('p3', 'abstract only'),
+      paper('p4', undefined), // saved before the status was recorded
+    ];
+    const { container } = render(
+      <BriefingView
+        briefing={{
+          executiveSummary: 'Lede.',
+          themes: [{ title: 'A', argument: 'a', paperIds: papers.map((p) => p.arxivId) }],
+          papers,
+        }}
+        date="April 13, 2026"
+        briefingDate="2026-04-13"
+        feedbackEvents={[]}
+        fullReportsById={{ p1: 'r', p2: 'r', p3: '', p4: '' }}
+        onStar={() => {}}
+        onDismiss={() => {}}
+        onAddComment={() => {}}
+      />
+    );
+    const metas = [...container.querySelectorAll('.paper-meta')].map(
+      (el) => el.textContent.match(/abstract only|text only|full PDF/)?.[0]
+    );
+    expect(metas).toEqual([undefined, 'text only', 'abstract only', 'abstract only']);
   });
 });
 

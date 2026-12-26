@@ -7,6 +7,7 @@ const TYPE_OPTIONS = [
   { value: 'comments', label: '💬 Comments' },
   { value: 'overrides', label: '⇄ Overrides' },
   { value: 'scoped', label: '📋 Notes' },
+  { value: 'answers', label: '✓ Answers' },
 ];
 
 const DATE_OPTIONS = [
@@ -39,7 +40,7 @@ export default function FeedbackFilters({ filters, onFiltersChange }) {
       }}
     >
       {/* flexWrap: on narrow (mobile) viewports the segments flow onto a
-          second row instead of being clipped by overflow: hidden — all six
+          second row instead of being clipped by overflow: hidden — all
           type filters must stay reachable at 390px wide. */}
       <div
         style={{

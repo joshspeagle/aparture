@@ -8,7 +8,7 @@ import {
 import { iconFor } from '../feedback/eventMeta.js';
 import Button from '../ui/Button.jsx';
 import TextArea from '../ui/TextArea.jsx';
-import DiffPreview, { outdatedReason } from './DiffPreview.jsx';
+import DiffPreview, { outdatedReasons } from './DiffPreview.jsx';
 import { applyNoteChanges } from '../../lib/profile/editorialNotes.js';
 import { hasProposals, requestSuggestion } from '../../lib/profile/requestSuggestion.js';
 
@@ -28,6 +28,7 @@ function scopeKindLabel(scope) {
 
 function makeLabel(event) {
   if (event.type === 'general-comment') return event.text;
+  if (event.type === 'answer') return `${event.question} \u2192 ${event.answer}`;
   if (event.type === 'scoped-feedback') {
     const excerpt = event.text.length > 60 ? event.text.slice(0, 60) + '\u2026' : event.text;
     return `${scopeKindLabel(event.scope)} \u2014 ${excerpt}`;
@@ -102,6 +103,7 @@ export default function SuggestDialog({
   notes = [],
   newFeedback,
   briefingHistory,
+  loadBriefing,
   cap,
   briefingModel,
   provider,
@@ -188,12 +190,7 @@ export default function SuggestDialog({
     []
   );
 
-  const capStats = useMemo(() => applyCap(newFeedback, cap).stats, [newFeedback, cap]);
-  const droppedCount =
-    capStats.paperCommentTotal +
-    capStats.generalCommentTotal -
-    capStats.paperCommentKept -
-    capStats.generalCommentKept;
+  const droppedCount = useMemo(() => applyCap(newFeedback, cap).dropped.length, [newFeedback, cap]);
 
   const toggle = (id) => {
     setSelectedIds((prev) => {
@@ -220,7 +217,7 @@ export default function SuggestDialog({
     try {
       const selectedEvents = newFeedback.filter((e) => selectedIds.has(e.id));
       // The comment cap inside requestSuggestion is the same one that drives
-      // the "N older comments will not be included" notice, so what is sent
+      // the "N older feedback events will not be included" notice, so what is sent
       // matches what the user is told.
       const { response: data, sentEvents: sent } = await requestSuggestion({
         profile,
@@ -229,6 +226,7 @@ export default function SuggestDialog({
         cap,
         rejectedSuggestions,
         briefingHistory,
+        loadBriefing,
         guidance,
         briefingModel,
         provider,
@@ -265,14 +263,15 @@ export default function SuggestDialog({
   // changes, and everything after a "no change" result stay pending.
   function handleApply({ acceptedIds, resultText }) {
     const appliedAt = Date.now();
-    const noteChanges = response.noteChanges ?? [];
+    const changes = [...response.changes, ...(response.noteChanges ?? [])];
     const { accepted, rejected, incorporatedEventIds } = resolveSuggestionOutcome({
       sentEvents,
-      changes: [...response.changes, ...noteChanges],
+      changes,
       acceptedIds,
     });
     // An outdated change was never offered, so it is not a rejection to remember.
-    const declined = rejected.filter((c) => !outdatedReason(c, profile, notes));
+    const outdated = outdatedReasons(changes, new Set(acceptedIds), profile, notes);
+    const declined = rejected.filter((c) => !outdated.get(c.id));
     const acceptedNotes = accepted.filter((c) => c.note).map((c) => c.source);
     onAccept({
       kind: accepted.length > 0 ? 'applied' : 'rejected',
@@ -388,7 +387,7 @@ export default function SuggestDialog({
                     Suggestion failed: {error}. Retry?
                   </div>
                 )}
-                {capStats.trimmed && (
+                {droppedCount > 0 && (
                   <div
                     style={{
                       borderRadius: '4px',
@@ -400,8 +399,8 @@ export default function SuggestDialog({
                       color: 'var(--aparture-warning-text)',
                     }}
                   >
-                    {droppedCount} older comments will not be included in this suggestion. Visit the
-                    Feedback panel to curate manually.
+                    {droppedCount} older feedback events will not be included in this suggestion.
+                    Visit the Feedback panel to curate manually.
                   </div>
                 )}
 

@@ -39,6 +39,14 @@ describe('validateNonOverlappingChanges', () => {
     expect(result.missingAnchors).toEqual(['1']);
   });
 
+  test('rejects an anchor that occurs more than once', () => {
+    const changes = [{ id: '1', edit: { type: 'delete', anchor: 'for', content: '' } }];
+    expect(validateNonOverlappingChanges(changes, `${baseText} And for physics.`)).toEqual({
+      ok: false,
+      repeatedAnchors: ['1'],
+    });
+  });
+
   test('accepts non-overlapping delete and insert', () => {
     const changes = [
       { id: 'd1', edit: { type: 'delete', anchor: 'hierarchical ', content: '' } },

@@ -2,6 +2,7 @@ import { correctBatchRows, readBatchRows } from '../../lib/llm/batchRows.js';
 import { extractParsed } from '../../lib/llm/structured/extractParsed.js';
 import { loadRubricPrompt, buildRetryPrompt } from '../../lib/llm/loadRubricPrompt.js';
 import { openModelRequest } from '../../lib/llm/modelRequest.js';
+import { formatPaperBatch } from '../../lib/llm/paperBatch.js';
 import { checkRoutePassword, resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
 import { DEFAULT_MODEL_ID, MODEL_REGISTRY } from '../../utils/models.js';
 
@@ -41,11 +42,7 @@ function rowErrors(row) {
   return errors;
 }
 
-function formatPapersForBatch(papers) {
-  return papers
-    .map((p, idx) => `Paper ${idx + 1}: Title: ${p.title} Abstract: ${p.abstract}`)
-    .join('\n');
-}
+const formatPaper = (p) => `Title: ${p.title}\nAbstract: ${p.abstract}`;
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -120,7 +117,7 @@ export default async function handler(req, res) {
     const { cachePrefix, variableTail } = await loadRubricPrompt(
       'rubric-scoring.md',
       { profile: scoringCriteria ?? '' },
-      { papers: formatPapersForBatch(papers) }
+      { papers: formatPaperBatch(papers, formatPaper) }
     );
     const promptOverride = process.env.APARTURE_TEST_PROMPT_OVERRIDE;
     const useCaching = cacheable && !isFixture && !promptOverride;

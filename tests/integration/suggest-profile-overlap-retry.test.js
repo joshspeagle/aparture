@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs/promises';
 import handler, {
+  OVERLAP_RETRY_HINT,
   suggestedProfileJsonSchema as perHunkJsonSchema,
 } from '../../pages/api/suggest-profile.js';
 import { hashInput } from '../../lib/llm/hash.js';
@@ -74,10 +75,7 @@ describe('suggest-profile — overlap retry (fixture mode)', () => {
     const templatePath = path.resolve(process.cwd(), 'prompts', 'suggest-profile.md');
     const template = await fs.readFile(templatePath, 'utf8');
     firstPrompt = renderSuggestPrompt(template, { profile: PROFILE, events: FEEDBACK });
-    // Retry hint (must match the hint emitted by the route).
-    retryPrompt =
-      firstPrompt +
-      '\n\nYour previous response had overlapping or unanchored changes. Produce strictly non-overlapping atomic changes whose anchors appear verbatim in the current profile.';
+    retryPrompt = firstPrompt + OVERLAP_RETRY_HINT;
 
     // Fixture 1: first response returns overlapping changes (triggers retry).
     await seedFixture({

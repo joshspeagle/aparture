@@ -38,7 +38,7 @@ From top to bottom, the briefing view stacks the header, executive summary, them
 
 ### Header
 
-Directly beneath the date, a single metadata line reports the number of papers in focus, the total number of papers screened, the estimated reading time, and the claims-check status (_claims checked_, _claims check flagged N claims_, or _claims check did not run_). When claims are flagged or the check did not run, the status renders in amber so that you see the audit state before reading the prose.
+Directly beneath the date, a single metadata line reports the number of papers in focus, the total number of papers screened, the estimated reading time, and the claims-check status (_claims checked_, _claims check flagged N claims_, or _claims check did not run_). When claims are flagged or the check did not run, the status renders in amber so that you see the audit state before reading the prose. Clicking it opens the flagged claims below the briefing.
 
 ### Executive summary
 
@@ -61,7 +61,7 @@ Each theme contains one or more paper cards summarizing individual papers with e
 | Part                 | What it shows                                                                                                                                                                                                           |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Score badge**      | A 0.0–10.0 relevance score (to one decimal place), highlighted more prominently at 9.0+ (see [how scoring works](/concepts/pipeline#stage-3-score-abstracts))                                                           |
-| **Title + arXiv ID** | Hyperlinked to the paper's arXiv abstract page                                                                                                                                                                          |
+| **Title + arXiv ID** | Hyperlinked to the paper's arXiv abstract page. _abstract only_ or _text only_ after the links marks a paper that the pipeline did not read as a full PDF                                                               |
 | **Links**            | abstract · PDF · HTML · alphaXiv: direct links to the arXiv abstract page, the PDF, arXiv's HTML rendering (when available), and the alphaXiv discussion page                                                           |
 | **One-line pitch**   | A 15–25 word italic pitch stating the paper's core thesis or contribution in a single sentence                                                                                                                          |
 | **Why it matters**   | A 2–4 sentence paragraph connecting the paper to your research profile and any feedback signals you recorded during the run                                                                                             |
@@ -99,19 +99,19 @@ Below the briefing body sit the hallucination audit and the generation provenanc
 
 ### Hallucination audit
 
-Immediately after synthesis, Aparture issues a second call on the `briefingModel` to audit every factual claim in the briefing against the untruncated abstracts and Stage 4 full reports of the cited papers. The audit result renders as a verdict badge accompanied by a _"flagged claim(s) · click to view"_ toggle when any claims are questioned:
+Immediately after synthesis, Aparture issues a second call on the `briefingModel` to audit every factual claim in the briefing against the untruncated abstracts and Stage 4 full reports of the cited papers. The verdict follows from the claims that the auditor lists, and both appear in <span class="ui-action">Generation details</span>:
 
-| Verdict                                     | Meaning                                                                                                                          |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| <span class="verdict is-yes">NO</span>      | No unsupported claims were detected; factual statements trace back to the abstracts and Stage 4 full reports.                    |
-| <span class="verdict is-maybe">MAYBE</span> | Uncertain verification; some claims represent plausible inferences or strict paraphrases that warrant skimming the flagged list. |
-| <span class="verdict is-no">YES</span>      | Unsupported claims were found; inspect the flagged claims list before relying on the briefing prose.                             |
+| Verdict                                     | Meaning                                                                                                                                                                                 |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <span class="verdict is-yes">NO</span>      | No unsupported claims were detected; factual statements trace back to the abstracts and Stage 4 full reports.                                                                           |
+| <span class="verdict is-maybe">MAYBE</span> | Uncertain verification; some claims represent plausible inferences or strict paraphrases that warrant skimming the flagged list, or the auditor reported a problem and listed no claim. |
+| <span class="verdict is-no">YES</span>      | Unsupported claims were found; inspect the flagged claims list before relying on the briefing prose.                                                                                    |
 
 If the audit API call fails, Aparture retries it once. If the second attempt also fails, the briefing is saved as unaudited: the header displays _claims check did not run_, and the Generation details panel records the error message. An unaudited briefing never displays a passing badge.
 
-When `briefingRetryOnYes` (enabled by default) or `briefingRetryOnMaybe` (disabled by default) is active in Settings, Aparture automatically re-runs synthesis once with a prompt hint listing the flagged claims, then audits the second draft. When a retry occurs, the verdict badge appends `(after retry)` to indicate that you are reading the re-synthesized second pass.
+When `briefingRetryOnYes` (enabled by default) or `briefingRetryOnMaybe` (disabled by default) is active in Settings, Aparture sends the first draft back to the writer once with the flagged claims and the auditor's objections, audits the second draft, and keeps whichever draft has the better audit. The verdict badge appends `(after retry)` when you are reading the second draft, and a line below the badge says why when you are reading the first.
 
-Expanding the flagged-claims list shows the exact quoted excerpt from the briefing, the cited `arxivId`, and the auditor's specific objection, allowing you to distinguish genuine fabrications from strict paraphrasing notices.
+The flagged-claims list shows the exact quoted excerpt from the briefing, the cited `arxivId`, and the auditor's specific objection, allowing you to distinguish genuine fabrications from strict paraphrasing notices.
 
 ::: warning When to worry
 A <span class="verdict is-no">YES</span> verdict attached to a headline claim in the executive summary warrants checking the underlying paper report directly, because the executive summary guides which PDFs you open. A <span class="verdict is-maybe">MAYBE</span> verdict on a secondary methodological phrasing is typically benign.

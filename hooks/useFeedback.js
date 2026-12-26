@@ -6,7 +6,8 @@ import {
   isPendingFeedback,
   isTestFeedback,
 } from '../lib/profile/feedbackStatus.js';
-import { useAnalyzerStore } from '../stores/analyzerStore.js';
+import { runKey } from '../lib/analyzer/runInfo.js';
+import { makeId } from '../lib/makeId.js';
 import { useSharedStorage } from './useSharedStorage.js';
 
 const FEEDBACK_STORE = {
@@ -22,33 +23,12 @@ const FEEDBACK_STORE = {
   },
 };
 
-function makeId() {
-  if (typeof window !== 'undefined' && window.crypto && window.crypto.randomUUID) {
-    return window.crypto.randomUUID();
-  }
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-}
-
-// --- Test-run feedback ---
-// A Dry Run reacts to mock LLM output (random verdicts and scores,
-// placeholder summaries) and a Minimal Test to hard-coded test papers, so
-// feedback given while either is running must not steer the real profile.
-// Every event created during one is stamped `testMode: true`; the Suggest
-// dialog, the "new" counts and real briefings skip it (lib/profile/
-// feedbackStatus.js isTestFeedback). Callers that know they are acting on
-// test artifacts after the run has ended (e.g. a post-run verdict click on
-// a dry run's filter buckets) pass `testMode: true` explicitly.
-function testRunActive() {
-  const testState = useAnalyzerStore.getState().testState;
-  return Boolean(testState?.dryRunInProgress || testState?.minimalTestInProgress);
-}
-
-function resolveTestMode(explicit) {
-  return explicit === true || testRunActive();
-}
-
-function withTestFlag(event, testMode) {
-  return testMode ? { ...event, testMode: true } : event;
+// The run an event belongs to. The caller copies `runId`, `briefingDate` and
+// `testMode` from the results or the briefing that the reader reacted to
+// (lib/analyzer/runInfo.js). Feedback on test results is marked `testMode`,
+// which keeps it out of suggestions and real briefings (feedbackStatus.js).
+function runFields({ runId, testMode }) {
+  return { ...(runId ? { runId } : {}), ...(testMode === true ? { testMode: true } : {}) };
 }
 
 // Latest-wins replacement (stars/dismisses, scoped notes, overrides) only
@@ -82,27 +62,25 @@ export function buildReactionIndex(events = [], testMode = false) {
 // The single star/dismiss event literal — both the toggling (addStar/
 // addDismiss) and non-toggling (ensureStar/ensureDismiss) paths build their
 // replacement event here.
-function makeReactionEvent(type, paper, testMode) {
-  return withTestFlag(
-    {
-      id: makeId(),
-      type,
-      arxivId: paper.arxivId,
-      paperTitle: paper.paperTitle,
-      quickSummary: paper.quickSummary,
-      score: paper.score,
-      timestamp: Date.now(),
-      briefingDate: paper.briefingDate,
-    },
-    testMode
-  );
+function makeReactionEvent(type, paper) {
+  return {
+    id: makeId(),
+    type,
+    arxivId: paper.arxivId,
+    paperTitle: paper.paperTitle,
+    quickSummary: paper.quickSummary,
+    score: paper.score,
+    timestamp: Date.now(),
+    briefingDate: paper.briefingDate,
+    ...runFields(paper),
+  };
 }
 
 export function useFeedback() {
   const [events, updateEvents] = useSharedStorage(FEEDBACK_STORE);
 
   const replaceStarOrDismiss = useCallback(
-    (arxivId, testMode, buildNext) => {
+    ({ arxivId, testMode }, buildNext) => {
       updateEvents((prev) => {
         const isReaction = (e) =>
           (e.type === 'star' || e.type === 'dismiss') &&
@@ -123,11 +101,9 @@ export function useFeedback() {
 
   const toggleReaction = useCallback(
     (type, paper) => {
-      const testMode = resolveTestMode(paper.testMode);
-      replaceStarOrDismiss(paper.arxivId, testMode, (existing) => {
-        if (existing?.type === type) return null;
-        return makeReactionEvent(type, paper, testMode);
-      });
+      replaceStarOrDismiss(paper, (existing) =>
+        existing?.type === type ? null : makeReactionEvent(type, paper)
+      );
     },
     [replaceStarOrDismiss]
   );
@@ -145,11 +121,9 @@ export function useFeedback() {
   // (latest-wins, like addStar).
   const ensureReaction = useCallback(
     (type, paper) => {
-      const testMode = resolveTestMode(paper.testMode);
-      replaceStarOrDismiss(paper.arxivId, testMode, (existing) => {
-        if (existing?.type === type) return existing; // already in the desired state
-        return makeReactionEvent(type, paper, testMode);
-      });
+      replaceStarOrDismiss(paper, (existing) =>
+        existing?.type === type ? existing : makeReactionEvent(type, paper)
+      );
     },
     [replaceStarOrDismiss]
   );
@@ -157,51 +131,59 @@ export function useFeedback() {
   const ensureStar = useCallback((paper) => ensureReaction('star', paper), [ensureReaction]);
   const ensureDismiss = useCallback((paper) => ensureReaction('dismiss', paper), [ensureReaction]);
 
+  // Undo at the score-review gate: takes back a star or dismissal that this run
+  // recorded. One from an earlier run stays.
+  const withdrawReaction = useCallback(
+    (type, paper) => {
+      replaceStarOrDismiss(paper, (existing) =>
+        existing?.type === type && existing.runId && existing.runId === paper.runId
+          ? null
+          : existing
+      );
+    },
+    [replaceStarOrDismiss]
+  );
+
   const addPaperComment = useCallback(
     (paper, text) => {
-      const testMode = resolveTestMode(paper.testMode);
-      updateEvents((prev) => {
-        const event = withTestFlag(
-          {
-            id: makeId(),
-            type: 'paper-comment',
-            arxivId: paper.arxivId,
-            paperTitle: paper.paperTitle,
-            quickSummary: paper.quickSummary,
-            score: paper.score,
-            text,
-            timestamp: Date.now(),
-            briefingDate: paper.briefingDate,
-          },
-          testMode
-        );
-        return [...prev, event];
-      });
+      updateEvents((prev) => [
+        ...prev,
+        {
+          id: makeId(),
+          type: 'paper-comment',
+          arxivId: paper.arxivId,
+          paperTitle: paper.paperTitle,
+          quickSummary: paper.quickSummary,
+          score: paper.score,
+          text,
+          timestamp: Date.now(),
+          briefingDate: paper.briefingDate,
+          ...runFields(paper),
+        },
+      ]);
     },
     [updateEvents]
   );
 
   // options.origin: where the comment was written. 'pre-briefing' marks the
   // Gate 3 note, which briefingClient also sends to the briefing writer as an
-  // editorial instruction for that day's briefing.
+  // editorial instruction for that run. options.runId and options.testMode: see
+  // runFields.
   const addGeneralComment = useCallback(
     (text, briefingDate, briefingId, options = {}) => {
-      const testMode = resolveTestMode(options?.testMode);
-      updateEvents((prev) => {
-        const event = withTestFlag(
-          {
-            id: makeId(),
-            type: 'general-comment',
-            text,
-            timestamp: Date.now(),
-            briefingDate,
-            ...(briefingId ? { briefingId } : {}),
-            ...(typeof options?.origin === 'string' ? { origin: options.origin } : {}),
-          },
-          testMode
-        );
-        return [...prev, event];
-      });
+      updateEvents((prev) => [
+        ...prev,
+        {
+          id: makeId(),
+          type: 'general-comment',
+          text,
+          timestamp: Date.now(),
+          briefingDate,
+          ...(briefingId ? { briefingId } : {}),
+          ...(typeof options.origin === 'string' ? { origin: options.origin } : {}),
+          ...runFields(options),
+        },
+      ]);
     },
     [updateEvents]
   );
@@ -211,7 +193,7 @@ export function useFeedback() {
   // too broad for the filter" signal. Recorded when the pill is CLICKED
   // (App.setFilterVerdict) — they used to be diffed out of the buckets when
   // scoring started, which silently dropped every override made after a
-  // run. Latest-wins per (paper, run day): re-clicking replaces the event,
+  // run. Latest-wins per (paper, run): re-clicking replaces the event,
   // and moving a paper back to the filter's own verdict removes it.
   // Verdicts outside YES/MAYBE/NO are refused outright, so mock or corrupt
   // data (the dry run's old `verdict: 123`) can never become feedback.
@@ -219,13 +201,12 @@ export function useFeedback() {
     (paper) => {
       if (!paper?.arxivId) return;
       if (!isFilterVerdict(paper.originalVerdict) || !isFilterVerdict(paper.newVerdict)) return;
-      const testMode = resolveTestMode(paper.testMode);
       updateEvents((prev) => {
         const sameKey = (e) =>
           e.type === 'filter-override' &&
           e.arxivId === paper.arxivId &&
-          e.briefingDate === paper.briefingDate &&
-          samePartition(e, testMode);
+          runKey(e) === runKey(paper) &&
+          samePartition(e, paper.testMode);
         const existing = prev.filter(sameKey);
         if (paper.originalVerdict === paper.newVerdict) {
           return existing.length === 0 ? prev : prev.filter((e) => !sameKey(e));
@@ -237,21 +218,19 @@ export function useFeedback() {
         ) {
           return prev; // already recorded exactly this override
         }
-        const event = withTestFlag(
-          {
-            id: makeId(),
-            type: 'filter-override',
-            arxivId: paper.arxivId,
-            paperTitle: paper.paperTitle,
-            summary: paper.summary ?? '',
-            justification: paper.justification ?? '',
-            originalVerdict: paper.originalVerdict,
-            newVerdict: paper.newVerdict,
-            timestamp: Date.now(),
-            briefingDate: paper.briefingDate,
-          },
-          testMode
-        );
+        const event = {
+          id: makeId(),
+          type: 'filter-override',
+          arxivId: paper.arxivId,
+          paperTitle: paper.paperTitle,
+          summary: paper.summary ?? '',
+          justification: paper.justification ?? '',
+          originalVerdict: paper.originalVerdict,
+          newVerdict: paper.newVerdict,
+          timestamp: Date.now(),
+          briefingDate: paper.briefingDate,
+          ...runFields(paper),
+        };
         // Dropping every same-key event also folds duplicates left by the
         // old append-only logger into the single latest one.
         return [...prev.filter((e) => !sameKey(e)), event];
@@ -260,38 +239,29 @@ export function useFeedback() {
     [updateEvents]
   );
 
+  // Latest-wins per scope and run.
   const addScopedFeedback = useCallback(
-    ({ scope, text, briefingDate, testMode: explicit }) => {
+    ({ scope, text, briefingDate, runId, testMode }) => {
       if (!text || !text.trim()) return;
-      const testMode = resolveTestMode(explicit);
-      updateEvents((prev) => {
-        const dedupeKey =
-          scope.kind === 'bucket'
-            ? `bucket:${scope.bucket}:${briefingDate}`
-            : `${scope.kind}:${briefingDate}`;
-        const matches = (e) => {
-          if (e.type !== 'scoped-feedback') return false;
-          if (!samePartition(e, testMode)) return false;
-          const k =
-            e.scope.kind === 'bucket'
-              ? `bucket:${e.scope.bucket}:${e.briefingDate}`
-              : `${e.scope.kind}:${e.briefingDate}`;
-          return k === dedupeKey;
-        };
-        const filtered = prev.filter((e) => !matches(e));
-        const event = withTestFlag(
-          {
-            id: makeId(),
-            type: 'scoped-feedback',
-            scope,
-            text: text.trim(),
-            timestamp: Date.now(),
-            briefingDate,
-          },
-          testMode
-        );
-        return [...filtered, event];
-      });
+      const run = { runId, briefingDate };
+      const replaced = (e) =>
+        e.type === 'scoped-feedback' &&
+        e.scope.kind === scope.kind &&
+        e.scope.bucket === scope.bucket &&
+        runKey(e) === runKey(run) &&
+        samePartition(e, testMode);
+      updateEvents((prev) => [
+        ...prev.filter((e) => !replaced(e)),
+        {
+          id: makeId(),
+          type: 'scoped-feedback',
+          scope,
+          text: text.trim(),
+          timestamp: Date.now(),
+          briefingDate,
+          ...runFields({ runId, testMode }),
+        },
+      ]);
     },
     [updateEvents]
   );
@@ -300,9 +270,8 @@ export function useFeedback() {
   // Latest-wins per (briefingDate, questionId); tapping the chosen answer
   // again takes it back. The answer reaches suggest-profile as evidence.
   const recordAnswer = useCallback(
-    ({ questionId, question, answer, evidence = [], briefingDate, testMode: explicit }) => {
+    ({ questionId, question, answer, evidence = [], briefingDate, runId, testMode }) => {
       if (!questionId || !answer) return;
-      const testMode = resolveTestMode(explicit);
       updateEvents((prev) => {
         // Question ids are only q1/q2, so the text is part of the key: two
         // briefings on one day each ask their own q1.
@@ -318,19 +287,17 @@ export function useFeedback() {
           ? filtered
           : [
               ...filtered,
-              withTestFlag(
-                {
-                  id: makeId(),
-                  type: 'answer',
-                  questionId,
-                  question,
-                  answer,
-                  evidence,
-                  timestamp: Date.now(),
-                  briefingDate,
-                },
-                testMode
-              ),
+              {
+                id: makeId(),
+                type: 'answer',
+                questionId,
+                question,
+                answer,
+                evidence,
+                timestamp: Date.now(),
+                briefingDate,
+                ...runFields({ runId, testMode }),
+              },
             ];
       });
     },
@@ -362,7 +329,7 @@ export function useFeedback() {
         if (!isEditableFeedback(target) || target.text === trimmed) return prev;
         return prev.map((e) => {
           if (e.id !== id) return e;
-          const { incorporatedAt: _reconsider, ...rest } = e;
+          const { incorporatedAt: _reconsider, reopened: _undone, ...rest } = e;
           return { ...rest, text: trimmed, editedAt: Date.now() };
         });
       });
@@ -400,19 +367,25 @@ export function useFeedback() {
     [updateEvents]
   );
 
-  // Reverting to the profile revision created at `since` undoes every change
-  // made at or after it, so the events those changes incorporated become
-  // pending again.
-  const reopenIncorporatedSince = useCallback(
-    (since) => {
-      if (!Number.isFinite(since)) return;
+  // A revert undoes the profile revisions created at `undone`. The events they
+  // incorporated become pending again, and remember it in `reopened`. When one
+  // of those revisions was itself a revert, the events that it reopened are
+  // incorporated again, unless the change that used them is undone too.
+  const undoIncorporation = useCallback(
+    (undone, at = Date.now()) => {
+      const isUndone = new Set(undone);
       updateEvents((prev) => {
         let changed = false;
         const next = prev.map((e) => {
-          if (!e.incorporatedAt || e.incorporatedAt < since) return e;
+          const { incorporatedAt, reopened, ...rest } = e;
+          if (incorporatedAt && !isUndone.has(incorporatedAt)) return e;
+          if (reopened && isUndone.has(reopened.at) && !isUndone.has(reopened.incorporatedAt)) {
+            changed = true;
+            return { ...rest, incorporatedAt: reopened.incorporatedAt };
+          }
+          if (!incorporatedAt) return e;
           changed = true;
-          const { incorporatedAt: _reopened, ...rest } = e;
-          return rest;
+          return { ...rest, reopened: { at, incorporatedAt } };
         });
         return changed ? next : prev;
       });
@@ -438,6 +411,7 @@ export function useFeedback() {
       addDismiss,
       ensureStar,
       ensureDismiss,
+      withdrawReaction,
       addPaperComment,
       addGeneralComment,
       recordFilterOverride,
@@ -447,7 +421,7 @@ export function useFeedback() {
       updateEventText,
       clearTestEvents,
       markIncorporated,
-      reopenIncorporatedSince,
+      undoIncorporation,
       getNewSince,
     }),
     [
@@ -456,6 +430,7 @@ export function useFeedback() {
       addDismiss,
       ensureStar,
       ensureDismiss,
+      withdrawReaction,
       addPaperComment,
       addGeneralComment,
       recordFilterOverride,
@@ -465,7 +440,7 @@ export function useFeedback() {
       updateEventText,
       clearTestEvents,
       markIncorporated,
-      reopenIncorporatedSince,
+      undoIncorporation,
       getNewSince,
     ]
   );

@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { openModelRequest } from '../../lib/llm/modelRequest.js';
+import { renderTemplate } from '../../lib/llm/renderTemplate.js';
 import { checkRoutePassword, resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
 import { MODEL_REGISTRY } from '../../utils/models.js';
 
@@ -49,13 +50,14 @@ export default async function handler(req, res) {
     const templatePath = path.resolve(process.cwd(), 'prompts', 'analyze-pdf-quick.md');
     const template = await fs.readFile(templatePath, 'utf8');
 
-    const fullPrompt = template
-      .replaceAll('{{title}}', () => paper.title ?? '')
-      .replaceAll('{{authors}}', () => (paper.authors ?? []).join(', '))
-      .replaceAll('{{arxivId}}', () => paper.arxivId)
-      .replaceAll('{{fullReport}}', () => fullReport)
-      .replaceAll('{{abstract}}', () => paper.abstract ?? '')
-      .replaceAll('{{scoringJustification}}', () => paper.scoringJustification ?? '');
+    const fullPrompt = renderTemplate(template, {
+      title: paper.title,
+      authors: (paper.authors ?? []).join(', '),
+      arxivId: paper.arxivId,
+      fullReport,
+      abstract: paper.abstract,
+      scoringJustification: paper.scoringJustification,
+    });
 
     // The stable cache prefix is the template text before the first per-paper
     // placeholder ({{title}}). The variable tail is the rendered paper content.

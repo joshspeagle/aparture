@@ -1,9 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import {
-  MAX_EVALUATED_IDS,
-  proposalGate,
-  rememberEvaluated,
-} from '../../../lib/profile/autoProposals.js';
+import { proposalGate, rememberEvaluated } from '../../../lib/profile/autoProposals.js';
 import { runProposalRound } from '../../../lib/profile/runProposalRound.js';
 
 let n = 0;
@@ -47,12 +43,12 @@ describe('proposalGate', () => {
 });
 
 describe('rememberEvaluated', () => {
-  it('keeps the newest ids, without duplicates, up to the bound', () => {
-    expect(rememberEvaluated(['a', 'b'], ['b', 'c'])).toEqual(['a', 'b', 'c']);
-    const many = Array.from({ length: MAX_EVALUATED_IDS + 5 }, (_, i) => `x${i}`);
-    const out = rememberEvaluated([], many);
-    expect(out).toHaveLength(MAX_EVALUATED_IDS);
-    expect(out.at(-1)).toBe(many.at(-1));
+  it('adds ids once and forgets those that are no longer pending', () => {
+    expect(rememberEvaluated(['a', 'b', 'used'], ['b', 'c'], ['a', 'b', 'c'])).toEqual([
+      'a',
+      'b',
+      'c',
+    ]);
   });
 });
 
@@ -104,7 +100,97 @@ describe('runProposalRound', () => {
     expect(args.autoProposals.recordRound).toHaveBeenCalledWith({
       pending: null,
       evaluatedIds: [events[0].id],
+      pendingIds: [events[0].id],
     });
+  });
+
+  it('sends all pending feedback, also what an earlier round weighed', async () => {
+    const fetchImpl = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ changes: [], noteChanges: [] }),
+    }));
+    const earlier = [1, 2, 3, 4].map((d) => ev('dismiss', `d${d}`));
+    const later = [5, 6, 7, 8].map((d) => ev('dismiss', `d${d}`));
+    const args = base();
+    args.autoProposals.evaluatedIds = earlier.map((e) => e.id);
+    const pendingFeedback = [...earlier, ...later.slice(0, 3)];
+    expect((await runProposalRound({ ...args, pendingFeedback, fetchImpl })).ran).toBe(false);
+    await runProposalRound({ ...args, pendingFeedback: [...earlier, ...later], fetchImpl });
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body).feedback).toHaveLength(8);
+  });
+
+  it('stops asking about uncited stars, however many there are', async () => {
+    const fetchImpl = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ changes: [], noteChanges: [] }),
+    }));
+    const pendingFeedback = Array.from({ length: 1100 }, (_, i) => ({
+      ...ev('star', `d${i % 5}`),
+      id: `s${i}`,
+      timestamp: i,
+    }));
+    const args = base();
+    args.autoProposals.recordRound = ({ evaluatedIds, pendingIds }) => {
+      args.autoProposals.evaluatedIds = rememberEvaluated(
+        args.autoProposals.evaluatedIds,
+        evaluatedIds,
+        pendingIds
+      );
+    };
+    for (let briefing = 0; briefing < 15; briefing += 1) {
+      await runProposalRound({ ...args, pendingFeedback, fetchImpl });
+    }
+    expect(fetchImpl).toHaveBeenCalledTimes(11);
+  });
+
+  it('sends every comment beyond the cap once, and then asks no more', async () => {
+    const fetchImpl = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ changes: [], noteChanges: [] }),
+    }));
+    const pendingFeedback = Array.from({ length: 40 }, (_, i) => ({
+      ...ev('paper-comment', `d${i % 5}`),
+      id: `c${i}`,
+      timestamp: i,
+    }));
+    const args = base();
+    args.autoProposals.recordRound = ({ evaluatedIds, pendingIds }) => {
+      args.autoProposals.evaluatedIds = rememberEvaluated(
+        args.autoProposals.evaluatedIds,
+        evaluatedIds,
+        pendingIds
+      );
+    };
+    for (let briefing = 0; briefing < 6; briefing += 1) {
+      await runProposalRound({ ...args, pendingFeedback, fetchImpl });
+    }
+    const ids = (from, to) => pendingFeedback.slice(from, to).map((e) => e.id);
+    const sent = fetchImpl.mock.calls.map(([, init]) =>
+      JSON.parse(init.body).feedback.map((e) => e.id)
+    );
+    expect(sent).toHaveLength(2);
+    expect(sent[0].sort()).toEqual(ids(10, 40).sort());
+    // The ten that were left out, and the newest of the others.
+    expect(sent[1].sort()).toEqual([...ids(0, 10), ...ids(20, 40)].sort());
+  });
+
+  it('sends the briefings of the ten newest general comments alone', async () => {
+    const fetchImpl = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ changes: [], noteChanges: [] }),
+    }));
+    const pendingFeedback = Array.from({ length: 12 }, (_, i) => ({
+      ...ev('general-comment', `d${i}`),
+      timestamp: i,
+      briefingId: `b${i}`,
+    }));
+    const loadBriefing = vi.fn(async (id) => ({ id, date: 'd', briefing: {} }));
+    await runProposalRound({ ...base(), pendingFeedback, loadBriefing, fetchImpl });
+    const body = JSON.parse(fetchImpl.mock.calls[0][1].body);
+    expect(body.feedback).toHaveLength(12);
+    expect(Object.keys(body.briefings)).toEqual(
+      [11, 10, 9, 8, 7, 6, 5, 4, 3, 2].map((i) => `b${i}`)
+    );
   });
 
   it('makes no call when the gate stays shut', async () => {

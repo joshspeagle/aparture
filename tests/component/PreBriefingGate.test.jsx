@@ -32,6 +32,23 @@ describe('PreBriefingGate', () => {
     expect(onContinue).toHaveBeenCalled();
   });
 
+  it('lists the notes that the briefing writer receives when there are too many', () => {
+    render(<PreBriefingGate {...base} results={{ allAnalyzedPapers: [], finalRanking: [] }} />);
+    for (let i = 1; i <= 6; i++) {
+      fireEvent.click(screen.getByRole('button', { name: '+ Add a comment' }));
+      fireEvent.change(screen.getByLabelText('General comment'), {
+        target: { value: `note ${i}` },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    }
+    const saved = screen.getByTestId('pre-briefing-saved-notes');
+    expect(saved).toHaveTextContent(
+      'Sent to the briefing writer with this run (the latest 5 notes)'
+    );
+    expect(saved).toHaveTextContent('note 6');
+    expect(saved).not.toHaveTextContent('note 1');
+  });
+
   it('Skip fires onSkipRemainingGates', () => {
     const onSkip = vi.fn();
     render(

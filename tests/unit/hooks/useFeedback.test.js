@@ -1,17 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useFeedback } from '../../../hooks/useFeedback.js';
-import { useAnalyzerStore, initialState } from '../../../stores/analyzerStore.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
-  useAnalyzerStore.setState(initialState());
 });
 
 describe('test-run feedback is tagged and kept out of suggestions (P0-2)', () => {
   beforeEach(() => {
     window.localStorage.clear();
-    useAnalyzerStore.setState(initialState());
   });
 
   const paper = {
@@ -22,43 +19,29 @@ describe('test-run feedback is tagged and kept out of suggestions (P0-2)', () =>
     briefingDate: '2026-10-17',
   };
 
-  const setTestState = (patch) =>
-    useAnalyzerStore.setState({
-      testState: { ...useAnalyzerStore.getState().testState, ...patch },
-    });
+  const testPaper = { ...paper, testMode: true };
 
-  it('stamps testMode on every event type created while a Dry Run is running', () => {
-    setTestState({ dryRunInProgress: true });
+  it('keeps the test flag and the run ID on every event type', () => {
+    const run = { briefingDate: '2026-10-17', runId: 'r1', testMode: true };
     const { result } = renderHook(() => useFeedback());
     act(() => {
-      result.current.addStar(paper);
-      result.current.addPaperComment({ ...paper, arxivId: '2610.00002' }, 'looks great');
-      result.current.addGeneralComment('lead with the flows cluster', '2026-10-17');
+      result.current.addStar({ ...paper, ...run });
+      result.current.ensureDismiss({ ...paper, ...run, arxivId: '2610.00004' });
+      result.current.addPaperComment({ ...paper, ...run, arxivId: '2610.00002' }, 'looks great');
+      result.current.addGeneralComment('lead with the flows cluster', '2026-10-17', undefined, run);
       result.current.recordFilterOverride({
         arxivId: '2610.00003',
         originalVerdict: 'NO',
         newVerdict: 'YES',
-        briefingDate: '2026-10-17',
+        ...run,
       });
-      result.current.addScopedFeedback({
-        scope: { kind: 'score-review' },
-        text: 'too lenient',
-        briefingDate: '2026-10-17',
-      });
+      result.current.addScopedFeedback({ scope: { kind: 'run' }, text: 'too narrow', ...run });
+      result.current.recordAnswer({ questionId: 'q1', question: 'Q?', answer: 'Yes', ...run });
     });
-    expect(result.current.events).toHaveLength(5);
-    result.current.events.forEach((e) => expect(e.testMode).toBe(true));
+    expect(result.current.events).toHaveLength(7);
+    for (const e of result.current.events) expect(e).toMatchObject({ testMode: true, runId: 'r1' });
     // None of it reaches the Suggest dialog.
     expect(result.current.getNewSince(0)).toEqual([]);
-  });
-
-  it('tags Minimal Test feedback the same way', () => {
-    setTestState({ minimalTestInProgress: true });
-    const { result } = renderHook(() => useFeedback());
-    act(() => {
-      result.current.ensureStar(paper);
-    });
-    expect(result.current.events[0].testMode).toBe(true);
   });
 
   it('leaves real-run feedback untagged and honours an explicit testMode flag', () => {
@@ -79,12 +62,11 @@ describe('test-run feedback is tagged and kept out of suggestions (P0-2)', () =>
     act(() => {
       result.current.addDismiss(paper); // real
     });
-    setTestState({ dryRunInProgress: true });
     act(() => {
-      result.current.addStar(paper); // test: must not flip the real dismiss
+      result.current.addStar(testPaper); // test: must not flip the real dismiss
     });
     act(() => {
-      result.current.addDismiss(paper); // test: must not toggle the real dismiss off
+      result.current.addDismiss(testPaper); // test: must not toggle the real dismiss off
     });
     const real = result.current.events.filter((e) => !e.testMode);
     expect(real).toHaveLength(1);
@@ -113,9 +95,8 @@ describe('test-run feedback is tagged and kept out of suggestions (P0-2)', () =>
     act(() => {
       result.current.addScopedFeedback(note('real run note'));
     });
-    setTestState({ dryRunInProgress: true });
     act(() => {
-      result.current.addScopedFeedback(note('dry-run note'));
+      result.current.addScopedFeedback({ ...note('dry-run note'), testMode: true });
     });
     expect(result.current.events).toHaveLength(2);
     expect(result.current.events.find((e) => !e.testMode).text).toBe('real run note');
@@ -138,9 +119,8 @@ describe('test-run feedback is tagged and kept out of suggestions (P0-2)', () =>
     act(() => {
       result.current.addStar(paper); // real
     });
-    setTestState({ dryRunInProgress: true });
     act(() => {
-      result.current.addPaperComment(paper, 'test-run comment');
+      result.current.addPaperComment(testPaper, 'test-run comment');
     });
     act(() => {
       result.current.clearTestEvents();
@@ -330,18 +310,32 @@ describe('per-event incorporation (P1-4)', () => {
     expect(result.current.events[0].incorporatedAt).toBe(1000);
   });
 
-  it('reopenIncorporatedSince re-opens events incorporated at or after a reverted revision', () => {
+  it('a revert reopens the events of the undone revisions, and undoing it restores them', () => {
     seed([
       ev('early', 10, { incorporatedAt: 500 }),
       ev('reverted', 20, { incorporatedAt: 1000 }),
       ev('later', 30, { incorporatedAt: 1500 }),
     ]);
     const { result } = renderHook(() => useFeedback());
-    act(() => {
-      result.current.reopenIncorporatedSince(1000);
-    });
-    expect(result.current.getNewSince(0).map((e) => e.id)).toEqual(['reverted', 'later']);
-    expect(result.current.events.find((e) => e.id === 'early').incorporatedAt).toBe(500);
+    const pending = () => result.current.getNewSince(0).map((e) => e.id);
+    act(() => result.current.undoIncorporation([1000, 1500], 2000));
+    expect(pending()).toEqual(['reverted', 'later']);
+    // 'later' is used by a new change, and then the revert at 2000 is undone.
+    act(() => result.current.markIncorporated(['later'], 2500));
+    act(() => result.current.undoIncorporation([2000, 2500], 3000));
+    expect(result.current.events.map((e) => e.incorporatedAt)).toEqual([500, 1000, 1500]);
+    // Undoing the undo reopens them again.
+    act(() => result.current.undoIncorporation([1000, 1500, 2000, 2500, 3000], 4000));
+    expect(pending()).toEqual(['reverted', 'later']);
+  });
+
+  it('a comment reworded after a revert stays pending when the revert is undone', () => {
+    seed([ev('note', 10, { type: 'paper-comment', text: 'old', incorporatedAt: 1000 })]);
+    const { result } = renderHook(() => useFeedback());
+    act(() => result.current.undoIncorporation([1000], 2000));
+    act(() => result.current.updateEventText('note', 'new wording'));
+    act(() => result.current.undoIncorporation([2000], 3000));
+    expect(result.current.getNewSince(0)).toHaveLength(1);
   });
 
   it('the legacy cutoff still labels pre-upgrade events as incorporated', () => {
@@ -813,7 +807,6 @@ describe('recordFilterOverride — click-time, latest-wins, validated (P0-2 / P1
 describe("recordAnswer — answers to the editor's questions", () => {
   beforeEach(() => {
     window.localStorage.clear();
-    useAnalyzerStore.setState(initialState());
   });
 
   const answer = (value) => ({

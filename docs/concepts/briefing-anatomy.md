@@ -145,22 +145,24 @@ Every synthesized briefing passes through deterministic validation in `lib/synth
 **Automatic corrections** (applied silently in code and listed in the API response):
 
 - Every card's `title` and `score` are overwritten with the ground-truth values from the input paper object.
+- An `arXiv:` prefix or a version suffix on a card's or theme's `arxivId` is removed.
+- Each card receives the paper's read status. The card displays _abstract only_ or _text only_ when the PDF was not read in full.
 - Duplicate cards and duplicate `arxivId` entries within a single theme are deduplicated.
 
 **Validation rejections** (trigger a single LLM repair call with the explicit error list):
 
 - Any card or `themes.paperIds` entry cites an `arxivId` outside the input list.
-- Any prose field (executive summary, theme titles or arguments, pitches, or `whyMatters` paragraphs) cites an `arxivId` outside the input list.
+- Any prose field (executive summary, theme titles or arguments, pitches, or `whyMatters` paragraphs) cites an arXiv ID (old or new style) or a DOI that is neither in the input list nor in the text of an input paper. A number with the shape of an ID, such as a wavelength, passes when a paper states it or a unit follows it.
 - Any non-dismissed input paper (or any starred paper) is missing a card in `papers`.
 - Any card is omitted from all themes, or a theme references an `arxivId` that has no card.
 
-**Deterministic salvage** (applied in code if the LLM repair call fails or still violates a rule):
+**Deterministic salvage** (applied in code if the LLM repair call fails or still violates a rule, to whichever of the two drafts needs fewer fallback cards):
 
 - Cards referencing unknown `arxivId`s are removed.
 - Any omitted non-dismissed paper receives a fallback card whose pitch states _"Added by Aparture: the briefing model left this paper out"_.
 - Theme references lacking a matching card are removed, along with any themes left empty.
 - Cards that no theme lists are grouped under a fallback **Other papers** theme for the current final round.
-- Unverified `arxivId` strings inside prose are replaced with _[unverified arXiv ID removed]_.
+- Unverified arXiv IDs and DOIs inside prose are replaced with _[unverified arXiv ID removed]_ and _[unverified DOI removed]_.
 
 **Post-validation hallucination audit**: Once structural validation succeeds, `/api/check-briefing` audits all factual claims in the briefing against the untruncated abstracts and Stage 4 full reports, optionally triggering one synthesis retry when unsupported claims are flagged (see [The pipeline → The hallucination-retry loop](/concepts/pipeline#the-hallucination-retry-loop)). If the audit call itself fails twice, the briefing is saved as unaudited with the error recorded in `generationMetadata.hallucinationCheckError` and _claims check did not run_ shown in the header.
 

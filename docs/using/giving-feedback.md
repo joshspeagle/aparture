@@ -52,7 +52,7 @@ A general comment records profile-level guidance in the Feedback panel beneath a
 
 - **Direct research intent**: Captures shifts in direction such as _"I'm shifting focus to Bayesian methods"_ or _"stop recommending vision-only papers"_.
 - **Briefing-level reaction**: Reaches the refinement flow paired with the executive summary, theme titles, and pitches of the briefing you were viewing.
-- **At Gate 3 (pre-briefing)**: Acts immediately as an editorial instruction for the current synthesis run (for example, _"Lead with the diffusion-models cluster"_) and is simultaneously saved as a general comment for future profile refinement.
+- **At Gate 3 (pre-briefing)**: Acts immediately as an editorial instruction for the current synthesis run (for example, _"Lead with the diffusion-models cluster"_) and is simultaneously saved for future profile refinement, where it is listed as an instruction for one day's briefing.
 
 </div>
 
@@ -77,7 +77,7 @@ Scoped feedback attaches a free-text observation to a filter bucket, a scoring r
 - **score-review**: Records an observation in the Gate 2 _"feedback on this scoring round"_ field about the score distribution or batch calibration.
 - **run**: Records a run-wide observation beneath the briefing, distinct from a profile-level general comment.
 
-Each scoped note is deduplicated by `scope + briefingDate` using latest-wins semantics, so entering a second `score-review` note on the same run replaces the first. In the refinement prompt, these notes appear under dedicated date-grouped headings so the model can act on run-level patterns.
+Each scoped note belongs to one scope and one run with latest-wins semantics, so entering a second `score-review` note on the same run replaces the first, and a second run on the same day keeps its own notes. In the refinement prompt, these notes appear under dedicated date-grouped headings so the model can act on run-level patterns.
 
 </div>
 
@@ -129,11 +129,11 @@ General comments pass to the refinement flow paired with the summary metadata of
 
 ## How the different types behave
 
-Stars, dismissals, and filter overrides behave as stateful toggles where only the final state per paper is active. If you star a paper, unstar it, and star it again, the refinement flow receives a single active star for that `arxivId`.
+Stars, dismissals, and filter overrides behave as stateful toggles where only the final state per paper is active. If you star a paper, unstar it, and star it again, the refinement flow receives a single active star for that `arxivId`. Undoing a star or dismissal at Gate 2 takes back the event that this run recorded and leaves one from an earlier run in place.
 
 Paper comments and general comments are append-only entries. Adding a second comment on the same paper or briefing preserves both entries in chronological order so that evolving notes (such as _"interesting method"_ followed by _"but the evaluation is thin"_) both reach the refinement prompt.
 
-Answers to editor questions and scoped feedback notes (`bucket`, `score-review`, and `run`) use latest-wins replacement per question or per `scope + briefingDate` key, ensuring that your most recent assessment of a stage or question supersedes earlier drafts from the same run.
+Answers to editor questions and scoped feedback notes (`bucket`, `score-review`, and `run`) use latest-wins replacement per question or per scope and run, ensuring that your most recent assessment of a stage or question supersedes earlier drafts from the same run.
 
 ::: tip Practical consequence
 You can toggle stars, dismissals, and filter overrides freely because only their final state is sent to the refinement prompt. Write paper comments and general comments with specific rationales because each saved comment persists as an independent signal.
@@ -141,11 +141,11 @@ You can toggle stars, dismissals, and filter overrides freely because only their
 
 ### Feedback from test runs
 
-Feedback recorded during a Dry Run or Minimal API Test, or on a test-mode briefing, is tagged automatically as test feedback. Because test runs use mock data or fixed verification papers, test feedback is isolated from production briefings and never enters the profile refinement prompt. The Feedback panel groups test events separately with a one-click clear action.
+Feedback on the results or the briefing of a Dry Run or Minimal API Test is tagged automatically as test feedback, also after the test has ended or the page was reloaded. Because test runs use mock data or fixed verification papers, test feedback is isolated from production briefings and never enters the profile refinement prompt. The Feedback panel groups test events separately with a one-click clear action.
 
 ### Pending and incorporated
 
-Every production feedback event has a status of either **pending** (not yet reflected in your profile) or **incorporated**. An event transitions to incorporated only when the refinement flow proposes a profile or editorial-note diff whose rationale cites that event and you accept that diff. Events that you uncheck before generating suggestions, events tied only to rejected diffs, and all events from a _"no clear change"_ round remain pending so that future refinement calls can combine them with newer signals. Reverting your profile to an earlier revision automatically returns any feedback incorporated since that revision back to pending status (see [Refining over time](/using/refining-over-time#which-feedback-counts-as-used)).
+Every production feedback event has a status of either **pending** (not yet reflected in your profile) or **incorporated**. An event transitions to incorporated only when the refinement flow proposes a profile or editorial-note diff that names that event as its evidence and you accept that diff. Events that you uncheck before generating suggestions, events tied only to rejected diffs, and all events from a _"no clear change"_ round remain pending so that future refinement calls can combine them with newer signals. Reverting your profile to an earlier revision automatically returns any feedback incorporated since that revision back to pending status (see [Refining over time](/using/refining-over-time#which-feedback-counts-as-used)).
 
 ## Reviewing your feedback: the Feedback panel
 
@@ -163,7 +163,7 @@ Clicking <span class="ui-action">+ Add a comment</span> in the Feedback panel op
 
 The filter bar narrows the timeline by event type, incorporation status, and date range:
 
-- **Type**: Filter by all types, stars, dismissals, comments, overrides, or scoped notes (`bucket`, `score-review`, and `run`).
+- **Type**: Filter by all types, stars, dismissals, comments, overrides, scoped notes (`bucket`, `score-review`, and `run`), or answers.
 - **Not yet incorporated**: Toggle to display only pending events.
 - **Date range**: Filter to all time or the past 7, 14, or 30 days.
 
@@ -171,7 +171,7 @@ The filter bar narrows the timeline by event type, incorporation status, and dat
 
 Below the filter bar, the chronological timeline lists feedback events from newest to oldest across up to three sections: **Not yet incorporated**, **Incorporated into your profile**, and **From test runs (N) · not used for suggestions** (collapsed by default, with <span class="ui-action">Show</span> and <span class="ui-action">Clear test feedback</span> controls).
 
-Each timeline row shows the timestamp, the feedback type icon (`★`, `⊘`, `💬`, `💭`, `⇄`, `📋`, or `✓`), and either the paper title, score, and briefing date (for paper-scoped events) or the note text (for general and scoped events). Every row includes a <span class="ui-action">delete</span> action with a confirmation prompt, and text entries (`paper-comment`, `general-comment`, and scoped notes) also include an <span class="ui-action">edit</span> action. Editing an already-incorporated comment marks it _· edited_ and resets its status to pending so the updated wording is evaluated on the next refinement pass.
+Each timeline row shows the timestamp, the feedback type icon (`★`, `⊘`, `💬`, `💭`, `⇄`, `📋`, or `✓`), and either the paper title, score, and briefing date (for paper-scoped events) or the note text (for general and scoped events), or the question and your answer. Every row includes a <span class="ui-action">delete</span> action with a confirmation prompt, and text entries (`paper-comment`, `general-comment`, and scoped notes) also include an <span class="ui-action">edit</span> action. Editing an already-incorporated comment marks it _· edited_ and resets its status to pending so the updated wording is evaluated on the next refinement pass.
 
 Scanning the timeline helps you review recent reactions and spot recurring relevance patterns across runs, such as repeatedly dismissing papers from a tangential subfield.
 

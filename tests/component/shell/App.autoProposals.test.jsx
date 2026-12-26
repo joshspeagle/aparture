@@ -72,7 +72,7 @@ afterEach(() => {
   useAnalyzerStore.setState(initialState());
 });
 
-async function saveBriefing(testMode) {
+async function saveBriefing(testMode, minimalTest = false) {
   render(<App />);
   await waitFor(() => expect(useAnalyzerStore.getState().reactContext.seenPapersReady).toBe(true));
   await act(async () => {
@@ -81,6 +81,7 @@ async function saveBriefing(testMode) {
       { executiveSummary: 'x', themes: [], papers: [] },
       {
         testMode,
+        minimalTest,
       }
     );
   });
@@ -91,16 +92,19 @@ const stored = () => JSON.parse(window.localStorage.getItem('aparture-auto-propo
 describe('App — automatic proposals', () => {
   it('a real briefing with a pending answer prepares proposals', async () => {
     await saveBriefing(false);
-    await waitFor(() => expect(stored()?.pending).toBeTruthy());
+    await waitFor(() => expect(stored()?.pending).toHaveLength(1));
     expect(suggestCalls).toBe(1);
-    expect(stored().pending.response.noteChanges[0].note.text).toBe(
+    expect(stored().pending[0].response.noteChanges[0].note.text).toBe(
       'Flow-matching papers count as core.'
     );
     expect(stored().evaluatedIds).toEqual(['ans-1']);
   });
 
-  it('a test briefing never asks', async () => {
-    await saveBriefing(true);
+  it.each([
+    ['dry-run', true, false],
+    ['Minimal API Test', false, true],
+  ])('a %s briefing never asks', async (_, testMode, minimalTest) => {
+    await saveBriefing(testMode, minimalTest);
     await new Promise((r) => setTimeout(r, 50));
     expect(suggestCalls).toBe(0);
     expect(stored()).toBeNull();
