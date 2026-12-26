@@ -1,0 +1,50 @@
+# Reading a paper in full
+
+Get the text with `python3 scripts/aparture.py text --run RUN ID ID ID`. It saves arXiv's HTML version as `RUN/text/ID.txt`, with a list of figures in `RUN/text/ID.json`. When a paper has no HTML version it saves the PDF. Read it with your own PDF tool, and save its text as `RUN/text/ID.txt` if the script could not. The script waits 15 seconds between papers, as arXiv's site asks, so fetch every paper with one command before helpers start to read.
+
+Without internet access for scripts, open `https://arxiv.org/html/ID` in the browser and read the page to the end of the conclusions.
+
+Abstracts often overstate how general a result is. Read the introduction for the claim, the methods for what was done, the results for the evidence, and the discussion for what the authors concede. Then ask what the authors left out: the comparison that is missing, the case where the method fails, the assumption that the experiments don't meet. When a result can be checked with a short calculation, do it.
+
+Write one file for each paper, `RUN/notes/ID.md`. The briefing is written from it, and the page shows it to a reader who opens "Full notes".
+
+```markdown
+---
+read: full
+source: script
+version: v2
+minutes: 30
+---
+
+### Setup
+
+One sentence on what the method measures or decides, then the notation, then the main equation:
+
+$$z = \mathbf{w}\cdot\mathbf{x}$$
+
+A sentence that says what every symbol is, and one that says what the equation does.
+
+### Results
+
+- Each result with its number, and with the data and the setting it belongs to.
+
+### Limits
+
+What the authors concede, then what you noticed. Mark your own calculations with "I".
+
+The sentence of the paper that carries the claim or its limit:
+
+> Copied exactly, at least 40 characters long.
+```
+
+- **`read`:** `full`, `part` or `abstract`. With `part`, the notes say what was not read, and the page says so beside the authors.
+- **`source`:** `script` when the text was saved to a file, `browser` when you read it on a page. Code cannot check a quote from a browser, so find it on the page again after you write it down.
+- **`minutes`:** how long a careful reading of the main text would take.
+- **`html: no`:** add this line when a paper that you read in a browser has no HTML version, so that the page leaves out the link.
+- **Length:** 400 to 700 words. Headings can change to fit the paper.
+- **Symbols:** write mathematics in TeX between dollar signs.
+- **Quotes:** at least one, copied with its punctuation, from the main text where possible. A quote with little mathematics is easier to match.
+- **Numbers:** write down every number that the briefing could use, with its unit and its place in the paper. `build` stops when a paper's entry has a number that is in neither its notes, its text nor its abstract. The headline, the opening, the themes and the captions may use all notes and the abstracts of the papers on the page. A rounded number passes, such as "about 8,000" for 8,192 or "1.2 million" for 1,234,567. A result of your own calculation has to be in the notes.
+- **Figure:** note which figure of the paper shows something that a sentence cannot, or the table rows or formula that a new drawing would need.
+
+Leave out a claim when you cannot find the passage that supports it. Never describe a paper as read when you saw its abstract alone.

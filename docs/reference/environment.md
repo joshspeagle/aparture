@@ -71,7 +71,7 @@ A random passphrase of 12 or more characters is well suited for a single-user lo
 
 The API routes also refuse requests that a page on another website sends through your browser. The server compares the browser's `Sec-Fetch-Site` header, or its `Origin` and `Host` headers, and answers `403` when they show another site. `POST`, `PUT`, and `PATCH` requests must have the `application/json` content type. Scripts that send neither header need the password alone. The comparison cannot recognize a site whose domain name has been pointed at your computer (DNS rebinding), and there the password is the only protection. A reverse proxy must forward the original `Host` or set `X-Forwarded-Host` when it serves the app over plain HTTP.
 
-When the headless runner (`node bin/aparture.mjs`, documented in [Running as an agent skill](/add-ons/agent-skill)) invokes the arXiv proxy routes in-process and `ACCESS_PASSWORD` is unset, it generates a random in-memory password for its own process automatically.
+When the headless runner (`node bin/aparture.mjs`, documented in [The headless runner](/add-ons/headless-runner)) invokes the arXiv proxy routes in-process and `ACCESS_PASSWORD` is unset, it generates a random in-memory password for its own process automatically.
 
 ## API keys (at least one required)
 
@@ -244,5 +244,6 @@ Follow these formatting rules when editing `.env.local` to avoid parsing errors:
 - [API keys hub](/getting-started/api-keys): Provider comparison and cost estimates.
 - [Install](/getting-started/install): Node.js installation and creating `.env.local`.
 - [Verify setup](/getting-started/verify-setup): Zero-cost and end-to-end setup checks.
-- [Running as an agent skill](/add-ons/agent-skill): Headless execution via `SKILL.md`, `node bin/aparture.mjs`, and `$APARTURE_STATE`.
+- [Running as an agent skill](/add-ons/agent-skill): The skill reads none of these variables. Its settings are in `config.json` in its memory folder.
+- [The headless runner](/add-ons/headless-runner): The commands of `node bin/aparture.mjs`.
 - [Troubleshooting](/reference/troubleshooting): Diagnosing `.env.local` and authentication errors.

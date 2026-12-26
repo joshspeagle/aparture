@@ -1,0 +1,1542 @@
+#!/usr/bin/env python3
+"""Fetch arXiv papers, check a briefing against them, and build its page.
+
+Commands:
+    fetch      Get every paper announced since the last briefing.
+    shortlist  Check that every paper is graded and list the best ones.
+    text       Save the full text of papers.
+    related    Show earlier papers close to papers of this run.
+    build      Check the briefing and write the page.
+    save       Save the finished run in the reader's memory folder.
+    react      Save the reactions that the page's button wrote.
+    apply      Make the profile edit that the reader accepted.
+
+The memory folder is described in FORMAT.md. `memory.py find` searches it.
+
+Needs Python 3.10 or later and no other packages.
+"""
+
+import argparse
+import base64
+import http.client
+import io
+import json
+import random
+import re
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import unicodedata
+import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+from email.utils import parsedate_to_datetime
+from html.parser import HTMLParser
+from pathlib import Path
+
+import memory
+import recall
+
+USER_AGENT = "aparture-skill/0.1 (arXiv reading assistant)"
+OAI_URL = "https://oaipmh.arxiv.org/oai"
+API_WAIT_S = 3.5  # arXiv asks for at most one request every three seconds.
+PAGE_WAIT_S = 15.0  # The crawl delay in arxiv.org's robots.txt.
+TIMEOUT_S = 90
+RETRIES = 3
+MAX_PAUSE_S = 120
+
+GROUP_SIZE = 40
+EARLIER_IN_GROUPS = 2  # Earlier papers printed under each abstract.
+SHORTLIST_SIZE = 60
+SHORTLIST_MIN_FIT = 3.0
+FIRST_LOOKBACK_DAYS = 7  # Holds at least one announcement, also over holidays.
+MAX_CATCH_UP_DAYS = 30
+SEEN_DAYS = 90
+MAX_HOLD_DAYS = 30  # arXiv's moderators can hold a paper for weeks.
+MIN_QUOTE_CHARS = 40
+MAX_FIGURE_BYTES = 2_000_000
+SHORT_TEXT_WORDS = 1000
+MAX_AUTHORS = 30
+EDITABLE_FILES = ("profile.md", "learned.md")
+
+PHYSICS_ARCHIVES = {"astro-ph", "cond-mat", "gr-qc", "hep-ex", "hep-lat", "hep-ph", "hep-th"}
+PHYSICS_ARCHIVES |= {"math-ph", "nlin", "nucl-ex", "nucl-th", "physics", "quant-ph"}
+FLAT_ARCHIVES = {"cs", "econ", "eess", "math", "q-bio", "q-fin", "stat"}
+MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
+# May 14, 2026; May 14; 14 May 2026; May 2026; 2026-05-14.
+SPOKEN_DATE = rf"\b(?:\d{{1,2}} )?(?:{MONTHS})(?: \d{{1,2}}\b(?!,\d))?(?:,? \d{{4}}\b)?|\b\d{{4}}-\d\d-\d\d\b"
+NEW_ID = re.compile(r"(?<![\d.])\d{4}\.\d{4,5}(?!\d)")
+SKILL_DIR = Path(__file__).resolve().parent.parent
+
+
+class ApartureError(Exception):
+    """A problem that the message explains to whoever runs the command."""
+
+
+class ExpiredToken(Exception):
+    """arXiv no longer accepts the token for the next page of records."""
+
+
+# --- The memory folder and the run folder -----------------------------------
+
+
+def read_memory(folder):
+    """Reads the reader's settings from the memory folder.
+
+    Args:
+        folder: Path of the memory folder (see FORMAT.md).
+
+    Returns:
+        A dict with the folder, the categories, the last announcement date
+        that was covered (None before the first briefing), and the reader's own
+        page template.
+    """
+    folder = Path(folder)
+    config = load_json(folder / "config.json")
+    if config.get("format") != memory.FORMAT:
+        raise ApartureError(
+            f"{folder} is not a memory folder of this version, so it was left alone. "
+            "Make a new one, as `Setting up` in rules/memory.md says."
+        )
+    categories = config.get("categories") or []
+    for category in categories:
+        archive, _, subject = category.partition(".")
+        if archive not in PHYSICS_ARCHIVES | FLAT_ARCHIVES or not re.fullmatch(r"[A-Za-z-]*", subject):
+            raise ApartureError(f"{category!r} in config.json is not an arXiv category.")
+    runs = [load_json(folder / "runs" / name / "run.json") for name in memory.finished_runs(folder)]
+    dates = [run["coveredThrough"] for run in runs if run.get("coveredThrough")]
+    if not (folder / "profile.md").exists():
+        raise ApartureError(f"{folder} has no profile.md. Set the memory folder up first.")
+    return {
+        "folder": folder,
+        "categories": categories,
+        "covered": date.fromisoformat(max(dates)) if dates else None,
+        "template": config.get("pageTemplate"),
+    }
+
+
+def remembered(folder):
+    """The earlier papers that the reader was shown or reacted to.
+
+    Returns:
+        Records for `recall`, whose `status` says what happened to the paper.
+        A paper that was screened out without a reaction says nothing about the
+        reader, so it is left out.
+    """
+    records = []
+    for paper in memory.find(Path(folder), []):
+        if not (paper["shown"] or paper["reactions"]):
+            continue
+        status = "in a briefing" if paper["shown"] else "not in a briefing"
+        marks = [memory.show_reaction(event) for event in paper["reactions"]]
+        records.append({**paper, "date": paper["run"][:10], "status": "; ".join([status, *marks])})
+    return records
+
+
+def load_json(path):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        raise ApartureError(f"{path} does not exist yet.") from None
+    except ValueError as error:
+        raise ApartureError(f"{path} is not valid JSON: {error}") from None
+
+
+def load_day(run):
+    """Joins the files in RUN/papers into one description of the day.
+
+    Returns:
+        A dict with from, through, categories, papers by number, `complete`
+        (the categories that were read on every date), and `pages`: the first
+        and last date that each file covers. The script reads all dates up to
+        its last one, so its files start at "".
+    """
+    parts = [load_json(path) for path in sorted(Path(run, "papers").glob("*.json"))]
+    if not parts:
+        raise ApartureError(f"{Path(run, 'papers')} holds no papers yet.")
+    papers = {}
+    for paper in (paper for part in parts for paper in part["papers"]):
+        if not paper.get("id") or not paper.get("title"):
+            raise ApartureError(f"A paper in {Path(run, 'papers')} has no id or no title: {paper}")
+        if not papers.get(paper["id"], {}).get("abstract"):
+            papers[paper["id"]] = paper
+    read, dates = {}, {part["through"] for part in parts}
+    for part in parts:
+        for category in part["categories"]:
+            read.setdefault(category, set()).update(d for d in dates if part["from"] <= d <= part["through"])
+    return {
+        "from": min(part["from"] for part in parts),
+        "through": max(dates),
+        "categories": list(read),
+        "complete": [category for category in read if read[category] == dates],
+        "pages": [
+            (part["from"] if part.get("source") == "browser" else "", part["through"]) for part in parts
+        ],
+        "papers": papers,
+    }
+
+
+def unread_dates(day, covered):
+    """Finds the weekdays for which a browser read no category.
+
+    A page without entries, as on a holiday, has a file too.
+
+    Args:
+        day: What `load_day` returned.
+        covered: The last date that an earlier run covered, or None.
+    """
+    first, last = date.fromisoformat(day["from"]), date.fromisoformat(day["through"])
+    if covered:
+        # `fetch` counts its limit from the day of the run, up to three days after the last page.
+        oldest = last - timedelta(days=MAX_CATCH_UP_DAYS - 3)
+        first = min(first, max(covered + timedelta(days=1), oldest))
+    span = [first + timedelta(days=n) for n in range((last - first).days + 1)]
+    weekdays = [each.isoformat() for each in span if each.weekday() < 5]
+    return [each for each in weekdays if not any(start <= each <= end for start, end in day["pages"])]
+
+
+def save_json(path, value):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+# --- Requests to arXiv ------------------------------------------------------
+
+
+class Client:
+    """Sends one request at a time, with a pause before each repeat visit."""
+
+    def __init__(self):
+        self._last = None
+
+    def get(self, url, wait_s):
+        for attempt in range(RETRIES + 1):
+            if self._last is not None:
+                time.sleep(max(0.0, self._last + wait_s - time.monotonic()))
+            request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            pause = 10 * 3**attempt
+            try:
+                with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:
+                    return response.read()
+            except urllib.error.HTTPError as error:
+                if error.code == 404:
+                    raise
+                if error.code not in (429, 500, 502, 503, 504) or attempt == RETRIES:
+                    raise ApartureError(
+                        f"arXiv answered {error.code}. Try later, or use a browser (rules/coverage.md)."
+                    ) from None
+                asked = error.headers.get("Retry-After", "")
+                pause = int(asked) if asked.isdigit() else pause
+                if pause > MAX_PAUSE_S:
+                    raise ApartureError(
+                        f"arXiv asks to wait {pause} s. Run the command again after that."
+                    ) from None
+                problem = f"arXiv answered {error.code}"
+            except (OSError, http.client.HTTPException) as error:
+                reason = getattr(error, "reason", error)
+                passing = (TimeoutError, socket.timeout, ConnectionError, http.client.HTTPException)
+                if not isinstance(reason, passing) or attempt == RETRIES:
+                    raise ApartureError(
+                        f"Scripts cannot reach {urllib.parse.urlsplit(url).netloc} here "
+                        f"({reason}). Use a browser, as rules/coverage.md describes."
+                    ) from None
+                problem = f"The connection failed ({reason})"
+            finally:
+                self._last = time.monotonic()
+            print(f"{problem}. Waiting {pause} s.")
+            time.sleep(pause)
+        raise AssertionError("unreachable")
+
+
+# --- Coverage ---------------------------------------------------------------
+
+
+def oai_set(category):
+    """Returns arXiv's bulk-record set for a category, such as astro-ph.GA."""
+    archive, _, subject = category.partition(".")
+    group = archive if archive in FLAT_ARCHIVES else "physics"
+    return ":".join(part for part in (group, archive, subject) if part)
+
+
+def parse_records(xml_bytes):
+    """Reads one page of arXivRaw records.
+
+    Returns:
+        The papers on the page, and the token of the next page or "". There
+        are none when arXiv answers that no record matched.
+
+    Raises:
+        ApartureError: If this is no answer to the request, such as an error
+            page.
+    """
+    try:
+        root = ET.fromstring(re.sub(rb"[\x00-\x08\x0b\x0c\x0e-\x1f]", b"", xml_bytes))
+    except ET.ParseError as error:
+        raise ApartureError(f"arXiv's answer could not be read ({error}). Try again later.") from None
+
+    def local(element):
+        return element.tag.rpartition("}")[2]
+
+    kinds = set(map(local, root.iter()))
+    if not kinds & {"ListRecords", "error"}:
+        raise ApartureError("arXiv answered with something other than records. Try again later.")
+    for element in root.iter():
+        if local(element) == "error" and element.get("code") == "badResumptionToken":
+            raise ExpiredToken
+        if local(element) == "error" and element.get("code") != "noRecordsMatch":
+            raise ApartureError(f"arXiv refused the request: {(element.text or '').strip()}")
+
+    papers, token = [], ""
+    for element in root.iter():
+        if local(element) == "resumptionToken":
+            token = (element.text or "").strip()
+        if local(element) != "record":
+            continue
+        fields, versions, stamp = {}, [], None
+        for child in element.iter():
+            name = local(child)
+            if name == "datestamp":
+                stamp = child.text.strip()
+            elif name == "version":
+                sent = next(c.text for c in child if local(c) == "date")
+                versions.append(parsedate_to_datetime(sent).date())
+            elif name in ("id", "title", "authors", "abstract", "categories", "comments", "license"):
+                fields[name] = " ".join(plain_accents(child.text or "").split())
+        if not fields.get("id") or not versions:
+            continue  # A deleted record has no metadata.
+        papers.append(
+            {
+                "id": fields["id"],
+                "title": fields.get("title", ""),
+                "authors": split_authors(fields.get("authors", "")),
+                "abstract": fields.get("abstract", ""),
+                "categories": fields.get("categories", "").split(),
+                "comments": fields.get("comments", ""),
+                "license": fields.get("license", ""),
+                "announced": stamp,
+                "submitted": min(versions).isoformat(),
+                "versions": len(versions),
+            }
+        )
+    return papers, token
+
+
+ACCENTS = {'"': "\u0308", "'": "\u0301", "`": "\u0300", "^": "\u0302", "~": "\u0303", "=": "\u0304"}
+ACCENTS |= {
+    ".": "\u0307",
+    "c": "\u0327",
+    "v": "\u030c",
+    "u": "\u0306",
+    "H": "\u030b",
+    "r": "\u030a",
+    "k": "\u0328",
+}
+LETTERS = {"ss": "ß", "o": "ø", "O": "Ø", "l": "ł", "L": "Ł", "ae": "æ", "AE": "Æ", "aa": "å", "AA": "Å"}
+
+
+def plain_accents(value):
+    """Turns TeX accents, such as Schr\\"odinger, into letters."""
+
+    def accent(match):
+        letter = (match.group(2) or match.group(3)).lstrip("\\")
+        return unicodedata.normalize("NFC", letter + ACCENTS[match.group(1)])
+
+    value = re.sub(r"""\\(["'`^~=.])\s*(?:\{(\\?[A-Za-z])\}|(\\?[A-Za-z]))""", accent, value)
+    value = re.sub(r"\\([cvuHrk])(?:\s*\{(\\?[A-Za-z])\}|\s+([A-Za-z]))", accent, value)
+    value = re.sub(r"\{?\\i(?![A-Za-z])\s?\}?", "\u0131", value)
+    return re.sub(r"\{?\\(ss|ae|AE|aa|AA|[oOlL])(?![A-Za-z])\s?\}?", lambda m: LETTERS[m.group(1)], value)
+
+
+def split_authors(text):
+    """Splits an author string and drops affiliations in parentheses."""
+    depth, kept = 0, []
+    for char in text:
+        depth += (char == "(") - (char == ")")
+        if depth == 0 and char != ")":
+            kept.append(char)
+    names = []
+    for name in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+", "".join(kept)):
+        name = " ".join(name.split())
+        if names and re.fullmatch(r"(Jr|Sr)\.?|II|III|IV", name):
+            names[-1] += f", {name}"
+        elif name:
+            names.append(name)
+    return names
+
+
+def id_key(paper_id):
+    """Orders identifiers by submission. Old-style identifiers come first."""
+    match = re.fullmatch(r"(\d{4})\.(\d{4,5})", paper_id)
+    return (int(match.group(1)), int(match.group(2))) if match else (0, 0)
+
+
+def select_new(papers, covered, known_ids=frozenset(), *, screened=False):
+    """Keeps the papers announced since the last briefing and drops revisions.
+
+    arXiv numbers papers in the order of submission, so a paper numbered above
+    every paper of the earlier announcements is new. A lower number with a
+    single version is a paper that moderators held, a late cross-list, or a
+    corrected record. It is kept and marked as late.
+
+    Args:
+        papers: Records from a harvest that starts before `covered`.
+        covered: Date of the last announcement that is left out.
+        known_ids: Identifiers that earlier runs screened.
+        screened: Whether an earlier run stopped at `covered`. Then papers
+            that arXiv added to that date afterwards count as new too.
+
+    Returns:
+        The new papers, and the changed records that were left out.
+    """
+    before = [p["id"] for p in papers if date.fromisoformat(p["announced"]) <= covered]
+    ours = [i for i in before if i in known_ids] if screened else []
+    boundary = max(map(id_key, ours or before), default=None)
+    new, left_out = [], []
+    for paper in sorted(papers, key=lambda p: id_key(p["id"])):
+        announced = date.fromisoformat(paper["announced"])
+        submitted = date.fromisoformat(paper["submitted"])
+        if boundary is None:
+            fresh = announced > covered and submitted >= covered - timedelta(days=4)
+        else:
+            fresh = id_key(paper["id"]) > boundary and (announced > covered or bool(ours))
+        added = bool(ours) and announced == covered and paper["versions"] == 1
+        held = paper["versions"] == 1 and submitted >= announced - timedelta(days=MAX_HOLD_DAYS)
+        if paper["id"] in known_ids or not (fresh or added or announced > covered):
+            continue
+        if fresh:
+            new.append(paper)
+        elif held:
+            new.append({**paper, "late": True})
+        else:
+            left_out.append({key: paper[key] for key in ("id", "title", "submitted", "versions")})
+    return new, left_out
+
+
+def announcement_dates(papers, after):
+    """Finds the dates after `after` on which arXiv announced a batch.
+
+    A batch brings papers numbered above everything announced earlier. Other
+    dates, such as holidays, hold corrections to older records.
+    """
+    dates, highest = [], (0, 0)
+    for day in sorted({p["announced"] for p in papers}):
+        same_day = [p for p in papers if p["announced"] == day and p["versions"] == 1]
+        top = max((id_key(p["id"]) for p in same_day), default=(0, 0))
+        day = date.fromisoformat(day)
+        if top > highest and day.weekday() < 5 and day > after:
+            dates.append(day)
+        highest = max(highest, top)
+    return dates
+
+
+def harvest_category(client, category, start):
+    """Fetches the records of one category that changed since `start`."""
+    papers = {}
+    query = {
+        "verb": "ListRecords",
+        "metadataPrefix": "arXivRaw",
+        "set": oai_set(category),
+        "from": start.isoformat(),
+    }
+    while query:
+        page = client.get(f"{OAI_URL}?{urllib.parse.urlencode(query)}", API_WAIT_S)
+        found, token = parse_records(page)
+        papers.update((p["id"], p) for p in found)
+        query = {"verb": "ListRecords", "resumptionToken": token} if token else None
+    return papers
+
+
+def harvest(client, categories, start):
+    """Fetches every record of the categories that changed since `start`.
+
+    A quiet category has no records. A category that fails ends the command,
+    so that no run counts its papers as covered.
+    """
+    papers = {}
+    for category in categories:
+        try:
+            try:
+                found = harvest_category(client, category, start)
+            except ExpiredToken:  # Start the category again, once.
+                found = harvest_category(client, category, start)
+        except ExpiredToken:
+            raise ApartureError(f"arXiv stopped sending {category}. Try again later.") from None
+        except ApartureError as error:
+            raise ApartureError(f"{category}: {error}") from None
+        papers.update(found)
+        print(f"{category}: {len(found)} records", flush=True)
+    return list(papers.values())
+
+
+def fetch(args):
+    settings = read_memory(args.memory)
+    if not settings["categories"]:
+        raise ApartureError("config.json has no categories.")
+    today = datetime.now(timezone.utc).date()
+    oldest = today - timedelta(days=MAX_CATCH_UP_DAYS)
+    covered = settings["covered"]
+    known = frozenset(memory.seen(settings["folder"], SEEN_DAYS, today))
+    recent = today - timedelta(days=FIRST_LOOKBACK_DAYS)
+    newest_only = covered is None or (args.latest and covered < recent)
+    capped = not newest_only and covered < oldest
+    screened = not (newest_only or capped)
+    if not screened:
+        covered = oldest if capped else recent
+
+    # Records from before `covered` show where the earlier announcements ended.
+    records = harvest(Client(), settings["categories"], covered - timedelta(days=5))
+    dates = announcement_dates(records, covered)
+    if dates and (newest_only or args.latest):
+        covered = dates[-2] if len(dates) > 1 else dates[-1] - timedelta(days=1)
+        screened = False
+        dates = dates[-1:]
+    papers, left_out = select_new(records, covered, known, screened=screened)
+    if not papers:
+        print(f"No new papers since {covered}. There is nothing to screen.")
+        return
+    dates = dates or [covered]
+    write_run(args.run, papers, left_out, dates, settings)
+    print(f"{len(papers)} papers from {len(dates)} announcement(s), {dates[0]} to {dates[-1]}.")
+    if left_out:
+        print(f"{len(left_out)} changed records of older papers were left out. RUN/left-out.json lists them.")
+    if capped:
+        print(f"The gap is longer than {MAX_CATCH_UP_DAYS} days. Say in gaps what the briefing leaves out.")
+
+
+def write_run(run, papers, left_out, dates, settings):
+    """Writes the papers and the shuffled groups of abstracts.
+
+    Under each abstract stand the closest earlier papers with the reader's
+    reactions to them, so that whoever grades can use both.
+    """
+    run = Path(run)
+    (run / "run.json").unlink(missing_ok=True)  # New papers make a new run.
+    earlier = recall.Memory(remembered(settings["folder"]))
+
+    def context(paper):
+        found = earlier.similar(paper, limit=EARLIER_IN_GROUPS)
+        return "".join(f"\nEarlier: {recall.describe(record)}" for _, record in found)
+
+    save_json(
+        run / "papers" / "01.json",
+        {
+            "source": "script",
+            "from": dates[0].isoformat(),
+            "through": dates[-1].isoformat(),
+            "categories": settings["categories"],
+            "papers": papers,
+        },
+    )
+    save_json(run / "left-out.json", left_out)
+    shutil.rmtree(run / "groups", ignore_errors=True)
+    shuffled = papers[:]
+    random.Random(dates[-1].isoformat()).shuffle(shuffled)
+    count = max(1, round(len(shuffled) / GROUP_SIZE))
+    (run / "groups").mkdir(exist_ok=True)
+    for index in range(count):
+        blocks = [
+            f"## {p['id']}\n{p['title']}\n{short_authors(p)} | {' '.join(p['categories'])}"
+            f"{' | late: held, or listed again' if p.get('late') else ''}\n\n{p['abstract']}\n{context(p)}\n"
+            for p in shuffled[index::count]
+        ]
+        (run / "groups" / f"{index + 1:02d}.md").write_text("\n".join(blocks), encoding="utf-8")
+
+
+def author_total(paper):
+    """How many authors a paper has. A browser copies only the first ones."""
+    return max(int(paper.get("author_count") or 0), len(paper.get("authors", [])))
+
+
+def short_authors(paper):
+    authors, total = paper.get("authors", []), author_total(paper)
+    if total <= 3 and total == len(authors):
+        return ", ".join(authors)
+    named = authors[:2]
+    return f"{', '.join(named)} and {total - len(named)} others"
+
+
+# --- Grades -----------------------------------------------------------------
+
+
+def load_grades(run, paper_ids):
+    """Reads the grades and checks that every paper has one.
+
+    Returns:
+        A dict from paper number to (fit, strength, reason).
+    """
+    grades, problems = {}, []
+    for path in sorted(Path(run, "grades").glob("*.json")):
+        entries = load_json(path)
+        if not isinstance(entries, list):
+            problems.append(f"{path.name}: not a list")
+            continue
+        for entry in entries:
+            try:
+                paper_id, fit, strength, reason = entry
+                paper_id, fit, strength = str(paper_id), float(fit), float(strength)
+            except (TypeError, ValueError):
+                problems.append(f"{path.name}: {entry!r} is not [number, fit, strength, reason]")
+                continue
+            if paper_id not in paper_ids:
+                problems.append(f"{path.name}: {paper_id} is not one of today's papers")
+            if not (0 <= fit <= 10 and 0 <= strength <= 10):
+                problems.append(f"{path.name}: {paper_id} has a grade outside 0 to 10")
+            # Two categories can list one paper. The higher grade keeps it in play.
+            grades[paper_id] = max(grades.get(paper_id, (-1.0,)), (fit, strength, str(reason)))
+    problems += [f"{paper_id} has no grade" for paper_id in sorted(set(paper_ids) - set(grades))]
+    if problems:
+        raise ApartureError("The grades need corrections:\n- " + "\n- ".join(problems))
+    return grades
+
+
+def shortlist(args):
+    papers = load_day(args.run)["papers"]
+    grades = load_grades(args.run, papers)
+    best = [i for i in papers if grades[i][0] >= SHORTLIST_MIN_FIT]
+    best = sorted(best, key=lambda i: grades[i][:2], reverse=True)[:SHORTLIST_SIZE]
+    random.Random(len(papers)).shuffle(best)
+    print(f"All {len(papers)} papers are graded. The {len(best)} best fits, in random order:\n")
+    for paper_id in best:
+        fit, strength, reason = grades[paper_id]
+        print(f"{paper_id}  fit {fit:.1f}  strength {strength:.1f}  {papers[paper_id]['title']}")
+        print(f"    {reason}")
+
+
+# --- Full text --------------------------------------------------------------
+
+
+class PaperText(HTMLParser):
+    """Turns arXiv's HTML version of a paper into plain text and figures."""
+
+    SKIP = frozenset({"script", "style", "nav", "header", "footer", "button"})
+    BREAK = frozenset({"p", "div", "section", "h1", "h2", "h3", "h4", "h5", "h6", "li", "tr", "figure", "br"})
+
+    LEFT_OUT = re.compile(r"\bltx_(bibliography|note|page_footer)\b")
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts, self.figures = [], []
+        self._skipped, self._depth = None, 0  # The element that is left out, and its nesting.
+        self._open = []  # Figures that are open, innermost last.
+
+    def handle_starttag(self, tag, attrs):
+        attrs = {name: value or "" for name, value in attrs}
+        if self._skipped:
+            self._depth += tag == self._skipped
+            return
+        if tag == "math":
+            self._emit(f"${attrs.get('alttext', '')}$")
+        if tag == "math" or tag in self.SKIP or self.LEFT_OUT.search(attrs.get("class", "")):
+            self._skipped, self._depth = tag, 1
+            return
+        if tag in ("td", "th", "sup"):
+            self.parts.append("^" if tag == "sup" else " ")
+        if tag in self.BREAK:
+            self.parts.append("\n")
+        if tag == "figure":
+            self._open.append({"id": attrs.get("id", ""), "caption": "", "src": "", "in_caption": False})
+        elif tag == "figcaption" and self._open:
+            self._open[-1]["in_caption"] = True
+        elif tag == "img" and self._open and not self._open[-1]["src"]:
+            self._open[-1]["src"] = attrs.get("src", "")
+
+    def handle_endtag(self, tag):
+        if self._skipped:
+            self._depth -= tag == self._skipped
+            if self._depth == 0:
+                self._skipped = None
+            return
+        if tag in self.BREAK:
+            self.parts.append("\n")
+        if tag == "figcaption" and self._open:
+            self._open[-1]["in_caption"] = False
+        elif tag == "figure" and self._open:
+            figure = self._open.pop()
+            del figure["in_caption"]
+            figure["caption"] = " ".join(figure["caption"].split())
+            if self._open and not self._open[-1]["src"]:
+                self._open[-1]["src"] = figure["src"]  # The first panel stands for the whole figure.
+            if figure["src"] and figure["caption"]:
+                self.figures.append(figure)
+
+    def handle_data(self, data):
+        if not self._skipped:
+            self._emit(data)
+
+    def _emit(self, text):
+        self.parts.append(text)
+        if self._open and self._open[-1]["in_caption"]:
+            self._open[-1]["caption"] += text
+
+    def text(self):
+        lines = (" ".join(line.split()) for line in "".join(self.parts).split("\n"))
+        return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
+def text(args):
+    folder = Path(args.run, "text")
+    folder.mkdir(parents=True, exist_ok=True)
+    client = Client()
+    for paper_id in args.ids:
+        if not NEW_ID.fullmatch(paper_id):
+            raise ApartureError(f"{paper_id!r} is not a paper number such as 2612.00001.")
+        try:
+            page = client.get(f"https://arxiv.org/html/{paper_id}", PAGE_WAIT_S)
+        except urllib.error.HTTPError:  # 404: arXiv has no HTML version.
+            try:
+                save_pdf(client, paper_id, folder)
+            except urllib.error.HTTPError:
+                print(f"{paper_id}: arXiv has neither an HTML version nor a PDF. Check the number.")
+            continue
+        parser = PaperText()
+        parser.feed(page.decode("utf-8", "replace"))
+        parser.close()
+        words = len(parser.text().split())
+        (folder / f"{paper_id}.txt").write_text(parser.text(), encoding="utf-8")
+        save_json(folder / f"{paper_id}.json", parser.figures)
+        print(f"{paper_id}: {words} words, {len(parser.figures)} figures")
+        if words < SHORT_TEXT_WORDS:
+            print("    That is short for a paper. Compare it with the page before you rely on it.")
+
+
+def save_pdf(client, paper_id, folder):
+    pdf = folder / f"{paper_id}.pdf"
+    pdf.write_bytes(client.get(f"https://arxiv.org/pdf/{paper_id}", PAGE_WAIT_S))
+    command = ["pdftotext", str(pdf), str(pdf.with_suffix(".txt"))]
+    if shutil.which("pdftotext") and subprocess.run(command).returncode == 0:
+        print(f"{paper_id}: no HTML version. Saved the PDF and its text.")
+    else:
+        print(f"{paper_id}: no HTML version. Read {pdf} with your own tool, and save its text beside it.")
+
+
+# --- Checks -----------------------------------------------------------------
+
+
+SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
+QUOTE_MARKS = str.maketrans(
+    dict.fromkeys("\u2018\u2019\u201a\u2032", "'") | dict.fromkeys("\u201c\u201d\u201e\u2033", '"')
+)
+TEX_SYMBOLS = {
+    "pm": "±",
+    "times": "×",
+    "sim": "~",
+    "approx": "≈",
+    "leq": "≤",
+    "le": "≤",
+    "geq": "≥",
+    "ge": "≥",
+}
+TOKEN = re.compile(
+    r"(?<![\w)\]])-\s*\d+(?:[.,]\d+)*|\d+(?:[.,]\d+)*|[\u0370-\u03ff]|[^\W\d_\u0370-\u03ff]+|[^\w\s]|_"
+)
+
+
+def tokens(value):
+    """Splits text into numbers, words and symbols for comparison.
+
+    A PDF, a web page and a copy differ in quotation marks, dashes, spacing,
+    simple TeX and hyphens inside words, so those are unified. Numbers keep
+    their signs, and exponents keep a "^".
+    """
+
+    def symbol(match):
+        name = match.group(1)
+        size = "SMALL" if name.islower() else "CAPITAL"
+        try:
+            return unicodedata.lookup(f"GREEK {size} LETTER {name.upper()}")
+        except KeyError:
+            return TEX_SYMBOLS.get(name, match.group())
+
+    value = re.sub("[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+", lambda m: "^" + m.group().translate(SUPERSCRIPTS), value)
+    value = re.sub(r"\\([A-Za-z]+)", symbol, value)
+    value = unicodedata.normalize("NFKC", value).translate(QUOTE_MARKS).replace("\u223c", "~")
+    value = re.sub("[\u00ad${}]", "", value).replace("\u2014", " \u2014 ")
+    value = re.sub("[\u2010-\u2013\u2212]", "-", value)
+    value = re.sub(r"(?<=[^\W\d_])-\n?(?=[^\W\d_])", "", value)
+    value = re.sub(r"(?<![\w.,])\d{1,3}(?: \d{3})+(?!\d)", lambda m: m.group().replace(" ", ""), value)
+    return [re.sub(r"\s", "", token) for token in TOKEN.findall(value)]
+
+
+def contains(source, part):
+    """Whether the words and numbers of `part` stand in a row in `source`."""
+    text, wanted = tokens(source), tokens(part)
+    size = len(wanted)
+    return size > 0 and any(
+        text[i : i + size] == wanted and text[i - 1 : i] != ["^"] for i in range(len(text) - size + 1)
+    )
+
+
+def loose_title(value):
+    value = unicodedata.normalize("NFKD", value).lower()
+    return re.sub(r"[^a-z0-9]+", "", re.sub(r"\\[a-z]+", "", value))
+
+
+def read_notes(path):
+    """Reads the notes on one paper.
+
+    The file opens with a few `key: value` lines between two `---` lines. The
+    rest is the text that the page shows.
+    """
+    parts = re.split(r"^---\s*$", path.read_text(encoding="utf-8-sig"), maxsplit=2, flags=re.MULTILINE)
+    if len(parts) != 3 or parts[0].strip():
+        raise ApartureError(
+            f"{path.name} has to open with its `read` and `source` lines between two --- lines."
+        )
+    header = dict(re.findall(r"^(\w+):[ \t]*(.+?)[ \t]*$", parts[1], re.MULTILINE))
+    if header.get("read") not in ("full", "part", "abstract"):
+        raise ApartureError(f"{path.name} needs `read: full`, `read: part` or `read: abstract`.")
+    return {**header, "text": parts[2].strip()}
+
+
+def quotes_in(text):
+    """The quoted passages of a text: runs of lines that start with ">"."""
+    blocks = re.findall(r"(?:^>.*(?:\n|$))+", text, re.MULTILINE)
+    return [re.sub(r"^> ?", "", block, flags=re.MULTILINE).strip() for block in blocks]
+
+
+SCALES = {"thousand": 3, "million": 6, "billion": 9, "trillion": 12}
+SHORT_SCALES = {"k": 3, "K": 3, "M": 6, "B": 9}
+SMALL_NUMBERS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
+SMALL_NUMBERS += ["eleven", "twelve"]
+# A single digit counts as a result when one of these follows it.
+UNITS = {"%", "percent", "times", "×", "σ", "sigma", "point", "points", "solar", "dex", "mag", "mas", "km"}
+UNITS |= {"pc", "kpc", "Mpc", "yr", "Myr", "Gyr", "year", "years", "day", "days", "hours", "K", "GB"}
+
+
+def numbers_in(text):
+    """The numbers of a sentence that need a source.
+
+    These are numbers of two digits or more, and single digits with a unit.
+    Dates, figure marks and link addresses do not count. "1.2 million" is one
+    number, and keeps its two digits.
+    """
+    found = set()
+    words = tokens(re.sub(rf"\[\[.*?\]\]|\]\(.*?\)|{SPOKEN_DATE}", " ", text))
+    for i, word in enumerate(words):
+        digits = word.lstrip("-").replace(",", "")
+        after = words[i + 1] if i + 1 < len(words) else ""
+        if re.fullmatch(r"\d+(\.\d+)?", digits) and (len(digits) > 1 or after in UNITS or after in SCALES):
+            found.add(Decimal(digits).scaleb(SCALES.get(after, 0)))
+    return found
+
+
+def source_numbers(*texts):
+    """Every number that a source states, in each way a briefing could tell it.
+
+    "390M" and "1.2 × 10^6" also count as written out, "eleven" as 11, and a
+    fraction such as 0.873 also as 87.3 percent.
+    """
+    found = set()
+    for text in texts:
+        words = tokens(text)
+        for i, word in enumerate(words):
+            digits = word.lstrip("-").replace(",", "")
+            if word.lower() in SMALL_NUMBERS:
+                found.add(Decimal(SMALL_NUMBERS.index(word.lower()) + 1))
+            if not re.fullmatch(r"\d+(\.\d+)?", digits):
+                continue
+            number, after = Decimal(digits), words[i + 1 : i + 5]
+            found.add(number)
+            if after and after[0] in SCALES | SHORT_SCALES:
+                found.add(number.scaleb((SCALES | SHORT_SCALES)[after[0]]))
+            if after[:3] == ["×", "10", "^"] and re.fullmatch(r"-?\d{1,2}", "".join(after[3:])):
+                found.add(number.scaleb(int(after[3])))
+            if number < 1:
+                found.add(100 * number)
+    return found
+
+
+def stated_in(number, known):
+    """Whether a number is among the known ones, or is one of them rounded.
+
+    Rounding goes to the last digit shown. Zeros at the end can be rounding
+    too, as in 8,000 for 8,192, when that changes the number by 5% or less.
+    """
+    number = Decimal(number)
+    last = Decimal(1).scaleb(number.as_tuple().exponent)
+    last_nonzero = Decimal(1).scaleb(number.normalize().as_tuple().exponent)
+    allowed = max(last / 2, min(last_nonzero / 2, number / 20))
+    return any(abs(Decimal(k) - number) <= allowed for k in known)
+
+
+def unsourced(told, known, sources):
+    """The problem of a text whose numbers have no source, as a list.
+
+    Args:
+        told: The text.
+        known: What `source_numbers` found in its sources.
+        sources: The words that name the sources in the message.
+    """
+    unknown = [f"{n:,f}" for n in sorted(numbers_in(told)) if not stated_in(n, known)]
+    return [f"numbers that are not in {sources}: {', '.join(unknown)}"] if unknown else []
+
+
+PAPER_TEXTS = ("short", "pitch", "text", "more", "for_reader")
+
+
+def check_paper(paper, record, notes, source, earlier_notes=""):
+    """Lists what is wrong with one explained paper.
+
+    Args:
+        paper: The entry in briefing.json.
+        record: The paper as arXiv lists it.
+        notes: What `read_notes` returned, or None.
+        source: The paper's saved text, or "".
+        earlier_notes: Saved notes on the earlier papers that the entry names.
+
+    Returns:
+        A list of problems, and how the quotes were checked.
+    """
+    problems = [f"{field} is empty" for field in ("short", "pitch", "text") if not paper.get(field)]
+    if notes is None:
+        return [*problems, f"there is no RUN/notes/{paper['id']}.md"], "none"
+    how, evidence = "matched", source
+    if notes["read"] == "abstract":
+        how, evidence = "abstract", record.get("abstract") or ""
+    elif not source:
+        how = "copied"
+        if notes.get("source") != "browser":
+            problems.append(f"its text is not saved as RUN/text/{paper['id']}.txt")
+    quotes = quotes_in(notes["text"])
+    if not quotes and notes["read"] != "abstract":
+        problems.append("its notes hold no quote from the paper")
+    layers = [str(paper.get(field) or "") for field in PAPER_TEXTS]
+    for quote in [*quotes, *(quote for layer in layers for quote in quotes_in(layer))]:
+        if sum(map(len, tokens(quote))) < MIN_QUOTE_CHARS:
+            problems.append(f"a quote is shorter than {MIN_QUOTE_CHARS} characters: {quote!r}")
+        elif how == "abstract" and not evidence:
+            problems.append(f"a quote has no abstract in RUN/papers to compare it with: {quote[:60]!r}")
+        elif evidence and not contains(evidence, quote):
+            problems.append(f"a quote does not match the paper: {quote[:60]!r}")
+    caption = str((paper.get("figure") or {}).get("caption") or "")
+    known = source_numbers(notes["text"], source, record.get("abstract") or "", earlier_notes)
+    return problems + unsourced("\n\n".join([*layers, caption]), known, "its notes or the paper"), how
+
+
+def check_shape(briefing):
+    """Lists the fields that do not have the form that the page needs."""
+    problems = []
+
+    def need(condition, message):
+        if not condition:
+            problems.append(message)
+
+    def is_text(value):
+        return isinstance(value, str) and bool(value.strip())
+
+    def entries(holder, field, name):
+        items = holder.get(field, [])
+        good = isinstance(items, list) and all(isinstance(i, dict) and is_text(i.get("id")) for i in items)
+        need(good, f"{name} is not a list of entries with an id")
+        return items if good else []
+
+    if not isinstance(briefing, dict):
+        return ["briefing.json is not an object"]
+    for field in ("headline", "lede"):
+        need(is_text(briefing.get(field)), f"{field} is empty")
+    gaps = briefing.get("gaps", [])
+    need(isinstance(gaps, list) and all(isinstance(gap, str) for gap in gaps), "gaps is not a list of texts")
+    themes = briefing.get("themes")
+    if not isinstance(themes, list) or not all(isinstance(theme, dict) for theme in themes):
+        problems.append("themes is not a list of themes")
+        themes = []
+    for number, theme in enumerate(themes, 1):
+        need(
+            is_text(theme.get("title")) and is_text(theme.get("intro")),
+            f"theme {number} needs title and intro",
+        )
+        need("papers" in theme, f"theme {number} has no papers")
+        for paper in entries(theme, "papers", f"papers of theme {number}"):
+            earlier = paper.get("earlier") or []
+            good = isinstance(earlier, list) and all(is_text(i) for i in earlier)
+            need(good, f"earlier of {paper['id']} is not a list of paper numbers")
+            figure = paper.get("figure")
+            good = figure is None or (isinstance(figure, dict) and is_text(figure.get("id")))
+            need(good, f"figure of {paper['id']} needs an id")
+    for field in ("also", "missed", "visuals"):
+        entries(briefing, field, field)
+    question = briefing.get("question")
+    if question is not None:
+        options = question.get("options") if isinstance(question, dict) else None
+        need(
+            isinstance(options, list) and options and is_text(question.get("text")),
+            "question needs text and options",
+        )
+    edit = briefing.get("edit")
+    if edit is not None:
+        need(
+            isinstance(edit, dict) and is_text(edit.get("replace")) and is_text(edit.get("why")),
+            "edit needs replace and why",
+        )
+        need(
+            isinstance(edit, dict) and edit.get("file") in EDITABLE_FILES,
+            f"edit needs a file: {' or '.join(EDITABLE_FILES)}",
+        )
+    return problems
+
+
+def edited(before, edit):
+    """Returns a profile or a list of learned rules with a proposed edit made."""
+    file, find, section = edit["file"], edit.get("find"), edit.get("section")
+    if find:
+        if before.count(find) != 1:
+            raise ApartureError(f"The text to replace stands in {file} {before.count(find)} times, not once.")
+        return before.replace(find, edit["replace"])
+    if f"\n{edit['replace'].strip()}\n" in f"\n{before}\n":
+        raise ApartureError(f"{file} has the new text already.")
+    if section:
+        heading = re.search(rf"^## {re.escape(section)}[ \t]*$", before, re.MULTILINE)
+        if not heading:
+            raise ApartureError(f"{file} has no heading `## {section}`.")
+        return f"{before[: heading.end()]}\n{edit['replace']}{before[heading.end() :]}"
+    if file == "learned.md":
+        raise ApartureError("A new rule in learned.md needs a section.")
+    return f"{before.rstrip()}\n\n{edit['replace']}\n"
+
+
+def figure_marks(text):
+    """The names in [[...]], first those the page draws, then the misplaced ones.
+
+    The page draws a figure where a paragraph holds only its mark.
+    """
+    drawn, inside = [], []
+    for paragraph in re.split(r"\n\s*\n", text):
+        alone = re.fullmatch(r"\s*\[\[([\w.-]+)\]\]\s*", paragraph)
+        if alone:
+            drawn.append(alone.group(1))
+        else:
+            inside += re.findall(r"\[\[([\w.-]+)\]\]", re.sub(r"\$[^$]*\$", " ", paragraph))
+    return drawn, inside
+
+
+def check_figures(briefing, notes, visuals_html):
+    """Checks that every figure exists, has its texts, and has one place."""
+    problems, marks = [], []
+    made = {visual["id"]: visual for visual in briefing.get("visuals", [])}
+
+    def look(where, text, own=None):
+        drawn, inside = figure_marks(text)
+        marks.extend(drawn)
+        problems.extend(f"{where}: [[{name}]] needs a paragraph of its own" for name in inside)
+        for name in {*drawn} - {*made, own}:
+            problems.append(f"{where}: [[{name}]] is neither in visuals nor this paper's figure")
+        if own and own not in drawn:
+            problems.append(f"{where}: figure {own} has no place. Put [[{own}]] in a paragraph of its own")
+
+    look("opening", briefing["lede"])
+    for number, theme in enumerate(briefing["themes"], 1):
+        look(f"theme {number}", theme["intro"])
+        for paper in theme["papers"]:
+            note = notes.get(paper["id"], {}).get("text", "")
+            texts = [str(paper.get("text") or ""), str(paper.get("more") or ""), note]
+            look(paper["id"], "\n\n".join(texts), (paper.get("figure") or {}).get("id"))
+    for name in made:
+        if name not in marks:
+            problems.append(f"figure {name} has no place. Put [[{name}]] in a paragraph of its own")
+        elif marks.count(name) > 1:
+            problems.append(f"figure {name} is placed twice")
+    for name, visual in made.items():
+        if not re.search(rf"\bid=[\"']{re.escape(name)}[\"']", visuals_html):
+            problems.append(f"figure {name} is not in visuals.html")
+        if not visual.get("title") or not visual.get("note"):
+            problems.append(f"figure {name} needs a title, and a note on where its values come from")
+    # An address without https: starts with // right after a quotation mark, "=" or "(".
+    for url in re.findall(r"(?:https?:|(?<=[\"'`=(]))//[^\s\"'`<>)]+", visuals_html, re.IGNORECASE):
+        if not re.match(r"(https?:)?//(www\.w3\.org|arxiv\.org)/", url):
+            problems.append(f"visuals.html uses another site: {url}")
+    for tag in ("script", "style"):
+        if len(re.findall(rf"<{tag}\b", visuals_html)) != len(re.findall(rf"</{tag}>", visuals_html)):
+            problems.append(f"visuals.html has a {tag} element that does not close")
+    return sorted(set(problems))
+
+
+def check_briefing(briefing, papers, notes, sources, visuals_html, settings):
+    """Checks the whole briefing.
+
+    Returns:
+        A list of problems, and a dict from paper number to how its quotes were
+        checked.
+    """
+    problems, checks = check_shape(briefing), {}
+    if problems:
+        return problems, checks
+    seen = set()
+    # The texts that speak about several papers can use all notes and the abstracts of the listed papers.
+    shared = [note["text"] for note in notes.values()] + [str(len(papers))]
+    entries = [("theme", p) for theme in briefing["themes"] for p in theme["papers"]]
+    entries += [(part, p) for part in ("also", "missed") for p in briefing.get(part, [])]
+    for part, entry in entries:
+        paper_id = entry["id"]
+        where = f"{part} {paper_id}"
+        if paper_id not in papers:
+            problems.append(f"{where}: not one of today's papers")
+            continue
+        if paper_id in seen:
+            problems.append(f"{where}: listed twice")
+        seen.add(paper_id)
+        abstract = papers[paper_id].get("abstract") or ""
+        shared.append(abstract)
+        if entry.get("title") and loose_title(entry["title"]) != loose_title(papers[paper_id]["title"]):
+            problems.append(f"{where}: the title differs from arXiv's")
+        if part == "theme":
+            past = {
+                i: settings["folder"] / "notes" / f"{memory.file_stem(i)}.md"
+                for i in entry.get("earlier") or []
+            }
+            problems += [
+                f"{where}: the memory has no notes on {i}" for i, f in past.items() if not f.exists()
+            ]
+            recalled = "\n".join(f.read_text(encoding="utf-8-sig") for f in past.values() if f.exists())
+            found, checks[paper_id] = check_paper(
+                entry, papers[paper_id], notes.get(paper_id), sources.get(paper_id, ""), recalled
+            )
+            shared.append(recalled)
+            problems += [f"{where}: {problem}" for problem in found]
+        else:
+            line = str(entry.get("line" if part == "also" else "reason") or "")
+            known = source_numbers(
+                abstract, papers[paper_id]["title"], notes.get(paper_id, {}).get("text", "")
+            )
+            problems += [f"{where}: {problem}" for problem in unsourced(line, known, "its abstract or notes")]
+            if not line:
+                problems.append(f"{where}: no text")
+
+    known = source_numbers(*shared)
+    told = [("headline", briefing["headline"]), ("opening", briefing["lede"])]
+    told += [(f"theme {n}", f"{t['title']}\n\n{t['intro']}") for n, t in enumerate(briefing["themes"], 1)]
+    for where, text in told:
+        problems += [
+            f"{where}: {problem}" for problem in unsourced(text, known, "the notes or the abstracts")
+        ]
+    known |= source_numbers(visuals_html)
+    for visual in briefing.get("visuals", []):
+        caption = f"{visual.get('title')}\n\n{visual.get('note')}"
+        problems += [
+            f"figure {visual['id']}: {problem}"
+            for problem in unsourced(caption, known, "the notes, the abstracts or visuals.html")
+        ]
+
+    edit = briefing.get("edit")
+    if edit:
+        try:
+            edited((settings["folder"] / edit["file"]).read_text(encoding="utf-8-sig"), edit)
+        except ApartureError as error:
+            problems.append(f"edit: {error} Remove the edit once it is answered.")
+    problems += check_figures(briefing, notes, visuals_html)
+    return problems, checks
+
+
+# --- The page ---------------------------------------------------------------
+
+
+def reuse_allowed(license_url):
+    return bool(re.search(r"creativecommons|publicdomain", license_url or ""))
+
+
+def with_figure(client, paper, record, figures):
+    """Replaces a figure's id with its image or its link."""
+    wanted = paper.get("figure")
+    if not wanted:
+        return None
+    if figures is None:  # The paper was read in a browser, so no file lists its figures.
+        return {**wanted, "href": f"https://arxiv.org/html/{paper['id']}#{wanted['id']}"}
+    found = next((f for f in figures if f["id"] == wanted["id"]), None)
+    if found is None:
+        raise ApartureError(f"{paper['id']} has no figure {wanted['id']} in its text file.")
+    label = re.match(r"(Figure|Fig\.?|Table)\s*\w+", found["caption"])
+    # A page gives an image's address as 2612.00001v1/x1.png or as x1.png.
+    base = "https://arxiv.org/html/" + ("" if found["src"].startswith(paper["id"]) else f"{paper['id']}/")
+    result = {
+        "caption": wanted.get("caption", ""),
+        "label": label.group() if label else "Figure",
+        "href": f"https://arxiv.org/html/{paper['id']}#{wanted['id']}",
+    }
+    if reuse_allowed(record.get("license")):
+        try:
+            image = client.get(urllib.parse.urljoin(base, found["src"]), PAGE_WAIT_S)
+        except (ApartureError, urllib.error.HTTPError) as error:
+            print(f"{paper['id']}: the figure could not be fetched, so the page links to it ({error}).")
+            return result
+        kind = {b"\x89PN": "png", b"\xff\xd8\xff": "jpeg"}.get(image[:3])
+        if kind and len(image) <= MAX_FIGURE_BYTES:
+            result["data"] = f"data:image/{kind};base64,{base64.b64encode(image).decode()}"
+            result["license"] = record["license"]
+    return result
+
+
+def fill_template(template, data, visuals_html):
+    """Puts the briefing and its visuals into the page."""
+    encoded = json.dumps(data, ensure_ascii=False, allow_nan=False).replace("<", "\\u003c")
+    encoded = encoded.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+    for name, content in (("DATA", encoded), ("VISUALS", visuals_html)):
+        opening, closing = ("/* ", " */") if name == "DATA" else ("<!-- ", " -->")
+        start = f"{opening}APARTURE-{name}-START{closing}"
+        end = f"{opening}APARTURE-{name}-END{closing}"
+        before, found, rest = template.partition(start)
+        _, closed, after = rest.partition(end)
+        if not (found and closed):
+            raise ApartureError(f"The page template has lost its {name} markers.")
+        template = f"{before}{start}\n{content}\n{end}{after}"
+    return template
+
+
+def name_run(run, folder, day):
+    """Gives a run its id, which the page and the memory folder both use.
+
+    The id is the newest announcement date, with -2 or -3 when another run has
+    it. RUN/run.json keeps it, with a key that shows later that a saved run
+    came from this run folder.
+    """
+    path = Path(run, "run.json")
+    own = load_json(path) if path.exists() else {"run": day, "key": secrets.token_hex(4)}
+    if memory.run_conflict(folder / "runs" / own["run"], own["key"]):
+        own["run"] = memory.free_run_id(folder, day, own["key"])
+    save_json(path, own)
+    return own
+
+
+def build(args):
+    run = Path(args.run)
+    day = load_day(run)
+    papers = day["papers"]
+    grades = load_grades(run, papers)
+    briefing = load_json(run / "briefing.json")
+    settings = read_memory(args.memory)
+    notes = {p.stem: read_notes(p) for p in (run / "notes").glob("*.md")}
+    sources = {p.stem: p.read_text(encoding="utf-8-sig") for p in (run / "text").glob("*.txt")}
+    visuals_file = run / "visuals.html"
+    visuals_html = visuals_file.read_text(encoding="utf-8-sig") if visuals_file.exists() else ""
+
+    problems, checks = check_briefing(briefing, papers, notes, sources, visuals_html, settings)
+    if problems:
+        raise ApartureError("The briefing needs corrections:\n- " + "\n- ".join(problems))
+
+    run_id = name_run(run, settings["folder"], day["through"])["run"]
+    client = Client()
+
+    def complete(entry):
+        paper_id = entry["id"]
+        fit, strength, _ = grades[paper_id]
+        full = {
+            **entry,
+            "title": papers[paper_id]["title"],
+            "authors": short_authors(papers[paper_id]),
+            "fit": fit,
+            "strength": strength,
+            "read": "abstract",
+        }
+        if paper_id in checks:
+            own = notes[paper_id]
+            figures_file = run / "text" / f"{paper_id}.json"
+            figures = load_json(figures_file) if figures_file.exists() else None
+            full.update(read=own["read"], minutes=int(own.get("minutes", 0)), notes=own["text"])
+            full["html"] = figures is not None or own.get("html", "yes") == "yes" and paper_id not in sources
+            full["figure"] = with_figure(client, entry, papers[paper_id], figures)
+        return full
+
+    data = {
+        **briefing,
+        "run": run_id,
+        "date": day["through"],
+        "covers": {key: day[key] for key in ("from", "through", "categories")},
+        "counts": {
+            "screened": len(papers),
+            "read": sum(note["read"] != "abstract" for note in notes.values()),
+        },
+        "themes": [
+            {**theme, "papers": [complete(p) for p in theme["papers"]]} for theme in briefing["themes"]
+        ],
+        **{part: [complete(p) for p in briefing.get(part, [])] for part in ("also", "missed")},
+        "all": [[i, papers[i]["title"], *grades[i]] for i in papers],
+    }
+    template_file = SKILL_DIR / "page" / "template.html"
+    if settings["template"]:
+        template_file = settings["folder"] / settings["template"]
+    page = run / f"aparture-{run_id}.html"
+    page.write_text(
+        fill_template(template_file.read_text(encoding="utf-8-sig"), data, visuals_html), encoding="utf-8"
+    )
+    counts = {how: list(checks.values()).count(how) for how in ("matched", "copied", "abstract")}
+    print(f"Every check passed. The page is {page}")
+    print(
+        f"Quotes were matched to the saved text of {counts['matched']} papers and to the abstract of "
+        f"{counts['abstract']}. Code could not check the quotes of {counts['copied']} read in a browser."
+    )
+
+
+# --- Earlier papers, saving and reactions -----------------------------------
+
+
+def related(args):
+    """Prints the earlier papers closest to papers of this run."""
+    papers = load_day(args.run)["papers"]
+    earlier = recall.Memory(remembered(args.memory))
+    for paper_id in args.ids:
+        if paper_id not in papers:
+            raise ApartureError(f"{paper_id} is not one of today's papers.")
+        print(f"\n{paper_id} {papers[paper_id]['title']}")
+        for score, record in earlier.similar(papers[paper_id], limit=5):
+            note = Path(args.memory, "notes", f"{memory.file_stem(record['id'])}.md")
+            print(f"  {score:.2f} {recall.describe(record)}{f'  notes: {note}' if note.exists() else ''}")
+
+
+def save(args):
+    """Saves the run in the memory folder, by the rules in FORMAT.md."""
+    run = Path(args.run)
+    settings = read_memory(args.memory)
+    folder = settings["folder"]
+    day = load_day(run)
+    grades = load_grades(run, day["papers"])
+    briefing = load_json(run / "briefing.json")
+    notes = {p.stem: read_notes(p) for p in (run / "notes").glob("*.md")}
+    shown = {p["id"] for theme in briefing["themes"] for p in theme["papers"]}
+    rated = {record["id"] for record in remembered(folder) if record["reactions"]}
+    lines = []
+    for paper_id, paper in day["papers"].items():
+        fit, strength, reason = grades[paper_id]
+        line = {
+            "id": paper_id,
+            "title": paper["title"],
+            "authors": saved_authors(paper),
+            "categories": paper.get("categories", []),
+            "abstract": (paper.get("abstract") or None) if fit >= SHORTLIST_MIN_FIT else None,
+            "verdict": None,
+            "grades": {"scale": "fit-strength", "fit": fit, "strength": strength},
+            "summary": "",
+            "reason": reason,
+            "read": notes.get(paper_id, {}).get("read") == "full",
+            "shown": paper_id in shown,
+        }
+        because = [i for i in dict.fromkeys(NEW_ID.findall(reason)) if i in rated and i != paper_id]
+        lines.append({**line, "because": because} if because else line)
+    # The page already shows the id that `build` chose. When another run has taken it, save_run refuses.
+    chosen = run / "run.json"
+    own = load_json(chosen) if chosen.exists() else name_run(run, folder, day["through"])
+    run_id = own["run"]
+    missed = [c for c in settings["categories"] if c not in day["complete"]]
+    unread = unread_dates(day, settings["covered"])
+    # Stopping short of what was missed makes the next run ask for it again.
+    before = date.fromisoformat(min([day["from"], *unread])) - timedelta(days=1)
+    record = {
+        **own,
+        "form": "skill",
+        "screened": len(day["papers"]),
+        "coveredThrough": before.isoformat() if missed or unread else day["through"],
+        "categories": day["categories"],
+        "models": {"all": args.model},
+        "gaps": briefing.get("gaps", []),
+        "source": None,
+    }
+    texts = {
+        i: f"# {day['papers'][i]['title']}\n\narXiv:{i}. Run {run_id}, model {args.model}. "
+        f"Read: {note['read']}. The numbers used in the briefing were checked against these notes."
+        f"\n\n{note['text']}"
+        for i, note in notes.items()
+        if i in day["papers"]
+    }
+    try:
+        memory.save_run(folder, record, lines, texts, {"format": "briefing-2", **briefing})
+    except FileExistsError as error:
+        raise ApartureError(
+            f"{error}. Run `build` again. It gives this run and its page another id."
+        ) from None
+    print(f"Saved run {run_id}: {len(lines)} papers, {len(texts)} notes and the briefing in {folder}.")
+    if missed:
+        print(f"{', '.join(missed)} could not be read in full, so the next run covers these dates again.")
+    if unread:
+        print(f"No page was read for {', '.join(unread)}, so the next run starts there again.")
+
+
+def saved_authors(paper):
+    """The first authors, and `et al.` when there are more."""
+    named = paper.get("authors", [])[:MAX_AUTHORS]
+    return [*named, "et al."] if author_total(paper) > len(named) else named
+
+
+PAGE_ACTIONS = {"star": "star", "skip": "dismiss", "knew": "already-knew"}
+PAGE_ACTIONS |= {"unstar": "unstar", "unskip": "undismiss"}
+# A star takes back an earlier skip of the same paper, and a skip an earlier star.
+TAKES_BACK = {"star": "undismiss", "dismiss": "unstar"}
+
+
+def read_reactions(text):
+    """Turns the text from the page's button into reactions.
+
+    Returns:
+        The briefing's date, its run (None in the text of older pages), the
+        reactions without time and source, and the lines that could not be read.
+    """
+    found = re.search(r"aparture briefing of (\d{4}-\d\d-\d\d)(?:, run (\d{4}-\d\d-\d\d(?:-\d+)?))?", text)
+    if not found:
+        raise ApartureError("The text does not start with the line that names the briefing's date.")
+    events, unread = [], []
+    for line in filter(None, map(str.strip, text[found.end() :].lstrip(":").splitlines())):
+        note = re.fullmatch(r"note: (.+)", line)
+        paper = re.fullmatch(r"(star|skip|knew|unstar|unskip|note|read) \d+ \(([^()\s]+)\)(?:: (.+))?", line)
+        edit = re.fullmatch(r"(accept|decline)\b.*?\bthe profile edit\b[:.]? ?(.*)", line, re.IGNORECASE)
+        answer = re.fullmatch(r'answer to "(.+)": (.+)', line)
+        if paper:
+            action, paper_id, words = paper.groups()
+            if action in PAGE_ACTIONS:
+                events.append({"type": PAGE_ACTIONS[action], "id": paper_id})
+            if action == "read":
+                words = "Asked to have this paper read in full."
+            if words:
+                events.append({"type": "comment", "id": paper_id, "text": words})
+        elif note:
+            events.append({"type": "comment", "text": note.group(1)})
+        elif edit:
+            decision = {"type": "proposal-decision", "proposal": "p1", "decision": edit.group(1).lower()}
+            events.append({**decision, "text": edit.group(2)} if edit.group(2) else decision)
+        elif answer:
+            events.append({"type": "answer", "question": answer.group(1), "answer": answer.group(2)})
+        else:
+            unread.append(line)
+    return *found.groups(), events, unread
+
+
+def run_of(folder, day):
+    """The run behind a page that names only its announcement date."""
+    names = memory.finished_runs(folder)
+    dated = [n for n in names if load_json(folder / "runs" / n / "run.json").get("coveredThrough") == day]
+    dated = dated or [n for n in names if n.startswith(day)]
+    # A later run repeats an earlier date when it could not read a category.
+    return dated[0] if dated else None
+
+
+def changes(event, saved):
+    """What to add to the folder for one reaction: nothing when it already holds.
+
+    A page sends its whole state each time, so most reactions come again.
+
+    Args:
+        event: A reaction with its run.
+        saved: Every reaction so far, oldest first.
+
+    Returns:
+        The events to add. A star or skip that replaces the other one takes
+        that one back first.
+    """
+    kind = event["type"]
+    if kind in PAGE_ACTIONS.values():
+        standing = {e["type"] for e in memory.standing_reactions(saved).get(event["id"], [])}
+        if kind in memory.UNDOES:
+            return [event] if memory.UNDOES[kind] in standing else []
+        if kind in standing:
+            return []
+        undo = TAKES_BACK.get(kind)
+        return [{**event, "type": undo}, event] if memory.UNDOES.get(undo) in standing else [event]
+    about = ("type", "run", "id", "question", "proposal")
+    same = [e for e in saved if all(e.get(k) == event.get(k) for k in about)]
+    if kind != "comment":  # The latest answer or decision counts.
+        same = same[-1:]
+    said = {"comment": "text", "answer": "answer", "proposal-decision": "decision"}[kind]
+    return [] if any(e.get(said) == event[said] for e in same) else [event]
+
+
+def now_utc():
+    """The time in the form that `feedback.jsonl` uses."""
+    # Fractions keep apart two equal reactions to one paper within a second.
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def react(args):
+    """Saves reactions, and skips those that the folder already holds."""
+    text_in = Path(args.file).read_text(encoding="utf-8-sig") if args.file else sys.stdin.read()
+    day, run_id, events, unread = read_reactions(text_in)
+    folder = read_memory(args.memory)["folder"]
+    run_id = run_id or run_of(folder, day)
+    stamp = now_utc()
+    new = []
+    for event in events:
+        added = changes({"run": run_id, **event}, memory.read_events(folder))
+        for change in added:
+            memory.add_event(folder, {"at": stamp, "source": "page", **change})
+        new += added[-1:]
+    already = len(events) - len(new)
+    print(f"Saved {len(new)} reactions to the briefing of {run_id or day}. {already} were already saved.")
+    if any(event.get("decision") == "accept" for event in new):
+        print("The reader accepted the profile edit. Run `apply` to make it.")
+    if run_id not in memory.finished_runs(folder):
+        print("The memory folder does not hold that run yet. Save it with `save`.")
+    for line in unread:
+        print(f"Not understood, so save it as a comment by hand: {line}")
+
+
+def apply(args):
+    """Makes the profile edit of a run's briefing, after the reader accepted it."""
+    folder = read_memory(args.memory)["folder"]
+    events = [e for e in memory.read_events(folder) if e["run"] and e.get("proposal") == "p1"]
+    latest = {e["run"]: e for e in events}
+    accepted = [e["run"] for e in events if e is latest[e["run"]] and e.get("decision") == "accept"]
+    if not accepted:
+        raise ApartureError("The reader has not accepted an edit, or it is already applied.")
+    run_id = accepted[-1]
+    edit = load_json(folder / "runs" / run_id / "briefing.json").get("edit")
+    if not edit:
+        raise ApartureError(f"The briefing of {run_id} proposed no edit.")
+    if edit.get("file") not in EDITABLE_FILES:
+        raise ApartureError(f"The edit has to name its file: {' or '.join(EDITABLE_FILES)}.")
+    path = folder / edit["file"]
+    before = path.read_text(encoding="utf-8-sig")
+    try:
+        after = edited(before, edit)
+    except ApartureError as error:
+        event, message = "proposal-stale", f"{error} {path.name} has changed since, so the edit was not made."
+    else:
+        if path.name == "profile.md":
+            day, number = date.today().isoformat(), 1
+            keep = folder / "profile-history" / f"{day}.md"
+            while keep.exists():
+                number += 1
+                keep = keep.with_name(f"{day}-{number}.md")
+            memory.write_text(keep, before)
+        memory.write_text(path, after)
+        event, message = "proposal-applied", f"Changed {path.name}, as the briefing of {run_id} proposed."
+    memory.add_event(
+        folder, {"at": now_utc(), "run": run_id, "source": "chat", "type": event, "proposal": "p1"}
+    )
+    print(message)
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    actions = (fetch, shortlist, text, related, build, save, react, apply)
+    for action in actions:
+        name = action.__name__
+        command = commands.add_parser(name)
+        command.set_defaults(action=action)
+        if name not in ("react", "apply"):
+            command.add_argument("--run", required=True, help="folder for this run")
+        if name not in ("shortlist", "text"):
+            command.add_argument("--memory", required=True, help="the reader's memory folder")
+        if name == "fetch":
+            command.add_argument("--latest", action="store_true", help="cover the newest announcement alone")
+        if name in ("text", "related"):
+            command.add_argument("ids", nargs="+", help="paper numbers")
+        if name == "save":
+            command.add_argument("--model", required=True, help="the model that wrote the briefing")
+        if name == "react":
+            command.add_argument("file", nargs="?", help="a file with the text, or standard input")
+    args = parser.parse_args()
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")
+    try:
+        args.action(args)
+    except (ApartureError, OSError, ValueError) as error:
+        sys.exit(f"{error}")
+
+
+if __name__ == "__main__":
+    main()

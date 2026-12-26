@@ -171,3 +171,12 @@ docs/superpowers/
 # Runtime-generated test fixtures (re-seeded on each test run via beforeAll)
 tests/fixtures/llm/runtime/
 tests/fixtures/llm/runtime-overlap/
+
+# Python caches from the agent skill's scripts and tests
+__pycache__/
+.pytest_cache/
+
+# The agent skill's memory folder and run folders, when they are kept here
+/aparture-memory/
+/aparture-state/
+/aparture-20*/

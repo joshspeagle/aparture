@@ -26,3 +26,6 @@ tmp/
 
 # Logs
 *.log
+
+# The skill's page template. Its marked places have to keep their exact form.
+.claude/skills/aparture/page/template.html

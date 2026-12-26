@@ -64,6 +64,32 @@ jobs:
       - name: Build
         run: npm run build
 
+  skill:
+    name: Agent skill (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest version that the skill supports, and the newest release.
+        python-version: ['3.10', '3.x']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # The skill's scripts use the standard library alone. The tests of the
+      # page's script use the Node that the runner image includes.
+      - name: Install pytest
+        run: python -m pip install pytest
+
+      - name: Test
+        run: python -m pytest tests/skill
+
   docs:
     name: Docs build (VitePress)
     runs-on: ubuntu-latest

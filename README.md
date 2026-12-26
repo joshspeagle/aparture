@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-Aparture exists so a researcher can stop skimming the arXiv without worrying about missing relevant papers. You describe your research in plain English. Each run filters the day's papers against that description, reads the strongest matches in full, and writes a single briefing that connects them. Every citation is verified against the input papers before the briefing renders because fabricated references undermine trust in automated synthesis. When the pipeline misjudges a paper, you record feedback, and Aparture proposes an edit to your profile that you can accept or reject. You can run Aparture either as a local web application (`npm run dev`, using your own provider API keys in `.env.local`) or as a headless Agent Skill (`SKILL.md` paired with `node bin/aparture.mjs`, running inside Claude Code, Antigravity, or OpenAI Codex on your existing agent subscription).
+Aparture exists so a researcher can stop skimming the arXiv without worrying about missing relevant papers. You describe your research in plain English. Each run filters the day's papers against that description, reads the strongest matches in full, and writes a single briefing that connects them. Every citation is verified against the input papers before the briefing renders because fabricated references undermine trust in automated synthesis. When the pipeline misjudges a paper, you record feedback, and Aparture proposes an edit to your profile that you can accept or reject. You can run Aparture either as a local web application (`npm run dev`, using your own provider API keys in `.env.local`) or as an agent skill inside a product such as Claude Code, using your existing subscription.
 
 ![Aparture renders a daily briefing with an executive summary, thematic synthesis, and claim-checked paper cards.](docs/public/screenshots/briefing-hero.png)
 
@@ -25,9 +25,11 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000) in your browser. Follow the [Getting Started guide](https://joshspeagle.github.io/aparture/getting-started/install) for a complete walkthrough.
 
-### Agent skill (`SKILL.md` + headless runner)
+### Agent skill
 
-After running `git clone` and `npm ci` (no `.env.local` API keys required), open the repository in Claude Code (`.claude/skills/aparture/SKILL.md`), Antigravity, or OpenAI Codex (`.agents/skills/aparture/SKILL.md`) and ask the agent to `"Set up Aparture"` or `"Run my arXiv briefing"`. The agent drives `node bin/aparture.mjs` (`fetch`, `enrich`, `validate`, `render`, `record`, `ingest`, `notes`, `figure`) and renders a self-contained `briefing.html`. See [Running as an agent skill](https://joshspeagle.github.io/aparture/add-ons/agent-skill) for state directory layout, CLI flags, and daily scheduling.
+The skill in `.claude/skills/aparture/` needs Python 3.10 or later, access to `arxiv.org` and `oaipmh.arxiv.org`, and no API key or `npm ci`. Clone the repository, open it in Claude Code, and ask for `"my arXiv briefing"`. Other products that accept skills take a ZIP file of that folder.
+
+The skill keeps a folder of plain files with your profile, the papers it screened, its notes, and your reactions. Each run starts from that folder, screens every new paper, reads the best ones in full, and writes one page. See [Running as an agent skill](https://joshspeagle.github.io/aparture/add-ons/agent-skill) for setup and for what has been tried so far.
 
 > **ARM64 platforms (Apple Silicon, Linux ARM, Windows ARM):** `npm install` completes normally, but `npm test` may fail with `Cannot find module '@rolldown/binding-*'` because of an npm optional-dependency bug. Run `npm install --no-save @rolldown/binding-<your-platform>` to install the missing binary, and see the [troubleshooting guide for rolldown bindings](https://joshspeagle.github.io/aparture/reference/troubleshooting#npm-install-failures) for platform-specific package names.
 
@@ -37,7 +39,7 @@ The complete documentation is published at [joshspeagle.github.io/aparture](http
 
 - **[Get Started](https://joshspeagle.github.io/aparture/getting-started/install):** Installation, API keys, and setup verification.
 - **[Using Aparture](https://joshspeagle.github.io/aparture/using/first-briefing):** Running your first briefing, reading briefings, recording feedback, and writing a profile.
-- **[Agent Skill & Add-ons](https://joshspeagle.github.io/aparture/add-ons/agent-skill):** Running headlessly via `SKILL.md` and `bin/aparture.mjs`, and turning a briefing into a two-host podcast.
+- **[Agent Skill & Add-ons](https://joshspeagle.github.io/aparture/add-ons/agent-skill):** Writing briefings inside Claude Code or a similar product, running single steps from the command line, and turning a web application briefing into a two-host podcast.
 - **[Under the Hood](https://joshspeagle.github.io/aparture/concepts/pipeline):** Pipeline stages, model slots, and briefing anatomy.
 - **[Reference](https://joshspeagle.github.io/aparture/reference/environment):** Environment variables, prompt templates, and troubleshooting.
 

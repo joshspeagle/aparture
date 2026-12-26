@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!--
+Aparture briefing page.
+
+`scripts/aparture.py build` fills the two marked places below and saves a finished page.
+To fill it by hand, copy this file and replace:
+
+1. the JSON between APARTURE-DATA-START and APARTURE-DATA-END. The object there is an invented
+   example with every field the page reads. Write "<" inside the JSON as "\u003c".
+   "run" is the run's id in the memory folder, and "date" its newest announcement.
+   "read" is "full", "part" or "abstract". "html" is false for a paper with no web version on arXiv.
+   "all" lists every screened paper as [number, title, fit, strength, reason].
+2. the text between APARTURE-VISUALS-START and APARTURE-VISUALS-END, with the figures made
+   for the day. A paragraph that holds only [[v-name]] puts the figure in that place.
+
+The rest of the file is yours to change when the reader asks for a different page. For a page
+that is always dark, add data-theme="dark" to the html element. Keep the thanks to arXiv in the
+footer: arXiv asks products that use its data to show that text.
+-->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aparture briefing</title>
+<meta name="claude:search" content="A dated briefing of new arXiv papers for one reader. It opens with what the day adds up to, then explains each chosen paper within a theme, with figures and full notes that open in place. The reader can star, skip or annotate a paper and copy those reactions back to the chat. Also called a paper digest.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+/* Colors. --c1, --c2 and --c3 are for data, in this order. They stay distinct for
+   color-blind readers in both themes. Text uses --ink and --mute. */
+:root {
+  color-scheme: light;
+  --bg: #fafaf7; --surface: #f4f1ea; --ink: #1a1a1a; --mute: #625f59; --line: #d8d4ca;
+  --accent: #b31b1b; --ok: #166534; --c1: #b31b1b; --c2: #2a78b5; --c3: #a87400; --dot: #a39e93;
+  --serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+  --sans: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) {
+  color-scheme: dark;
+  --bg: #141211; --surface: #1f1c1a; --ink: #e8e4dc; --mute: #a39d92; --line: #37322c;
+  --accent: #ec6a62; --ok: #6cc08b; --c1: #d94545; --c2: #5aa2e0; --c3: #c3952b; --dot: #6f6a61;
+} }
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #141211; --surface: #1f1c1a; --ink: #e8e4dc; --mute: #a39d92; --line: #37322c;
+  --accent: #ec6a62; --ok: #6cc08b; --c1: #d94545; --c2: #5aa2e0; --c3: #c3952b; --dot: #6f6a61;
+}
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+html { scroll-padding-top: 20px; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.62 var(--serif); overflow-x: clip; }
+.col { padding: 0 max(20px, calc((100vw - 680px) / 2)); }
+h1, h2, h3, h4, p, figure, blockquote, ul, ol, table { margin: 0; padding: 0; }
+a { color: inherit; text-decoration-color: var(--mute); text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--accent); }
+h1, h2, h3 { overflow-wrap: anywhere; text-wrap: balance; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+button, input, textarea { font: 500 15px/1.3 var(--sans); color: var(--ink); }
+sup, sub { line-height: 0; font-size: 0.72em; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Opening */
+.mast { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: end; justify-content: space-between; padding-top: 22px; font: 15px/1.4 var(--sans); color: var(--mute); }
+.brand { font: 700 23px/1 var(--serif); color: var(--ink); }
+.brand svg { display: block; }
+.brand b { color: var(--accent); border-bottom: 2px solid; font-weight: inherit; }
+h1 { margin-top: 44px; font: 700 clamp(31px, 5.4vw, 44px)/1.12 var(--serif); letter-spacing: -0.02em; }
+.lede { margin-top: 22px; font-size: 19px; }
+.gaps { margin-top: 18px; padding: 10px 14px; background: var(--surface); font: 15px/1.5 var(--sans); }
+.toc { margin-top: 36px; padding: 20px 22px; background: var(--surface); font: 15.5px/1.45 var(--sans); }
+.toc h2 { font: 600 15.5px/1.4 var(--sans); }
+.toc h2 + ol { margin-bottom: 14px; }
+.toc ol { list-style: none; margin-top: 4px; }
+.toc li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 0 6px; padding: 5px 0; }
+.toc li span { color: var(--mute); font-variant-numeric: tabular-nums; }
+.toc a { text-decoration: none; } .toc a:hover { text-decoration: underline; }
+.toc > :last-child { margin-bottom: 0; }
+.toc p { margin-top: 12px; font-size: 14px; color: var(--mute); }
+
+/* Running text, used by the opening, the themes, the papers and the notes */
+.text > * + * { margin-top: 0.95em; }
+.text ul, .text ol { padding-left: 1.3em; }
+.text li + li { margin-top: 0.35em; }
+.text blockquote { padding-left: 18px; border-left: 2px solid var(--line); font-style: italic; }
+.text h4 { margin-top: 1.7em; font: 600 16px/1.35 var(--sans); }
+.text h4 + * { margin-top: 0.5em; }
+.text .wide, .math { overflow-x: auto; overflow-y: hidden; }
+.math { text-align: center; padding: 2px 0; }
+.text table { border-collapse: collapse; font: 15px/1.4 var(--sans); font-variant-numeric: tabular-nums; }
+.text th, .text td { padding: 7px 16px 7px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.text th { font-weight: 600; }
+
+/* Themes and papers */
+.theme { margin-top: 76px; }
+.theme > header { padding-top: 26px; border-top: 2px solid var(--ink); }
+.theme h2, .rest h2 { font: 700 clamp(25px, 4vw, 31px)/1.2 var(--serif); letter-spacing: -0.015em; }
+.theme header .text { margin-top: 14px; }
+article { margin-top: 56px; }
+article + article { padding-top: 48px; border-top: 1px solid var(--line); }
+article h3 { font: 600 24px/1.27 var(--serif); letter-spacing: -0.008em; }
+article h3 a { text-decoration: none; }
+article h3 a:hover { text-decoration: underline; text-decoration-color: var(--accent); }
+.title { margin-top: 6px; font: 500 16px/1.45 var(--sans); }
+.status { margin-top: 16px; font: 15px/1.5 var(--sans); color: var(--mute); }
+.by { margin-top: 6px; font: 14.5px/1.55 var(--sans); color: var(--mute); }
+.by a { white-space: nowrap; }
+.pitch { margin-top: 16px; font: 600 18px/1.5 var(--serif); }
+article > .text { margin-top: 14px; }
+.foryou { margin-top: 0.95em; padding: 14px 18px; background: var(--surface); font-size: 17px; line-height: 1.55; }
+.foryou b { font: 600 14.5px/1.4 var(--sans); display: block; margin-bottom: 3px; }
+.notes { margin-top: 14px; }
+.foryou + .notes { margin-top: 20px; }
+summary { cursor: pointer; font: 500 15.5px/1.5 var(--sans); }
+summary span { color: var(--mute); font-weight: 400; }
+.notes .text { margin-top: 14px; padding-bottom: 8px; font-size: 17px; }
+.links { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 14px; font: 15px/1.4 var(--sans); }
+.links a { padding: 8px 0; }
+
+/* Figures */
+.viz { margin: 1.7em 0; }
+.viz h4 { margin: 0; font: 600 16.5px/1.4 var(--sans); }
+.viz .slot { margin-top: 12px; }
+.viz svg, .viz img, .viz canvas { display: block; max-width: 100%; }
+.viz img { max-height: 520px; background: #fff; padding: 8px; }
+.viz svg text { font-family: var(--sans); fill: var(--ink); }
+.viz svg .mute, .viz .mute { fill: var(--mute); color: var(--mute); }
+.viz input[type=range] { width: 100%; height: 32px; accent-color: var(--accent); }
+.cap { margin-top: 10px; font: 14.5px/1.5 var(--sans); color: var(--mute); }
+
+/* Reactions */
+.acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; font: 15px/1.4 var(--sans); }
+.act { border: 1px solid var(--line); border-radius: 4px; background: none; color: var(--mute); cursor: pointer; font-weight: 400; font-size: 14.5px; min-height: 38px; padding: 6px 12px; }
+.act:hover { color: var(--ink); border-color: var(--mute); }
+.act[aria-pressed='true'] { color: var(--accent); border-color: var(--accent); font-weight: 600; }
+.why { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+.why input, .find { min-height: 44px; flex: 1 1 220px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); font-size: 16px; font-weight: 400; }
+
+/* After the themes */
+.rest { margin-top: 76px; padding-top: 26px; border-top: 2px solid var(--ink); }
+.rest h2 + p { margin-top: 12px; }
+.short { list-style: none; }
+.short li { padding: 18px 0 16px; } .short li + li { border-top: 1px solid var(--line); }
+.short h3 { font: 600 19px/1.35 var(--serif); }
+.short p { margin-top: 4px; }
+.diff { margin-top: 12px; padding: 12px 16px; background: var(--surface); }
+.ask del { color: var(--mute); } .ask ins { text-decoration-color: var(--ok); }
+.rest summary h2 { display: inline; }
+.find { width: 100%; margin: 16px 0 6px; display: block; }
+.all { list-style: none; }
+.all li { padding: 12px 0; border-top: 1px solid var(--line); font: 15px/1.5 var(--sans); }
+.all span { color: var(--mute); }
+.tray { position: sticky; bottom: 0; z-index: 2; background: var(--ink); color: var(--bg); padding-top: 10px; padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); font: 15px/1.4 var(--sans); }
+.tray div { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: center; }
+.tray button { min-height: 44px; border: 0; background: none; color: var(--bg); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 0; }
+.tray textarea { width: 100%; margin-top: 10px; height: 110px; font: 14px/1.4 ui-monospace, monospace; background: var(--bg); color: var(--ink); border: 0; padding: 10px; }
+footer { margin-top: 76px; padding-top: 24px; padding-bottom: 44px; font: 14px/1.55 var(--sans); color: var(--mute); }
+footer p + p { margin-top: 8px; }
+@media (max-width: 480px) { body { font-size: 17px; } .lede { font-size: 18px; } h1 { margin-top: 32px; } .toc { padding: 16px; } .theme, .rest { margin-top: 60px; } article h3 { font-size: 22px; } }
+@media print { .tray, .acts, .find { display: none; } }
+</style>
+</head>
+<body>
+<!-- The logo. Empty this element to show the name in plain letters. -->
+<template id="logo"><svg role="img" aria-label="Aparture" viewBox="-45 0 172 78" height="46">
+<path fill="var(--ink)" d="M0 0L0 11.26L10.5 37.24L21.82 22.74L26.31 17L27.89 18.23L24.37 22.73L42.59 25.29L60 27.74L60 17.6L42.4 17.6L42.4 0ZM7 7.4L7 5L40.5 5L40.5 7.4ZM7 12.8L7 10.4L40.5 10.4L40.5 12.8ZM60 29.76L43.87 27.49L50.77 44.55L60 67.4ZM0 78L60 78L60 72.74L49.5 46.76L37.92 61.59L37.92 61.59L33.38 67.4L31.8 66.17L35.63 61.27L16.99 58.65L0 56.26ZM7 73.2L7 70.8L34.6 70.8L34.6 73.2ZM0 54.24L16.13 56.51L9.07 39.06L0 16.6Z"/>
+<path fill="var(--mute)" d="M44.36 0.87L44.36 15.64L59.13 15.64Z"/>
+<path fill="var(--mute)" d="M-44.74 50.02V48.24L-41.38 47.74H-40.78L-37.65 48.24V50.02ZM-42.83 50.02M-35.37 28.27H-31.97L-24.55 50.02H-30.19L-35.77 32.43H-35.17L-35.34 32.89L-40.88 50.02ZM-39.43 43.72V41.8H-29.63V43.72ZM-33.39 50.02V48.3L-29.63 47.81H-27.45L-23.23 48.3V50.02ZM-21.81 57.51V55.96L-18.64 55.3H-15.44L-12.57 55.96V57.51ZM-19.99 57.51Q-19.96 56.06 -19.94 54.75Q-19.93 53.45 -19.91 52.31Q-19.89 51.17 -19.89 50.12V41.17Q-19.89 40.25 -19.91 39.66Q-19.93 39.06 -19.94 38.53Q-19.96 38.01 -19.99 37.35L-22.04 37.05V35.76L-15.57 33.55L-15.01 33.88L-14.81 36.46L-14.65 36.95V47.31L-14.74 47.71V50.09Q-14.74 51.14 -14.73 52.3Q-14.71 53.45 -14.69 54.75Q-14.68 56.06 -14.65 57.51ZM-10.59 50.51Q-11.77 50.51 -12.73 50.15Q-13.69 49.79 -14.46 49.06Q-15.24 48.34 -15.9 47.21H-16.76L-16.46 44.84Q-15.44 46.19 -14.58 46.97Q-13.72 47.74 -12.5 47.74Q-11.48 47.74 -10.73 47.13Q-9.99 46.52 -9.56 45.25Q-9.13 43.98 -9.13 42.03Q-9.13 39.1 -10.03 37.76Q-10.92 36.42 -12.37 36.42Q-13.26 36.42 -14.03 36.93Q-14.81 37.45 -15.47 38.12Q-16.13 38.8 -16.69 39.36L-16.99 36.92H-15.87Q-15.01 35.76 -14.1 35.04Q-13.19 34.31 -12.17 33.93Q-11.15 33.55 -9.99 33.55Q-8.21 33.55 -6.74 34.51Q-5.27 35.47 -4.4 37.33Q-3.52 39.2 -3.52 41.97Q-3.52 44.64 -4.51 46.54Q-5.5 48.43 -7.1 49.47Q-8.71 50.51 -10.59 50.51ZM67.75 36.32V34.08H73.82V36.32ZM69.79 50.51Q67.58 50.51 66.33 49.44Q65.08 48.37 65.08 45.93Q65.08 45.07 65.09 44.33Q65.11 43.58 65.11 42.63V36.32H62.96V34.38L66.86 33.88L64.98 35.2L67.06 29.43H70.42L70.36 34.74V35.4V45.56Q70.36 46.75 70.83 47.28Q71.31 47.81 72.04 47.81Q72.5 47.81 72.91 47.63Q73.33 47.45 73.82 47.08L74.64 47.87Q74.22 48.73 73.54 49.33Q72.86 49.92 71.94 50.22Q71.02 50.51 69.79 50.51ZM81.51 50.51Q79.36 50.51 78.08 49.18Q76.79 47.84 76.82 44.57L76.95 35.7L78.01 36.75L75.04 36.09V34.71L81.77 33.75L82.3 34.11L82.14 38.7V44.61Q82.14 46.16 82.61 46.75Q83.09 47.35 83.92 47.35Q84.58 47.35 85.29 46.95Q86 46.55 86.66 45.93Q87.32 45.3 87.81 44.61L88.57 45.93H87.91Q87.15 47.38 86.16 48.4Q85.17 49.42 84.02 49.97Q82.86 50.51 81.51 50.51ZM87.02 50.38M86.76 46.49V46.45L86.89 36.49L85.07 36.09V34.81L91.64 33.75L92.17 34.11L92.07 38.7V48.14L93.78 48.5V50.05ZM95.34 50.02V48.47L98.5 47.81H101.97L105.1 48.47V50.02ZM97.09 50.02Q97.12 49.26 97.13 48.02Q97.15 46.78 97.17 45.45Q97.18 44.11 97.18 43.09V41.14Q97.18 40.22 97.17 39.62Q97.15 39.03 97.13 38.52Q97.12 38.01 97.09 37.35L95.07 37.05V35.76L101.57 33.55L102.17 33.91L102.46 37.97V38.04V43.09Q102.46 44.11 102.48 45.45Q102.5 46.78 102.51 48.02Q102.53 49.26 102.56 50.02ZM102.43 40.98M101.28 38.7H102.2Q102.6 36.98 103.36 35.85Q104.11 34.71 105.05 34.13Q106 33.55 106.89 33.55Q107.98 33.55 108.77 34.16Q109.56 34.77 109.76 35.99Q109.72 37.28 109.06 37.99Q108.4 38.7 107.41 38.7Q106.66 38.7 106.06 38.32Q105.47 37.94 104.87 37.15L103.92 35.89L105.24 36.39Q104.35 37.02 103.55 38.25Q102.76 39.49 102.43 40.98ZM119.2 50.51Q116.72 50.51 114.81 49.56Q112.89 48.6 111.82 46.75Q110.75 44.9 110.75 42.23Q110.75 39.49 111.82 37.56Q112.89 35.63 114.77 34.59Q116.65 33.55 118.96 33.55Q121.18 33.55 122.76 34.48Q124.34 35.4 125.2 36.95Q126.06 38.5 126.06 40.52Q126.06 41.08 126.01 41.49Q125.96 41.9 125.86 42.3H112.96V40.58H119.1Q120.32 40.58 120.73 40.09Q121.14 39.59 121.14 38.5Q121.14 37.35 120.84 36.64Q120.55 35.93 120.05 35.6Q119.56 35.27 118.96 35.27Q118.24 35.27 117.63 35.85Q117.02 36.42 116.64 37.78Q116.26 39.13 116.26 41.54Q116.26 43.55 116.9 44.84Q117.55 46.12 118.65 46.75Q119.76 47.38 121.04 47.38Q122.33 47.38 123.27 46.95Q124.21 46.52 124.97 45.63L126.09 46.55Q125.4 47.84 124.44 48.73Q123.49 49.62 122.2 50.07Q120.91 50.51 119.2 50.51Z"/>
+<path fill="var(--accent)" d="M17.51 50.51Q15.6 50.51 14.39 49.42Q13.19 48.34 13.19 46.29Q13.19 45.1 13.72 44.14Q14.24 43.19 15.63 42.36Q17.02 41.54 19.56 40.84Q20.45 40.61 21.34 40.38Q22.23 40.15 23.09 39.9Q23.95 39.66 24.84 39.43V40.78Q23.75 41.11 22.73 41.44Q21.7 41.77 20.84 42.03Q19.85 42.33 19.24 42.86Q18.63 43.39 18.35 44.08Q18.07 44.77 18.07 45.6Q18.07 46.75 18.65 47.3Q19.23 47.84 20.05 47.84Q20.55 47.84 21.03 47.69Q21.5 47.54 22.1 47.15Q22.69 46.75 23.58 46.09L23.91 47.81H22.53Q21.74 48.67 21.04 49.26Q20.35 49.85 19.54 50.18Q18.73 50.51 17.51 50.51ZM25.86 50.48Q24.14 50.48 23.22 49.64Q22.3 48.8 22.1 47.38V47.21V39.06Q22.1 37.58 21.87 36.77Q21.64 35.96 21.06 35.61Q20.48 35.27 19.39 35.27Q18.8 35.27 18.11 35.37Q17.41 35.47 16.32 35.76L18.6 34.44L18.34 36.75Q18.27 38.4 17.58 39.11Q16.88 39.82 15.93 39.82Q15.07 39.82 14.49 39.41Q13.91 39 13.72 38.17Q13.85 36.09 15.8 34.82Q17.74 33.55 21.27 33.55Q23.42 33.55 24.71 34.2Q25.99 34.84 26.59 36.19Q27.18 37.55 27.18 39.79V47.18Q27.18 47.64 27.4 47.89Q27.61 48.14 27.94 48.14Q28.2 48.14 28.44 47.97Q28.67 47.81 28.93 47.41L29.82 48.01Q29.23 49.36 28.29 49.92Q27.35 50.48 25.86 50.48ZM30.58 50.02V48.47L33.75 47.81H37.21L40.35 48.47V50.02ZM32.33 50.02Q32.36 49.26 32.38 48.02Q32.4 46.78 32.41 45.45Q32.43 44.11 32.43 43.09V41.14Q32.43 40.22 32.41 39.62Q32.4 39.03 32.38 38.52Q32.36 38.01 32.33 37.35L30.32 37.05V35.76L36.82 33.55L37.41 33.91L37.71 37.97V38.04V43.09Q37.71 44.11 37.72 45.45Q37.74 46.78 37.76 48.02Q37.77 49.26 37.81 50.02ZM37.67 40.98M36.52 38.7H37.44Q37.84 36.98 38.6 35.85Q39.36 34.71 40.3 34.13Q41.24 33.55 42.13 33.55Q43.22 33.55 44.01 34.16Q44.8 34.77 45 35.99Q44.97 37.28 44.31 37.99Q43.65 38.7 42.66 38.7Q41.9 38.7 41.3 38.32Q40.71 37.94 40.12 37.15L39.16 35.89L40.48 36.39Q39.59 37.02 38.8 38.25Q38.01 39.49 37.67 40.98Z"/>
+</svg></template>
+<div id="page"><noscript><p class="col">This page needs JavaScript to show the briefing.</p></noscript></div>
+
+<div id="visuals" hidden>
+<!-- APARTURE-VISUALS-START -->
+<div id="v-example"><svg viewBox="0 0 400 60" role="img" aria-label="A dot on a line"><line x1="10" y1="40" x2="390" y2="40" stroke="var(--line)"/><circle cx="200" cy="40" r="6" fill="var(--c1)"/><text x="212" y="30" font-size="14">This work</text></svg></div>
+<!-- APARTURE-VISUALS-END -->
+</div>
+
+<script type="application/json" id="data">
+/* APARTURE-DATA-START */
+{
+ "run": "2026-01-15",
+ "date": "2026-01-15",
+ "covers": {
+  "from": "2026-01-15",
+  "through": "2026-01-15",
+  "categories": [
+   "astro-ph.GA"
+  ]
+ },
+ "counts": {
+  "screened": 4,
+  "read": 2
+ },
+ "headline": "An example page with invented papers",
+ "lede": "Every paper here is invented. The page shows where each field of the briefing goes.\n\nIf you read one paper today, read [An invented first paper](0000.00001).",
+ "gaps": [],
+ "themes": [
+  {
+   "title": "An invented theme states a claim",
+   "intro": "The problem that its papers share, explained from the start.",
+   "papers": [
+    {
+     "id": "0000.00001",
+     "title": "An invented first paper",
+     "short": "Short name of the paper",
+     "authors": "A. Author, B. Author",
+     "read": "full",
+     "html": true,
+     "fit": 8.5,
+     "strength": 6.5,
+     "minutes": 25,
+     "pitch": "What the paper contributes, in one sentence.",
+     "text": "What goes wrong today, the idea, the result with its number $x = 3$, and its limit.\n\n[[v-example]]",
+     "more": "The mechanism in words, for a reader who opens this.",
+     "for_reader": "A connection that this reader would not see from the abstract.",
+     "because": null,
+     "figure": null,
+     "notes": "### Method\n\nThe main equation, with every symbol named:\n\n$$y = a x + b$$\n\n### In the authors' words\n\n> An invented sentence standing in for an exact quote."
+    },
+    {
+     "id": "0000.00004",
+     "title": "An invented second paper",
+     "short": "Its short name",
+     "authors": "E. Author and 3 others",
+     "read": "abstract",
+     "html": false,
+     "fit": 7.5,
+     "strength": 6,
+     "pitch": "What it contributes.",
+     "text": "Its explanation.",
+     "for_reader": "",
+     "notes": ""
+    }
+   ]
+  }
+ ],
+ "also": [
+  {
+   "id": "0000.00002",
+   "title": "An invented paper to know about",
+   "authors": "C. Author",
+   "read": "abstract",
+   "line": "One or two sentences on what it does.",
+   "fit": 6,
+   "strength": 5
+  }
+ ],
+ "missed": [
+  {
+   "id": "0000.00003",
+   "title": "An invented near miss",
+   "authors": "D. Author",
+   "read": "abstract",
+   "reason": "Why it stopped here.",
+   "fit": 4.8,
+   "strength": 6
+  }
+ ],
+ "all": [
+  [
+   "0000.00001",
+   "An invented first paper",
+   8.5,
+   6.5,
+   "Core topic"
+  ],
+  [
+   "0000.00004",
+   "An invented second paper",
+   7.5,
+   6,
+   "Core method"
+  ],
+  [
+   "0000.00002",
+   "An invented paper to know about",
+   6,
+   5,
+   "Neighbouring topic"
+  ],
+  [
+   "0000.00003",
+   "An invented near miss",
+   4.8,
+   6,
+   "Weak link to the profile"
+  ]
+ ],
+ "visuals": [
+  {
+   "id": "v-example",
+   "title": "The figure's idea as a sentence",
+   "note": "What it shows and where its values come from."
+  }
+ ],
+ "edit": {
+  "file": "profile.md",
+  "find": "",
+  "papers": [
+   "0000.00004"
+  ],
+  "replace": "A new sentence for the profile.",
+  "why": "Why it is proposed, and the papers behind it."
+ },
+ "question": {
+  "text": "A question about the profile?",
+  "options": [
+   "Yes",
+   "No"
+  ]
+ }
+}
+/* APARTURE-DATA-END */
+</script>
+
+<script>
+addEventListener('error', (e) => {
+  const p = document.getElementById('page');
+  if (e.message && !p.querySelector('h1')) p.textContent = `This page could not be drawn: ${e.message}`;
+});
+{
+const D = JSON.parse(document.getElementById('data').textContent.replace(/\/\* APARTURE-DATA-(START|END) \*\//g, ''));
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const abs = (id) => `https://arxiv.org/abs/${encodeURI(id)}`;
+
+// Simple TeX to text. KaTeX replaces it once its script has loaded.
+const SYM = { top: '⊤', mid: '|', times: '×', pm: '±', mp: '∓', cdot: '·', sim: '∼', approx: '≈', leq: '≤', le: '≤', geq: '≥', ge: '≥', lesssim: '≲', gtrsim: '≳', ll: '≪', gg: '≫', neq: '≠', propto: '∝', infty: '∞', odot: '⊙', circ: '°', prime: '′', to: '→', rightarrow: '→', in: '∈', partial: '∂', nabla: '∇', sum: '∑', int: '∫', sqrt: '√', ell: 'ℓ', star: '⋆', ast: '∗', langle: '⟨', rangle: '⟩', alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε', zeta: 'ζ', eta: 'η', theta: 'θ', kappa: 'κ', lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π', rho: 'ρ', sigma: 'σ', tau: 'τ', phi: 'φ', varphi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω', Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Sigma: 'Σ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω' };
+const texBody = (t) => t
+  .replace(/\\(boldsymbol|bar|tilde|hat|Big|big|left|right)(?![a-zA-Z])/g, '').replace(/\\!/g, '').replace(/\\\|/g, '‖').replace(/\\q?quad/g, '  ')
+  .replace(/\\[td]?frac\s*(?:\{((?:[^{}]|\{[^{}]*\})*)\}|(\w))\s*(?:\{((?:[^{}]|\{[^{}]*\})*)\}|(\w))/g, (m, ...g) => { const [a, b] = [g[0] ?? g[1], g[2] ?? g[3]].map((x) => /^[^ ]$|^\\w+$/.test(x) ? x : `(${x})`); return `${a}/${b}`; })
+  .replace(/\\(?:mathrm|mathbf|mathcal|mathit|mathbb|textrm|text|textit|texttt|rm|operatorname)\s*\{([^{}]*)\}/g, '$1')
+  .replace(/\\([a-zA-Z]+)/g, (m, w) => SYM[w] ?? (['rm', 'bf', 'it', 'mathcal', 'mathbb', 'mathbf'].includes(w) ? '' : ` ${w} `))
+  .replace(/\\[,;:! ]/g, ' ').replace(/~/g, ' ')
+  .replace(/\^\{([^{}]*)\}|\^(\S)/g, (m, a, b) => `<sup>${a ?? b}</sup>`)
+  .replace(/_\{([^{}]*)\}|_(\S)/g, (m, a, b) => `<sub>${a ?? b}</sub>`)
+  .replace(/[{}]/g, '');
+const tex = (t, block) => `<span class="${block ? 'math' : 'tex'}" data-tex="${esc(t)}">${texBody(esc(t))}</span>`;
+
+// Themes hold the papers in reading order. They are numbered once, so a reader can say "star 3".
+const themes = D.themes ?? [];
+const main = themes.flatMap((t) => t.papers), missed = D.missed ?? [], also = D.also ?? [];
+const order = [...main, ...also, ...missed];
+const numberOf = new Map(order.map((p, i) => [p.id, i + 1]));
+
+// A small part of Markdown: paragraphs, lists, tables, quotes, small headings, bold, italic, links and math.
+const inline = (s) => String(s ?? '').split(/(\$[^$\n]+\$)/).map((part) => {
+  if (/^\$[^$\n]+\$$/.test(part)) return tex(part.slice(1, -1));
+  return esc(part.replace(/(^|[\s(\[])"/g, '$1\u201c').replace(/"/g, '\u201d').replace(/(^|[\s(\[])'/g, '$1\u2018').replace(/'/g, '\u2019'))
+    .replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+|[\w.\/-]+)\)/g, (m, t, to) => numberOf.has(to) ? `<a href="#p-${to}">${t}</a>` : `<a href="${/^https/.test(to) ? to : abs(to)}" target="_blank" rel="noopener">${t}</a>`)
+    .replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*\s][^*]*)\*/g, '<em>$1</em>');
+}).join('');
+const row = (line, tag) => `<tr>${line.replace(/^\||\|$/g, '').split('|').map((c) => `<${tag}>${inline(c.trim())}</${tag}>`).join('')}</tr>`;
+const text = (s, place = () => '') => String(s ?? '').trim().split(/\n\s*\n/).filter(Boolean).map((b) => {
+  b = b.trim(); const lines = b.split('\n'), mark = b.match(/^\[\[([\w.-]+)\]\]$/);
+  if (mark) return place(mark[1]);
+  if (/^\$\$[\s\S]+\$\$$/.test(b)) return tex(b.slice(2, -2).trim(), true).replace(/^<span/, '<div').replace(/span>$/, 'div>');
+  if (/^#{2,4} /.test(b)) return `<h4>${inline(lines[0].replace(/^#+ /, ''))}</h4>${lines[1] ? `<p>${inline(lines.slice(1).join(' '))}</p>` : ''}`;
+  if (lines.every((l) => /^>/.test(l))) return `<blockquote>${inline(lines.map((l) => l.replace(/^> ?/, '')).join(' '))}</blockquote>`;
+  if (/^\|/.test(b) && /^\|[\s:|-]+$/.test(lines[1] ?? '')) return `<div class="wide"><table><thead>${row(lines[0], 'th')}</thead><tbody>${lines.slice(2).map((l) => row(l, 'td')).join('')}</tbody></table></div>`;
+  for (const [mark, tag] of [[/^[-*] /, 'ul'], [/^\d+\. /, 'ol']]) if (mark.test(b)) return `<${tag}>${b.split(tag === 'ul' ? /\n(?=[-*] )/ : /\n(?=\d+\. )/).map((l) => `<li>${inline(l.replace(mark, '').replace(/\n\s*/g, ' '))}</li>`).join('')}</${tag}>`;
+  return `<p>${inline(lines.join(' '))}</p>`;
+}).join('');
+
+const day = (iso, opts) => new Date(`${iso}T12:00:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC', ...opts });
+const out = (href, t) => `<a href="${esc(href)}" target="_blank" rel="noopener">${t}</a>`;
+const links = (p) => `<p class="links">${out(abs(p.id), 'Abstract')}${out(`https://arxiv.org/pdf/${encodeURI(p.id)}`, 'PDF')}${p.html === false ? '' : out(`https://arxiv.org/html/${encodeURI(p.id)}`, 'Web version')}${out(`https://www.alphaxiv.org/abs/${encodeURI(p.id)}`, 'alphaXiv')}</p>`;
+const by = (p) => `<p class="by">${esc(p.authors)} · ${out(abs(p.id), esc(p.id))}${p.minutes ? ` · ${Number(p.minutes)} min paper` : ''}${graded(p)}${p.read === 'part' ? ' · Read in part, see the notes' : ''}${p.read === 'abstract' && p.text ? ' · <strong>Known from its abstract only</strong>' : ''}</p>`;
+const figure = (id, title, note) => `<figure class="viz" data-visual="${esc(id)}"><h4>${inline(title)}</h4><div class="slot"></div><figcaption class="cap">${inline(note)}</figcaption></figure>`;
+const place = (p) => (id) => {
+  const v = (D.visuals ?? []).find((x) => x.id === id), f = p?.figure;
+  if (v) return figure(v.id, v.title, v.note);
+  if (f?.id !== id) return '';
+  return `<figure class="viz">${f.data ? `<img src="${esc(f.data)}" alt="${esc(f.caption)}">` : ''}<figcaption class="cap">${esc(f.label ?? 'Figure')} of the paper. ${inline(f.caption)} ${out(f.href ?? `https://arxiv.org/html/${p.id}`, f.data ? 'Source' : 'See it on arXiv')}${f.license ? ` (${esc(f.license)})` : ''}</figcaption></figure>`;
+};
+const button = (act, label) => `<button type="button" class="act" data-act="${act}" aria-pressed="false">${label}</button>`;
+const acts = (p) => `<div class="acts" data-id="${esc(p.id)}">${button('star', 'Star')}${button('skip', 'Skip')}${p.read === 'abstract' ? button('read', 'Read it in full') : button('knew', 'Already knew it')}${button('note', 'Note')}<div class="why" hidden></div></div>`;
+const minutes = (s) => Math.max(1, Math.round(String(s ?? '').split(/\s+/).length / 230));
+const drawer = (name, s, p) => !s ? '' : `<details class="notes"><summary>${name} <span>${minutes(s)} min</span></summary><div class="text">${text(s, place(p))}</div></details>`;
+const graded = (p) => p.fit == null ? '' : ` · Fit ${Number(p.fit).toFixed(1)}, strength ${Number(p.strength).toFixed(1)}`;
+const paper = (p) => `<article id="p-${esc(p.id)}"><h3>${numberOf.get(p.id)}. ${inline(p.short ?? p.title)}</h3><p class="title">${out(abs(p.id), inline(p.title))}</p>${by(p)}<p class="pitch">${inline(p.pitch)}</p><div class="text">${text(p.text, place(p))}</div>${p.for_reader ? `<div class="foryou"><b>For your work</b>${inline(p.for_reader)}</div>` : ''}${p.because ? `<p class="by">${inline(p.because)}</p>` : ''}${drawer('How it works', p.more, p)}${drawer('Full notes', p.notes, p)}${links(p)}${acts(p)}</article>`;
+const list = (items, field) => `<ul class="short">${items.map((p) => `<li id="p-${esc(p.id)}"><h3><a href="${esc(abs(p.id))}" target="_blank" rel="noopener">${numberOf.get(p.id)}. ${inline(p.title)}</a></h3><p>${inline(p[field])}</p>${by(p)}${acts(p)}</li>`).join('')}</ul>`;
+
+const total = minutes([D.lede, ...themes.flatMap((t) => [t.intro, ...t.papers.flatMap((p) => [p.pitch, p.text, p.for_reader])]), ...also.map((p) => p.line)].join(' '));
+const span = D.covers.from === D.covers.through ? day(D.covers.through, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : `${day(D.covers.from, { month: 'long', day: 'numeric' })} to ${day(D.covers.through, { month: 'long', day: 'numeric' })}`;
+document.title = `arXiv briefing, ${day(D.date, { month: 'long', day: 'numeric' })}`;
+
+$('#page').innerHTML = `
+<header class="col mast"><span class="brand">${document.getElementById('logo').innerHTML.trim() || 'Ap<b>ar</b>ture'}</span><span>${esc(span)}</span></header>
+<main class="col">
+<h1>${inline(D.headline)}</h1>
+<p class="status">${main.length} papers explained from ${Number(D.counts.screened)} screened. About ${total} minutes. Written by an AI${D.updated ? `, updated ${day(D.updated, { month: 'long', day: 'numeric', year: 'numeric' })}` : ''}.</p>
+<div class="lede text">${text(D.lede, place())}</div>
+${D.gaps?.length ? `<p class="gaps">Not covered: ${D.gaps.map(inline).join(' ')}</p>` : ''}
+${main.length > 2 ? `<nav class="toc" aria-label="Papers in this briefing">${themes.map((t) => `<h2>${inline(t.title)}</h2><ol>${t.papers.map((p) => `<li><span>${numberOf.get(p.id)}</span><a href="#p-${esc(p.id)}">${inline(p.short ?? p.title)}</a><span>${p.fit == null ? '' : `${Number(p.fit).toFixed(1)} · ${Number(p.strength).toFixed(1)}`}</span></li>`).join('')}</ol>`).join('')}${main.some((p) => p.fit != null) ? '<p>Numbers on the right are fit and strength, out of 10.</p>' : ''}</nav>` : ''}
+${themes.map((t) => `<section class="theme"><header><h2>${inline(t.title)}</h2><div class="text">${text(t.intro, place())}</div></header>${t.papers.map(paper).join('')}</section>`).join('')}
+${also.length ? `<section class="rest"><h2>Also worth knowing</h2><p>These come from their abstracts alone.</p>${list(also, 'line')}</section>` : ''}
+${missed.length ? `<section class="rest"><h2>Nearly made it</h2>${list(missed, 'reason')}</section>` : ''}
+${D.question || D.edit ? `<section class="rest ask"><h2>${D.edit ? 'A change I suggest' : 'A question for you'}</h2>${D.edit ? `<div data-ask="edit"><p>${inline(D.edit.why)}</p><p>${D.edit.file === 'learned.md' ? 'New rule for choosing or writing' : 'Change to your profile'}:</p><p class="diff">${D.edit.find ? `<del>${inline(D.edit.find)}</del> ` : ''}<ins>${inline(D.edit.replace.replace(/^- /, ''))}</ins></p><div class="acts"><button type="button" class="act" data-say="accept" aria-pressed="false">Accept the edit</button><button type="button" class="act" data-say="decline" aria-pressed="false">Decline</button></div></div>` : ''}${D.question ? `<div data-ask="question"><p>${inline(D.question.text)}</p><div class="acts">${D.question.options.map((o) => `<button type="button" class="act" data-say="${esc(o)}" aria-pressed="false">${inline(o)}</button>`).join('')}</div></div>` : ''}</section>` : ''}
+${D.all?.length ? `<section class="rest" id="all"><details><summary><h2>Everything screened</h2> <span>${D.all.length} papers</span></summary><label class="sr" for="find">Search the screened papers</label><input class="find" id="find" type="search" placeholder="Search titles and reasons"><ul class="all"></ul></details></section>` : ''}
+</main>
+<footer class="col"><p>Aparture screened ${Number(D.counts.screened)} new papers in ${esc(D.covers.categories.join(', '))} and read ${Number(D.counts.read)} of them from their text. A paper read in part is marked. Fit and strength are grades out of 10 for how well a paper matches your profile and how strong the work looks. An AI wrote this page, so check a paper before you cite it.</p><p>Thank you to arXiv for use of its open access interoperability. This product was not reviewed or approved by, nor does it necessarily express or reflect the policies or opinions of, arXiv.</p></footer>
+<div class="col tray" hidden><div><span id="count" role="status"></span><button type="button" id="send" hidden>Send to Claude</button><button type="button" id="copy">Copy for the chat</button><span id="said" role="status"></span></div><textarea id="text" aria-label="Your reactions as text" readonly hidden></textarea></div>`;
+
+for (const f of document.querySelectorAll('[data-visual]')) {
+  const made = document.getElementById(f.dataset.visual);
+  if (made) $('.slot', f).append(made); else f.remove();
+}
+
+// Mathematics. Without a connection the page keeps the plain version.
+const katexScript = document.createElement('script');
+katexScript.src = 'https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js';
+katexScript.onload = () => { for (const m of document.querySelectorAll('[data-tex]')) try { katex.render(m.dataset.tex, m, { displayMode: m.className === 'math', throwOnError: true }); } catch {} };
+document.head.append(katexScript);
+
+// Everything screened, filled when it is opened.
+const box = $('#all details');
+box?.addEventListener('toggle', () => {
+  const ul = $('.all', box); if (ul.childElementCount) return;
+  const grade = (a) => a[2] == null ? '' : `Fit ${Number(a[2]).toFixed(1)}, strength ${Number(a[3]).toFixed(1)}. `;
+  ul.innerHTML = [...D.all].sort((a, b) => b[2] - a[2] || b[3] - a[3]).map((a) => `<li><a href="${esc(abs(a[0]))}" target="_blank" rel="noopener">${inline(a[1])}</a><br><span>${grade(a)}${inline(a[4])}</span></li>`).join('');
+});
+$('#find')?.addEventListener('input', (e) => { const q = e.target.value.toLowerCase(); for (const li of $('.all', box).children) li.hidden = !li.textContent.toLowerCase().includes(q); });
+
+// Reactions. They stay on the page until the reader sends or copies them into the chat.
+const KEY = `aparture-${D.run ?? D.date}`, WHY = ['Not my topic', 'Too incremental', 'Not convincing'];
+let S = {};
+try { S = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch {}
+// An answer counts for the question that was on the page when it was given.
+const asked = { edit: D.edit && `${D.edit.find ? `replace "${D.edit.find}" with` : 'add'} "${D.edit.replace}"`, question: D.question && `${D.question.text} (${D.question.options.join(' / ')})` };
+for (const k of ['edit', 'question']) if (!S[k]?.say || S[k].to !== asked[k]) delete S[k];
+for (const p of order) if (p.read === 'full' && S[p.id]) delete S[p.id].read;
+// S.sent holds the stars and skips that went to the chat, so that taking one back is sent too.
+const words = () => {
+  const lines = [];
+  for (const p of order) {
+    const mine = S[p.id] ?? {}, was = S.sent?.[p.id];
+    for (const [act, note] of Object.entries(mine)) lines.push(`${act} ${numberOf.get(p.id)} (${p.id})${note ? `: ${note}` : ''}`);
+    if (was && !('star' in mine || 'skip' in mine)) lines.push(`un${was} ${numberOf.get(p.id)} (${p.id})`);
+  }
+  if (S.edit) lines.push(`${S.edit.say} the profile edit: ${S.edit.to}`);
+  if (S.question) lines.push(`answer to "${D.question.text}": ${S.question.say}`);
+  return lines.map((line) => line.replace(/\s*\n\s*/g, ' '));
+};
+const message = () => `My reactions to the aparture briefing of ${D.date}${D.run ? `, run ${D.run}` : ''}:\n${words().join('\n')}`;
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+const markSent = () => {
+  for (const p of order) for (const act of ['star', 'skip']) if (act in (S[p.id] ?? {})) (S.sent ??= {})[p.id] = act;
+  keep();
+};
+const paint = () => {
+  for (const row of document.querySelectorAll('.acts[data-id]')) {
+    const mine = S[row.dataset.id] ?? {};
+    for (const b of row.querySelectorAll('.act[data-act]')) b.setAttribute('aria-pressed', b.dataset.act in mine);
+    for (const b of row.querySelectorAll('.act[data-why]')) b.setAttribute('aria-pressed', mine.skip === b.dataset.why);
+  }
+  for (const a of document.querySelectorAll('[data-ask]')) for (const b of a.querySelectorAll('.act')) b.setAttribute('aria-pressed', S[a.dataset.ask]?.say === b.dataset.say);
+  const n = words().length;
+  $('.tray').hidden = !n; $('#count').textContent = n === 1 ? '1 reaction' : `${n} reactions`; $('#said').textContent = '';
+  $('#text').value = message();
+  keep();
+};
+const openWhy = (row, act) => {
+  const w = $('.why', row); w.hidden = false;
+  w.innerHTML = `${act === 'skip' ? WHY.map((t) => `<button type="button" class="act" data-why="${t}" aria-pressed="false">${t}</button>`).join('') : ''}<input aria-label="${act === 'skip' ? 'Reason' : 'Note'}" placeholder="${act === 'skip' ? 'Or your own reason' : 'Your note on this paper'}">`;
+  const input = $('input', w), have = S[row.dataset.id]?.[act] ?? '';
+  input.value = WHY.includes(have) ? '' : have; if (act === 'note') input.focus();
+  input.addEventListener('input', () => { const mine = (S[row.dataset.id] ??= {}); if (act === 'note' && !input.value.trim()) delete mine.note; else mine[act] = input.value.trim(); if (act === 'skip') delete mine.star; paint(); });
+};
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.act'); if (!b) return;
+  const row = b.closest('.acts[data-id]'), ask = b.closest('[data-ask]');
+  if (row && b.dataset.why) { const mine = (S[row.dataset.id] ??= {}); mine.skip = b.dataset.why; delete mine.star; paint(); }
+  else if (row) {
+    const act = b.dataset.act, mine = (S[row.dataset.id] ??= {});
+    if (act === 'note') { openWhy(row, 'note'); return; }
+    if (act in mine) { delete mine[act]; $('.why', row).hidden = true; }
+    else { mine[act] = ''; if (act === 'star') { delete mine.skip; $('.why', row).hidden = true; } if (act === 'skip') { delete mine.star; openWhy(row, 'skip'); } }
+    paint();
+  } else if (ask) { const k = ask.dataset.ask; if (S[k]?.say === b.dataset.say) delete S[k]; else S[k] = { say: b.dataset.say, to: asked[k] }; paint(); }
+});
+$('#copy').addEventListener('click', () => {
+  markSent();
+  const byHand = () => { const t = $('#text'); t.hidden = false; t.focus(); t.select(); $('#said').textContent = 'Copy the text below and paste it into the chat.'; };
+  try { navigator.clipboard.writeText(message()).then(() => { $('#said').textContent = 'Copied. Paste it into the chat.'; }, byHand); } catch { byHand(); }
+});
+// On a Claude artifact page, the reactions can go straight to the conversation.
+Promise.resolve(globalThis.claude?.use?.('room')).then(async (room) => {
+  if ((await room?.canSendToClaudeSession?.()) !== 'available') return;
+  const send = $('#send'), deliver = 'userActivation' in MessageEvent.prototype ? 'send' : 'stage';
+  send.hidden = false;
+  send.onclick = () => { $('#said').textContent = ''; room.sendToClaudeSession({ text: message() }, { deliver }).then(() => { markSent(); $('#said').textContent = 'Check the chat.'; }, () => { $('#said').textContent = 'This may not have reached Claude. Copy it instead.'; }); };
+}).catch(() => {});
+paint();
+}
+</script>
+</body>
+</html>
