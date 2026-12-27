@@ -66,8 +66,31 @@ def test_the_number_of_a_paper_needs_no_source():
     assert ap.unsourced("See arXiv:2612.00001.", set(), "x") == []
 
 
-PAGE = """<html><body><nav>Menu</nav><article>
-<h1>A title</h1><p>Some <math alttext="x^2"><mi>x</mi></math> text<sup>1</sup>.</p>
+@pytest.mark.parametrize(
+    ("source", "told", "ok"),
+    [
+        ("1.2 million stars", "1.2M stars", True),
+        ("50,000 galaxies", "50k galaxies", True),
+        ("3 billion years", "3B yr", True),
+        ("70 K gas", "70,000", False),
+        ("$50 M_\\odot$", "50 million", False),
+        ("$50M_\\odot$", "50 million", False),
+        ("50Mpc", "50 million", False),
+        ("α50k", "50,000", False),
+        ("é50k", "50,000", False),
+        ("50M\\text{pc}", "50 million", False),
+        ("50kΩ", "50,000", False),
+    ],
+)
+def test_short_scale_suffixes_match_between_app_and_skill(source, told, ok):
+    app = app_checks([], [[source, told]])
+    skill = ap.unsourced(told, ap.source_numbers(source), "x")
+    assert (not bool(app["unsourced"][0])) is ok
+    assert (not bool(skill)) is ok
+
+
+PAGE = """<html><head><title>Head Title</title></head><body><nav>Menu</nav><article>
+<h1>A title</h1><p>Some <math alttext="x^2"><mi>x</mi></math> text<sup>1</sup> <svg><title>Chart Title</title></svg>.</p>
 <div class="ltx_note">A footnote</div><script>var a = "<p>no</p>";</script>
 <table><tr><th>Name</th><td>4.5</td></tr></table>
 <figure id="S1.F1"><figure id="S1.F1.sf1"><img src="x1.png"/></figure>
@@ -95,3 +118,19 @@ def test_the_app_and_the_skill_read_the_same_text_from_a_page():
     figures = [{key: figure[key] for key in ("id", "caption", "src")} for figure in parser.figures]
     assert app["figures"] == figures
     assert app["text"].split() == parser.text().split()
+
+
+def test_parse_records_skips_empty_datestamp_and_edited_rejects_non_string_replace():
+    xml = (
+        '<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/">'
+        "<ListRecords><record><header><datestamp></datestamp></header>"
+        '<metadata><arXiv xmlns="http://arxiv.org/OAI/arXivRaw/">'
+        "<id>2612.00001</id><title>T</title><authors>A</authors>"
+        "<categories>stat.ME</categories><abstract>A</abstract>"
+        '<version version="v1"><date>Mon, 21 Dec 2026 12:00:00 GMT</date></version>'
+        "</arXiv></metadata></record></ListRecords></OAI-PMH>"
+    )
+    papers, _ = ap.parse_records(xml.encode())
+    assert papers == []
+    with pytest.raises(ap.ApartureError, match="non-empty replacement"):
+        ap.edited("hello", {"file": "profile.md", "replace": 123})

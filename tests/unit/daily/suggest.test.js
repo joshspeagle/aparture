@@ -99,6 +99,21 @@ describe('when the model is asked', () => {
     expect(prompt).toContain('I study stars.');
     expect(prompt).not.toContain('{{');
   });
+
+  it('one answer to an earlier question is enough to call the model', async () => {
+    react({
+      at: '2026-12-21T10:00:00Z',
+      run: '2026-12-21',
+      source: 'page',
+      type: 'answer',
+      question: 'More theory?',
+      answer: 'Yes',
+    });
+    replyWith({});
+    await suggest();
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(ask.mock.calls[0][0].prompt).toContain('Asked "More theory?", they answered "Yes"');
+  });
 });
 
 describe('what becomes of the reply', () => {

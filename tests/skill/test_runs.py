@@ -402,10 +402,20 @@ def test_text_goes_on_after_a_paper_that_arxiv_does_not_have(tmp_path, monkeypat
 
 
 def test_a_pdf_that_pdftotext_cannot_read_is_kept(tmp_path, monkeypatch, capsys):
+    seen = {}
+    partial = tmp_path / "2612.00001.txt"
+    partial.write_text("partial")
+
+    def fake_run(command, **kwargs):
+        seen.update(command=command, kwargs=kwargs)
+        return types.SimpleNamespace(returncode=1)
+
     monkeypatch.setattr(ap.shutil, "which", lambda name: name)
-    monkeypatch.setattr(ap.subprocess, "run", lambda command: types.SimpleNamespace(returncode=1))
+    monkeypatch.setattr(ap.subprocess, "run", fake_run)
     ap.save_pdf(Fake([b"%PDF-"]), "2612.00001", tmp_path)
     assert "Read" in capsys.readouterr().out and (tmp_path / "2612.00001.pdf").exists()
+    assert not partial.exists()
+    assert seen["command"][1:3] == ["-enc", "UTF-8"] and seen["kwargs"]["timeout"] == 60
 
 
 def test_a_long_wait_that_arxiv_asks_for_ends_the_command(monkeypatch):
@@ -419,6 +429,87 @@ def test_a_long_wait_that_arxiv_asks_for_ends_the_command(monkeypatch):
     with pytest.raises(ap.ApartureError, match="wait 1800 s"):
         ap.Client().get("https://arxiv.org/x", 0)
     assert slept == []
+
+
+def test_memory_and_skill_edge_cases(tmp_path):
+    # unfinished key allows resuming own unfinished folder; corrupt run.json does not crash.
+    place = tmp_path / "runs" / "2026-12-26"
+    place.mkdir(parents=True)
+    (place / "unfinished").write_text("abc123", encoding="utf-8")
+    assert memory.run_conflict(place, "abc123") is None
+    assert memory.run_conflict(place, "other") is not None
+    (place / "run.json").write_text("{corrupt", encoding="utf-8")
+    assert memory.run_conflict(place, "abc123") == "run 2026-12-26 is already saved"
+
+    # file_stem and save_run reject backslashes and validate run before run_conflict.
+    with pytest.raises(ValueError, match="invalid paper id"):
+        memory.file_stem(r"astro-ph\0601001")
+    with pytest.raises(ValueError, match="wrong type|run id"):
+        memory.save_run(tmp_path, {"run": "../bad"}, [], {})
+    assert memory.show_reaction({"type": "verdict-change", "from": None, "to": "YES", "at": "2026-12-26T00:00:00Z"}) == (
+        "changed no verdict to YES on 2026-12-26"
+    )
+
+    # Chronological add_reading keeps older runs below newer ones.
+    memory.add_reading(tmp_path, "2612.00001", "# Title\n\nRun 2026-12-25, m.\n\nNew", "2026-12-25")
+    memory.add_reading(tmp_path, "2612.00001", "# Title\n\nRun 2026-12-20, m.\n\nOld", "2026-12-20")
+    notes = (tmp_path / "notes/2612.00001.md").read_text(encoding="utf-8")
+    assert notes.index("2026-12-25") < notes.index("2026-12-20")
+
+    # Negative --limit / --days rejected.
+    with pytest.raises(SystemExit):
+        memory.parse_args(["find", str(tmp_path), "--limit", "-1"])
+    with pytest.raises(SystemExit):
+        memory.parse_args(["seen", str(tmp_path), "--days", "-5"])
+
+    # aparture.py guards: empty replace, uppercase SCRIPT tag, duplicate paper figure,
+    # public domain license, invalid minutes, single colon & bare note reaction.
+    with pytest.raises(ap.ApartureError, match="non-empty"):
+        ap.edited("hello", {"file": "profile.md", "replace": "   "})
+    fig_problems = ap.check_figures(
+        {
+            "lede": "",
+            "themes": [
+                {
+                    "title": "T",
+                    "intro": "",
+                    "papers": [
+                        {
+                            "id": "2612.00001",
+                            "text": "[[S1]]\n\n[[S1]]",
+                            "figure": {"id": "S1", "caption": "c"},
+                        }
+                    ],
+                }
+            ],
+        },
+        {},
+        "<SCRIPT>alert(1)",
+    )
+    assert any("placed twice" in p for p in fig_problems)
+    assert any("script element" in p for p in fig_problems)
+    assert ap.reuse_allowed("https://creativecommons.org/publicdomain/zero/1.0/")
+    assert ap.reuse_allowed("Public Domain")
+    assert ap.reuse_allowed("CC-BY 4.0")
+
+    bad_note = tmp_path / "bad.md"
+    bad_note.write_text("---\nread: full\nminutes: lots\n---\nText", encoding="utf-8")
+    with pytest.raises(ap.ApartureError, match="minutes"):
+        ap.read_notes(bad_note)
+
+    _, _, events, unread = ap.read_reactions(
+        "My reactions to the aparture briefing of 2026-12-24, run 2026-12-24:\n::weird\nnote 1 (2612.00001)"
+    )
+    assert events == [] and unread == ["::weird", "note 1 (2612.00001)"]
+
+    # parse_records tolerates empty datestamp and missing version date.
+    xml = (
+        b'<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/"><ListRecords>'
+        b'<record><header><datestamp></datestamp></header><metadata><arXivRaw>'
+        b'<id>2612.00001</id><version version="v1"></version>'
+        b"</arXivRaw></metadata></record></ListRecords></OAI-PMH>"
+    )
+    assert ap.parse_records(xml) == ([], "")
 
 
 def test_shortlist_prints_every_paper_with_enough_fit(tmp_path, capsys):

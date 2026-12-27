@@ -210,7 +210,7 @@ def unread_dates(day, covered):
 def save_json(path, value):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, ensure_ascii=False, indent=1), encoding="utf-8")
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
 
 
 # --- Requests to arXiv ------------------------------------------------------
@@ -309,13 +309,22 @@ def parse_records(xml_bytes):
         for child in element.iter():
             name = local(child)
             if name == "datestamp":
-                stamp = child.text.strip()
+                raw_stamp = (child.text or "").strip()
+                try:
+                    date.fromisoformat(raw_stamp)
+                    stamp = raw_stamp
+                except ValueError:
+                    stamp = None
             elif name == "version":
-                sent = next(c.text for c in child if local(c) == "date")
-                versions.append(parsedate_to_datetime(sent).date())
+                sent = next((c.text for c in child if local(c) == "date" and c.text), None)
+                if sent:
+                    try:
+                        versions.append(parsedate_to_datetime(sent).date())
+                    except (TypeError, ValueError):
+                        pass
             elif name in ("id", "title", "authors", "abstract", "categories", "comments", "license"):
                 fields[name] = " ".join(plain_accents(child.text or "").split())
-        if not fields.get("id") or not versions:
+        if not stamp or not fields.get("id") or not versions:
             continue  # A deleted record has no metadata.
         papers.append(
             {
@@ -507,7 +516,11 @@ def fetch(args):
     if not papers:
         print(f"No new papers since {covered}. There is nothing to screen.")
         return
-    dates = dates or [covered]
+    dates = (
+        dates
+        or sorted({date.fromisoformat(p["announced"]) for p in papers if p.get("announced")})
+        or [covered]
+    )
     write_run(args.run, papers, left_out, dates, settings)
     print(f"{len(papers)} papers from {len(dates)} announcement(s), {dates[0]} to {dates[-1]}.")
     if left_out:
@@ -621,7 +634,7 @@ def shortlist(args):
 class PaperText(HTMLParser):
     """Turns arXiv's HTML version of a paper into plain text and figures."""
 
-    SKIP = frozenset({"script", "style", "nav", "header", "footer", "button"})
+    SKIP = frozenset({"script", "style", "nav", "header", "footer", "button", "title"})
     BREAK = frozenset({"p", "div", "section", "h1", "h2", "h3", "h4", "h5", "h6", "li", "tr", "figure", "br"})
 
     LEFT_OUT = re.compile(r"\bltx_(bibliography|note|page_footer)\b")
@@ -714,12 +727,24 @@ def text(args):
 
 def save_pdf(client, paper_id, folder):
     pdf = folder / f"{paper_id}.pdf"
+    txt = pdf.with_suffix(".txt")
     pdf.write_bytes(client.get(f"https://arxiv.org/pdf/{paper_id}", PAGE_WAIT_S))
-    command = ["pdftotext", str(pdf), str(pdf.with_suffix(".txt"))]
-    if shutil.which("pdftotext") and subprocess.run(command).returncode == 0:
-        print(f"{paper_id}: no HTML version. Saved the PDF and its text.")
-    else:
-        print(f"{paper_id}: no HTML version. Read {pdf} with your own tool, and save its text beside it.")
+    command = ["pdftotext", "-enc", "UTF-8", str(pdf), str(txt)]
+    if shutil.which("pdftotext"):
+        try:
+            done = subprocess.run(command, check=False, timeout=60, capture_output=True)
+        except subprocess.TimeoutExpired:
+            txt.unlink(missing_ok=True)
+            print(f"{paper_id}: pdftotext timed out. Read {pdf} with your own tool, and save its text beside it.")
+            return
+        if done.returncode == 0 and txt.is_file():
+            words = len(txt.read_text(encoding="utf-8", errors="replace").split())
+            print(f"{paper_id}: no HTML version. Saved the PDF and its text ({words} words).")
+            if words < SHORT_TEXT_WORDS:
+                print("    That is short for a paper. Compare it with the PDF before you rely on it.")
+            return
+        txt.unlink(missing_ok=True)
+    print(f"{paper_id}: no HTML version. Read {pdf} with your own tool, and save its text beside it.")
 
 
 # --- Checks -----------------------------------------------------------------
@@ -798,6 +823,9 @@ def read_notes(path):
     header = dict(re.findall(r"^(\w+):[ \t]*(.+?)[ \t]*$", parts[1], re.MULTILINE))
     if header.get("read") not in ("full", "part", "abstract"):
         raise ApartureError(f"{path.name} needs `read: full`, `read: part` or `read: abstract`.")
+    if "minutes" in header:
+        if not re.fullmatch(r"\d+", header["minutes"]):
+            raise ApartureError(f"{path.name}: `minutes` must be a whole number.")
     return {**header, "text": parts[2].strip()}
 
 
@@ -808,7 +836,10 @@ def quotes_in(text):
 
 
 SCALES = {"thousand": 3, "million": 6, "billion": 9, "trillion": 12}
-SHORT_SCALES = {"k": 3, "K": 3, "M": 6, "B": 9}
+SHORT_SCALES = {"k": 3, "M": 6, "B": 9}
+# Directly attached k/M/B suffixes (e.g. "1.2M", "50k"), excluding spaced units ("70 K")
+# and TeX subscripts or multi-letter units ("50M_\odot", "50Mpc").
+SHORT_SCALE_VALUE = re.compile(r"(?<![\w.,])(\d+(?:,\d{3})*(?:\.\d+)?)([kMB])(?![^\W\d_]|_|\\)")
 SMALL_NUMBERS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
 SMALL_NUMBERS += ["eleven", "twelve"]
 # A single digit counts as a result when one of these follows it.
@@ -824,7 +855,14 @@ def numbers_in(text):
     million" is one number, and keeps its two digits.
     """
     found = set()
-    words = tokens(re.sub(rf"\[\[.*?\]\]|\]\(.*?\)|{PAPER_NUMBER}|{SPOKEN_DATE}", " ", text))
+    cleaned = re.sub(rf"\[\[.*?\]\]|\]\(.*?\)|{PAPER_NUMBER}|{SPOKEN_DATE}", " ", text)
+
+    def take_short(match):
+        digits = match.group(1).replace(",", "")
+        found.add(Decimal(digits).scaleb(SHORT_SCALES[match.group(2)]))
+        return " "
+
+    words = tokens(SHORT_SCALE_VALUE.sub(take_short, cleaned))
     for i, word in enumerate(words):
         digits = word.lstrip("-").replace(",", "")
         after = words[i + 1] if i + 1 < len(words) else ""
@@ -841,6 +879,8 @@ def source_numbers(*texts):
     """
     found = set()
     for text in texts:
+        for match in SHORT_SCALE_VALUE.finditer(text):
+            found.add(Decimal(match.group(1).replace(",", "")).scaleb(SHORT_SCALES[match.group(2)]))
         words = tokens(text)
         for i, word in enumerate(words):
             digits = word.lstrip("-").replace(",", "")
@@ -850,8 +890,8 @@ def source_numbers(*texts):
                 continue
             number, after = Decimal(digits), words[i + 1 : i + 5]
             found.add(number)
-            if after and after[0] in SCALES | SHORT_SCALES:
-                found.add(number.scaleb((SCALES | SHORT_SCALES)[after[0]]))
+            if after and after[0] in SCALES:
+                found.add(number.scaleb(SCALES[after[0]]))
             if after[:3] == ["×", "10", "^"] and re.fullmatch(r"-?\d{1,2}", "".join(after[3:])):
                 found.add(number.scaleb(int(after[3])))
             if number < 1:
@@ -991,6 +1031,9 @@ def check_shape(briefing):
 def edited(before, edit):
     """Returns a profile or a list of learned rules with a proposed edit made."""
     file, find, section = edit["file"], edit.get("find"), edit.get("section")
+    replace = edit.get("replace")
+    if not isinstance(replace, str) or not replace.strip():
+        raise ApartureError("An edit needs non-empty replacement text.")
     if find:
         if before.count(find) != 1:
             raise ApartureError(f"The text to replace stands in {file} {before.count(find)} times, not once.")
@@ -1035,6 +1078,8 @@ def check_figures(briefing, notes, visuals_html):
             problems.append(f"{where}: [[{name}]] is neither in visuals nor this paper's figure")
         if own and own not in drawn:
             problems.append(f"{where}: figure {own} has no place. Put [[{own}]] in a paragraph of its own")
+        elif own and drawn.count(own) > 1:
+            problems.append(f"{where}: figure {own} is placed twice")
 
     look("opening", briefing["lede"])
     for number, theme in enumerate(briefing["themes"], 1):
@@ -1058,7 +1103,9 @@ def check_figures(briefing, notes, visuals_html):
         if not re.match(r"(https?:)?//(www\.w3\.org|arxiv\.org)/", url):
             problems.append(f"visuals.html uses another site: {url}")
     for tag in ("script", "style"):
-        if len(re.findall(rf"<{tag}\b", visuals_html)) != len(re.findall(rf"</{tag}>", visuals_html)):
+        opens = len(re.findall(rf"<{tag}\b", visuals_html, re.IGNORECASE))
+        closes = len(re.findall(rf"</{tag}>", visuals_html, re.IGNORECASE))
+        if opens != closes:
             problems.append(f"visuals.html has a {tag} element that does not close")
     return sorted(set(problems))
 
@@ -1144,7 +1191,7 @@ def check_briefing(briefing, papers, notes, sources, visuals_html, settings):
 
 
 def reuse_allowed(license_url):
-    return bool(re.search(r"creativecommons|publicdomain", license_url or ""))
+    return bool(re.search(r"\bCC\b|creativecommons|public\s*domain", license_url or "", re.IGNORECASE))
 
 
 def with_figure(client, paper, record, figures):
@@ -1268,7 +1315,9 @@ def build(args):
         template_file = settings["folder"] / settings["template"]
     page = run / f"aparture-{run_id}.html"
     page.write_text(
-        fill_template(template_file.read_text(encoding="utf-8-sig"), data, visuals_html), encoding="utf-8"
+        fill_template(template_file.read_text(encoding="utf-8-sig"), data, visuals_html),
+        encoding="utf-8",
+        newline="\n",
     )
     counts = {how: list(checks.values()).count(how) for how in ("matched", "copied", "abstract")}
     print(f"Every check passed. The page is {page}")
@@ -1341,9 +1390,14 @@ def save(args):
         "gaps": briefing.get("gaps", []),
         "source": None,
     }
+    def note_check(note):
+        if note["read"] == "abstract" or note.get("source") == "browser":
+            return "Its claims were not checked against the paper."
+        return "The numbers used in the briefing were checked against these notes."
+
     texts = {
         i: f"# {day['papers'][i]['title']}\n\narXiv:{i}. Run {run_id}, model {args.model}. "
-        f"Read: {note['read']}. The numbers used in the briefing were checked against these notes."
+        f"Read: {note['read']}. {note_check(note)}"
         f"\n\n{note['text']}"
         for i, note in notes.items()
         if i in day["papers"]
@@ -1384,13 +1438,16 @@ def read_reactions(text):
     if not found:
         raise ApartureError("The text does not start with the line that names the briefing's date.")
     events, unread = [], []
-    for line in filter(None, map(str.strip, text[found.end() :].lstrip(":").splitlines())):
+    for line in filter(None, map(str.strip, text[found.end() :].removeprefix(":").splitlines())):
         note = re.fullmatch(r"note: (.+)", line)
         paper = re.fullmatch(r"(star|skip|knew|unstar|unskip|note|read) \d+ \(([^()\s]+)\)(?:: (.+))?", line)
         edit = re.fullmatch(r"(accept|decline)\b.*?\bthe profile edit\b[:.]? ?(.*)", line, re.IGNORECASE)
         answer = re.fullmatch(r'answer to "(.+)": (.+)', line)
         if paper:
             action, paper_id, words = paper.groups()
+            if action == "note" and not words:
+                unread.append(line)
+                continue
             if action in PAGE_ACTIONS:
                 events.append({"type": PAGE_ACTIONS[action], "id": paper_id})
             if action == "read":

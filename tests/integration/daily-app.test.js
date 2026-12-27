@@ -265,7 +265,13 @@ describe('/api/daily', () => {
 
     // The same after a crash.
     await post({ ...start, name });
-    process.kill(Number(fs.readFileSync(file(`reports/runs/${name}/lock`), 'utf8')), 'SIGKILL');
+    const pid = Number(
+      fs
+        .readFileSync(file(`reports/runs/${name}/lock`), 'utf8')
+        .trim()
+        .split(/\s+/)[0]
+    );
+    process.kill(pid, 'SIGKILL');
     expect(await waitFor('stopped')).toMatchObject({
       message: 'It ended without a message.',
       goal: 'chosen',

@@ -21,19 +21,30 @@ process.emitWarning = (warning, ...rest) => {
   emitWarning(warning, ...rest);
 };
 
+const BOOLEAN_FLAGS = new Set(['latest', 'help']);
+
 function parseArgs(argv) {
   const [command, ...rest] = argv;
   const flags = {};
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i];
+    if (arg === '-h') {
+      flags.help = true;
+      continue;
+    }
     if (!arg.startsWith('--')) continue;
     const eq = arg.indexOf('=');
     if (eq !== -1) {
       flags[arg.slice(2, eq)] = arg.slice(eq + 1);
-    } else if (rest[i + 1] !== undefined && !rest[i + 1].startsWith('--')) {
-      flags[arg.slice(2)] = rest[++i];
+      continue;
+    }
+    const name = arg.slice(2);
+    const next = rest[i + 1];
+    if (BOOLEAN_FLAGS.has(name) || next === undefined || next === '-h' || next.startsWith('--')) {
+      flags[name] = true;
     } else {
-      flags[arg.slice(2)] = true;
+      flags[name] = next;
+      i += 1;
     }
   }
   return { command, flags };
@@ -87,11 +98,15 @@ async function runToday(command, flags, work) {
   if (fs.existsSync('.env.local')) process.loadEnvFile('.env.local');
 
   for (const name of ['run', 'memory']) {
-    if (flags[name] === true) throw new Error(`${command}: --${name} needs a folder`);
+    if (flags[name] === true || flags[name] === '') {
+      throw new Error(`${command}: --${name} needs a folder`);
+    }
   }
   // A flag without its value is `true`, which Number and Date would accept.
   const limit = flags.limit === true ? NaN : Number(flags.limit ?? 5);
-  if (!(limit > 0)) throw new Error(`${command}: --limit is an amount in US dollars, such as 5`);
+  if (!(Number.isFinite(limit) && limit > 0)) {
+    throw new Error(`${command}: --limit is an amount in US dollars, such as 5`);
+  }
   const now = new Date(flags.now === true ? NaN : (flags.now ?? Date.now()));
   if (Number.isNaN(now.getTime())) {
     throw new Error(`${command}: --now is a time, such as 2026-12-22T12:00:00Z`);
@@ -161,17 +176,29 @@ async function cmdBrief(flags) {
   console.error(text.join('\n'));
 }
 
+const ALLOWED_FLAGS = {
+  choose: new Set(['run', 'memory', 'latest', 'limit', 'now', 'help']),
+  brief: new Set(['run', 'memory', 'latest', 'limit', 'now', 'spacing-ms', 'help']),
+};
+
 const COMMANDS = { choose: cmdChoose, brief: cmdBrief };
 
 async function main() {
   const { command, flags } = parseArgs(process.argv.slice(2));
-  if (!command || command === 'help' || flags.help) {
+  if (!command || command === 'help' || command === '--help' || command === '-h' || flags.help) {
     process.stdout.write(HELP);
     return;
   }
   const fn = COMMANDS[command];
   if (!fn) {
     process.stderr.write(`unknown command: ${command}\n\n${HELP}`);
+    process.exit(2);
+  }
+  const unknown = Object.keys(flags).filter((name) => !ALLOWED_FLAGS[command].has(name));
+  if (unknown.length > 0) {
+    process.stderr.write(
+      `unknown flag(s) for ${command}: ${unknown.map((name) => `--${name}`).join(', ')}\n\n${HELP}`
+    );
     process.exit(2);
   }
   await fn(flags);

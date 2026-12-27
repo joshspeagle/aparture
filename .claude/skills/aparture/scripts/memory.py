@@ -19,6 +19,7 @@ import pathlib
 import re
 import shutil
 import sys
+import tempfile
 import time
 from typing import Any
 
@@ -86,6 +87,8 @@ Record = dict[str, Any]
 
 def file_stem(paper_id: str) -> str:
     """Return the file name, without extension, that a paper's notes use."""
+    if "\\" in paper_id or not PAPER_ID.fullmatch(paper_id):
+        raise ValueError(f"invalid paper id: {paper_id!r}")
     return paper_id.replace("/", "_")
 
 
@@ -155,9 +158,15 @@ def read_events(folder: pathlib.Path) -> list[Record]:
 def write_text(path: pathlib.Path, text: str) -> None:
     """Write a file so that a reader never sees half of it."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f"{path.name}.tmp")
-    temporary.write_text(text, encoding="utf-8", newline="\n")
-    os.replace(temporary, path)
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    tmp_path = pathlib.Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+        os.replace(tmp_path, path)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
 
 
 def write_json(path: pathlib.Path, value: Any) -> None:
@@ -176,11 +185,27 @@ def run_conflict(place: pathlib.Path, key: str | None = None) -> str | None:
     if not place.exists():
         return None
     if (place / "run.json").exists():
-        saved = json.loads((place / "run.json").read_text("utf-8-sig"))
-        if key and saved.get("key") == key:
+        try:
+            saved = json.loads((place / "run.json").read_text("utf-8-sig"))
+        except (OSError, ValueError):
+            saved = None
+        if isinstance(saved, dict) and key and saved.get("key") == key:
             return None
         return f"run {place.name} is already saved"
-    newest = max(p.stat().st_mtime for p in (place, *place.rglob("*")))
+    unfinished = place / "unfinished"
+    if unfinished.is_file():
+        try:
+            if key and unfinished.read_text("utf-8-sig") == key:
+                return None
+        except OSError:
+            pass
+    mtimes: list[float] = []
+    for candidate in (place, *place.rglob("*")):
+        try:
+            mtimes.append(candidate.stat().st_mtime)
+        except FileNotFoundError:
+            continue
+    newest = max(mtimes, default=0.0)
     if time.time() - newest < UNFINISHED_S:
         return f"another program may still be writing run {place.name}"
     return None
@@ -218,15 +243,18 @@ def save_run(
         FileExistsError: If another run has the id, or may still be using it.
         ValueError: If the run or a paper does not follow the format.
     """
+    problems = run_problems(run, run["run"])
+    noted = {paper_id for paper_id, text in notes.items() if text.strip()}
+    bad_note = [paper_id for paper_id in notes if "\\" in paper_id or not PAPER_ID.fullmatch(paper_id)]
+    if bad_note:
+        problems.append(f"invalid note paper id: {bad_note[0]!r}")
+    problems = problems or list_problems(run, papers, noted)
+    if problems:
+        raise ValueError("; ".join(problems[:10]))
     place = folder / "runs" / run["run"]
     conflict = run_conflict(place, run.get("key"))
     if conflict:
         raise FileExistsError(conflict)
-    problems = run_problems(run, run["run"])
-    noted = {paper_id for paper_id, text in notes.items() if text.strip()}
-    problems = problems or list_problems(run, papers, noted)
-    if problems:
-        raise ValueError("; ".join(problems[:10]))
     if place.exists() and not (place / "run.json").exists():
         shutil.rmtree(place)
     lines = [json.dumps(p, ensure_ascii=False) + "\n" for p in papers]
@@ -238,10 +266,20 @@ def save_run(
     write_json(place / "run.json", run)
 
 
+def _run_sort_key(run_id: str) -> tuple[str, int]:
+    return (run_id[:10], int(run_id[11:] or 1)) if RUN_ID.fullmatch(run_id) else ("", 0)
+
+
+def _reading_run_id(reading: str) -> str:
+    header = "\n".join(reading.split("\n")[1:5])
+    match = re.search(r"(?<![\d-])(\d{4}-\d\d-\d\d(?:-\d+)?)(?!-?\d)", header)
+    return match.group(1) if match else ""
+
+
 def add_reading(
     folder: pathlib.Path, paper_id: str, text: str, run_id: str
 ) -> None:
-    """Put notes above the older readings of a paper.
+    """Put notes above older readings of a paper, keeping chronological order.
 
     An earlier version of the same run's reading is replaced.
 
@@ -255,7 +293,13 @@ def add_reading(
     older = path.read_text(encoding="utf-8-sig") if path.exists() else ""
     readings = older.strip().removeprefix("# ").split(BETWEEN_READINGS)
     kept = [r for r in readings if r and not is_from(r, run_id)]
-    write_text(path, BETWEEN_READINGS.join([text, *kept]) + "\n")
+    target = _run_sort_key(run_id)
+    index = next(
+        (i for i, r in enumerate(kept) if _run_sort_key(_reading_run_id(r)) < target),
+        len(kept),
+    )
+    kept.insert(index, text.strip().removeprefix("# "))
+    write_text(path, "# " + BETWEEN_READINGS.join(kept) + "\n")
 
 
 def is_from(reading: str, run_id: str) -> bool:
@@ -484,7 +528,7 @@ def show_reaction(event: Record) -> str:
     """Return a reaction as short text with its day."""
     kind = event["type"]
     if kind == "verdict-change":
-        kind = f"changed {event['from']} to {event['to']}"
+        kind = f"changed {event['from'] or 'no verdict'} to {event['to']}"
     elif kind == "comment":
         kind = f'"{event["text"]}"'
     return f"{kind} on {event['at'][:10]}"
@@ -592,6 +636,17 @@ def date_argument(text: str) -> str:
     return text
 
 
+def non_negative_int(text: str) -> int:
+    """Return a non-negative integer from the command line."""
+    try:
+        value = int(text)
+    except ValueError as err:
+        raise argparse.ArgumentTypeError("enter a whole number") from err
+    if value < 0:
+        raise argparse.ArgumentTypeError("must not be negative")
+    return value
+
+
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     """Return the command line arguments."""
     parser = argparse.ArgumentParser(
@@ -621,9 +676,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
                 help="first day of the reaction, whenever the paper was found",
             )
             command.add_argument("--notes", action="store_true")
-            command.add_argument("--limit", type=int, default=20)
+            command.add_argument("--limit", type=non_negative_int, default=20)
         elif name == "seen":
-            command.add_argument("--days", type=int, default=90)
+            command.add_argument("--days", type=non_negative_int, default=90)
     return parser.parse_args(argv)
 
 
@@ -648,6 +703,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")
+    if isinstance(sys.stderr, io.TextIOWrapper):
+        sys.stderr.reconfigure(encoding="utf-8")
     if not args.folder.is_dir():
         print(f"{args.folder} is not a folder", file=sys.stderr)
         return 2
