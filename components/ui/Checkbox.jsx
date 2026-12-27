@@ -1,3 +1,14 @@
+/**
+ * Accessible checkbox control with optional secondary description text.
+ *
+ * @param {object} props
+ * @param {boolean} props.checked
+ * @param {import('react').ChangeEventHandler<HTMLInputElement>} props.onChange
+ * @param {import('react').ReactNode} [props.label]
+ * @param {import('react').ReactNode} [props.description]
+ * @param {boolean} [props.disabled]
+ * @param {string} [props.className]
+ */
 export default function Checkbox({
   checked,
   onChange,

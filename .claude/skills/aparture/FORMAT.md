@@ -112,7 +112,7 @@ To learn the reader's taste, use their reactions. An old grade is a model's gues
 
 This is what `aparture.py save` and the web app's `brief` write: the `briefing.json` whose fields `rules/writing.md` explains, with `format` added.
 
-- `headline`, `lede`, `themes` with `title`, `intro` and `papers`, and a paper's `id`, `short`, `pitch` and `text` are always there. The other fields can be missing, empty or `null`.
+- `headline`, `lede`, `themes` with `title`, `intro` and `papers`, and a paper's `id`, `short`, `pitch` and `text` are always there. List fields (`gaps`, `also`, `missed`, `visuals`, `earlier`) can be missing or empty (`[]`). Optional string and object fields (`more`, `for_reader`, `because`, `figure`, `edit`, `question`) can be missing or `null`.
 - The papers of a theme are in reading order. `earlier` lists the earlier papers that the text connects to.
 - `visuals` holds the titles and captions of the figures made for the page. The drawings are not saved, and `[[v-lead]]` in a text marks where one stood. A page made from the folder shows the title there and says that the drawing is missing.
 - `edit` is the one change that the briefing proposes, and `feedback.jsonl` calls it `p1`. `file` is `profile.md` or `learned.md`. An empty `find` adds `replace` under the heading `section`, or at the end of `profile.md`.
@@ -147,7 +147,7 @@ Each line has `at` (when the reader reacted, in UTC, such as `2026-12-26T13:05:0
 `memory.py` saves runs and reactions by these rules, checks a folder (`check`), lists the papers to skip (`seen`) and searches everything (`find`):
 
 ```
-python3 memory.py find FOLDER conformal --reaction star --reacted-since 2026-05-01
+python3 scripts/memory.py find FOLDER conformal --reaction star --reacted-since 2026-05-01
 ```
 
 `--since` and `--until` go by the date in the run's id, and `--reacted-since` by the day of the reaction.

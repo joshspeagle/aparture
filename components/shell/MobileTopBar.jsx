@@ -8,6 +8,12 @@
 import { Menu } from 'lucide-react';
 import Wordmark from './Wordmark.jsx';
 
+/**
+ * Mobile header bar (under 768px) with the drawer menu button and wordmark.
+ *
+ * @param {object} props
+ * @param {() => void} props.onMenuClick
+ */
 export default function MobileTopBar({ onMenuClick }) {
   return (
     <div className="shell-topbar">

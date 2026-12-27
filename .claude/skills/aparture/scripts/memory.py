@@ -601,9 +601,18 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    descriptions = {
+        "check": "Check a memory folder for format and consistency errors.",
+        "find": "Search screened papers by words, dates, and reader reactions.",
+        "seen": "List paper IDs screened within the last --days days.",
+    }
     for name in ("check", "find", "seen"):
-        command = commands.add_parser(name)
-        command.add_argument("folder", type=pathlib.Path)
+        command = commands.add_parser(
+            name, help=descriptions[name], description=descriptions[name]
+        )
+        command.add_argument(
+            "folder", type=pathlib.Path, help="path to the memory folder"
+        )
         if name == "find":
             command.add_argument(
                 "words", nargs="*", help="put them before the options"
@@ -615,17 +624,33 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
                 "--until", type=date_argument, help="last day of the run"
             )
             command.add_argument(
-                "--reaction", choices=["any", *SHOWN_REACTIONS]
+                "--reaction",
+                choices=["any", *SHOWN_REACTIONS],
+                help="filter to papers with this reaction type",
             )
             command.add_argument(
                 "--reacted-since",
                 type=date_argument,
                 help="first day of the reaction, whenever the paper was found",
             )
-            command.add_argument("--notes", action="store_true")
-            command.add_argument("--limit", type=int, default=20)
+            command.add_argument(
+                "--notes",
+                action="store_true",
+                help="also search full-read notes files",
+            )
+            command.add_argument(
+                "--limit",
+                type=int,
+                default=20,
+                help="maximum number of matches to print (default: 20)",
+            )
         elif name == "seen":
-            command.add_argument("--days", type=int, default=90)
+            command.add_argument(
+                "--days",
+                type=int,
+                default=90,
+                help="lookback window in days (default: 90)",
+            )
     return parser.parse_args(argv)
 
 

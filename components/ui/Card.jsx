@@ -1,3 +1,11 @@
+/**
+ * Bordered surface container using Aparture spacing and hairline tokens.
+ *
+ * @param {object} props
+ * @param {string} [props.className]
+ * @param {import('react').ReactNode} props.children
+ * @param {import('react').CSSProperties} [props.style]
+ */
 export default function Card({ className, children, style: overrideStyle, ...rest }) {
   const baseStyle = {
     background: 'var(--aparture-surface)',

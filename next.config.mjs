@@ -3,12 +3,11 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-// Local-runtime directories that live in the working tree but should NEVER
-// be watched (dev) or traced (build). They contain generated state, browser
-// profiles, the VitePress site, and test fixtures — none of which the Next
-// app needs to compile or serve. Without these excludes Turbopack/webpack's
-// file watcher holds metadata for ~1 GB of irrelevant files (a browser
-// profile under temp/ alone can pass 240 MB) which blows dev memory past 3 GB.
+// Local-runtime directories that live in the working tree but should never
+// be watched (dev) or traced (build). They contain generated state, the
+// VitePress site, and test fixtures that the Next app does not need to compile
+// or serve. Excluding them keeps Turbopack and webpack from watching large
+// runtime folders in dev mode.
 const EXCLUDED_DIRS = [
   'reports',
   'temp',
@@ -36,7 +35,7 @@ const nextConfig = {
 
   // Anchor Turbopack to the repo root explicitly. Without this Next walks
   // up looking for a workspace lockfile and may pick the wrong ancestor
-  // (the warning we saw when /mnt/c/Users/joshs/package.json was present).
+  // (for example, when an ancestor directory contains a package.json).
   turbopack: {
     root: __dirname,
   },
@@ -69,8 +68,7 @@ const nextConfig = {
   },
 
   // Webpack dev mode (`next dev --webpack`): exclude these directories from
-  // the file watcher entirely. Without this webpack tracks every file in
-  // reports/legacy/ (713 MB) and the browser profiles under temp/ (244 MB).
+  // the file watcher so webpack does not track generated runtime state.
   //
   // Next.js's default `watchOptions.ignored` is a RegExp that already covers
   // `node_modules` and `.next`. We replace it wholesale with a string-array
