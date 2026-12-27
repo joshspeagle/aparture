@@ -17,7 +17,7 @@ At the end, the command prints the headline, what was missed, the cost, and the 
 | `brief`  | `--run`, `--memory`, `--latest`, `--limit`, `--now`, `--spacing-ms` | Does a whole run                                                                        |
 | `choose` | `--run`, `--memory`, `--latest`, `--limit`, `--now`                 | Stops after the choice of papers and prints the list. `brief` then continues from there |
 
-Both call the models that you set, so they can cost money. `node bin/aparture.mjs help` prints this list.
+Both call the models that you set, so they can cost money. `node bin/aparture.mjs help` prints this list. If a command does not know a flag, or a flag lacks its value, the command ends before it calls a model.
 
 - **`--limit N`:** The most that the whole run may spend, in US dollars. The default is 5.
 - **`--latest`:** Covers only the newest announcement.

@@ -293,7 +293,7 @@ describe('what the reader changes in the app', () => {
 
   it('changes one setting, and keeps the rest of config.json', async () => {
     await copy();
-    const config = { ...JSON.parse(await read('config.json')), briefingUrl: 'https://example.org' };
+    const config = { ...JSON.parse(await read('config.json')), ownSetting: 'https://example.org' };
     config.models = { reading: 'claude-opus-5.6', writing: 'claude-opus-5.6' };
     await fs.writeFile(path.join(dir, 'config.json'), JSON.stringify(config));
     const models = { reading: 'gemini-helium', writing: '' };

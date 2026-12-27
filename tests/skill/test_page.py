@@ -52,11 +52,11 @@ def test_every_reaction_arrives_with_its_run():
         "star",
         "comment",
         "dismiss",
-        "comment",
         "proposal-decision",
         "answer",
     ]
     assert events[1]["text"] == "Compare with SBI. Then with MCMC."
+    assert events[2]["text"] == "Too incremental"
 
 
 def test_taking_back_a_sent_star_is_sent_too():

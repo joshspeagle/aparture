@@ -17,8 +17,7 @@ export function reactionsFigure({ reactions, runs, day, briefing }, isWide) {
   const cited = new Set(briefing.edit.papers);
   const byRun = new Map(runs.map((run) => [run, []]));
   for (const { run, type, id, text: words } of reactions) {
-    if (type === 'comment') byRun.get(run).at(-1).words = words;
-    else byRun.get(run).push({ id, type });
+    if (type !== 'comment') byRun.get(run).push({ id, type, words });
   }
   const width = isWide ? 640 : 360;
   const pitch = 128; // Between two briefings, on a wide page.

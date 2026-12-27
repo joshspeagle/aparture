@@ -1408,6 +1408,10 @@ def read_reactions(text):
         answer = re.fullmatch(r'answer to "(.+)": (.+)', line)
         if paper:
             action, paper_id, words = paper.groups()
+            if action == "skip" and words:
+                # The reason belongs to the skip, so that both are taken back together.
+                events.append({"type": PAGE_ACTIONS[action], "id": paper_id, "text": words})
+                continue
             if action in PAGE_ACTIONS:
                 events.append({"type": PAGE_ACTIONS[action], "id": paper_id})
             if action == "read":
@@ -1450,13 +1454,21 @@ def changes(event, saved):
     """
     kind = event["type"]
     if kind in PAGE_ACTIONS.values():
-        standing = {e["type"] for e in memory.standing_reactions(saved).get(event["id"], [])}
+        marks = memory.standing_reactions(saved).get(event["id"], [])
+        standing = {mark["type"] for mark in marks}
         if kind in memory.UNDOES:
             return [event] if memory.UNDOES[kind] in standing else []
-        if kind in standing:
+        # A skip with a new reason replaces the one before. In older folders the reason
+        # is a comment, so the texts of all marks are compared.
+        words = event.get("text")
+        if kind in standing and (not words or any(mark.get("text") == words for mark in marks)):
             return []
         undo = TAKES_BACK.get(kind)
-        return [{**event, "type": undo}, event] if memory.UNDOES.get(undo) in standing else [event]
+        if memory.UNDOES.get(undo) not in standing:
+            return [event]
+        taken_back = {**event, "type": undo}
+        taken_back.pop("text", None)
+        return [taken_back, event]
     about = ("type", "run", "id", "question", "proposal")
     same = [e for e in saved if all(e.get(k) == event.get(k) for k in about)]
     if kind != "comment":  # The latest answer or decision counts.
