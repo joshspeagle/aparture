@@ -36,7 +36,7 @@ const show = async () => {
 describe('settings', () => {
   it('saves each change at once, and keeps the settings that it does not know', async () => {
     vi.stubEnv('GOOGLE_AI_API_KEY', 'test-key');
-    makeFolder({ briefingUrl: 'https://example.org', models: { reading: 'claude-opus-5.6' } });
+    makeFolder({ ownSetting: 'https://example.org', models: { reading: 'claude-opus-5.6' } });
     await show();
     await userEvent.click(screen.getByRole('button', { name: 'Remove stat.CO' }));
     await waitFor(() => expect(settings().categories).toEqual(['stat.ME']));
@@ -55,7 +55,7 @@ describe('settings', () => {
     await waitFor(() => expect(grading).toBeEnabled());
     fireEvent.change(screen.getByLabelText(/^Reading/), { target: { value: '' } });
     await waitFor(() => expect(settings().models).toEqual({ grading: 'claude-haiku-5.5' }));
-    expect(settings().briefingUrl).toBe('https://example.org');
+    expect(settings().ownSetting).toBe('https://example.org');
   });
 
   it('checks each model once, and shows what its provider said', async () => {

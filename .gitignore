@@ -174,7 +174,8 @@ tests/fixtures/llm/runtime/
 __pycache__/
 .pytest_cache/
 
-# The agent skill's memory folder and run folders, when they are kept here
+# The agent skill's memory folder, run folders, and podcast folders, when they are kept here
 /aparture-memory/
 /aparture-state/
 /aparture-20*/
+/aparture-podcast-20*/

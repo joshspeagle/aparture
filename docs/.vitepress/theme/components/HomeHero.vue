@@ -10,10 +10,10 @@ import { data } from '../figures.data.js';
       <p class="ap-hero-line">Bringing the <span class="ap-ar">ar</span>Xiv into focus</p>
       <slot />
       <p class="ap-hero-actions">
-        <a class="ap-button ap-button-main" :href="withBase('/start/skill')"
+        <a class="ap-button ap-button-main" :href="withBase('/start/skill.html')"
           >Start with the skill</a
         >
-        <a class="ap-button" :href="withBase('/start/app')">Start with the app</a>
+        <a class="ap-button" :href="withBase('/start/app.html')">Start with the app</a>
       </p>
     </div>
     <figure class="ap-hero-figure">

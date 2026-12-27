@@ -17,13 +17,13 @@ const STEPS = [
   [
     'grading',
     'Grading',
-    'Grades every abstract. It reads the most papers, so a cheap model saves the most here.',
+    'Grades every abstract for its fit to your profile and the strength of the work.',
   ],
   ['ranking', 'Ranking', 'Puts the best papers in order and picks the ones to read in full.'],
   [
     'reading',
     'Reading',
-    'Reads the full text of a paper and takes notes. This step costs the most.',
+    'Reads each chosen paper in full and takes notes. A cheaper model saves the most here.',
   ],
   ['writing', 'Writing', 'Writes the briefing from the notes, and corrects it.'],
   [

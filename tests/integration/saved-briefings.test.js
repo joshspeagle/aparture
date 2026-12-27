@@ -263,6 +263,28 @@ describe('the page of a saved run', () => {
     expect(textOf('.gaps')[0]).toContain('The abstracts were not saved.');
   });
 
+  it('says that a drawing of the skill is on another page', async () => {
+    const lede = 'It is easy to see.\n\n[[v-lead]]\n\nThe end.';
+    const visuals = [{ id: 'v-lead', title: 'Estimates move', note: 'The dot is the estimate.' }];
+    await saveNewRun({ briefing: { lede, visuals } });
+    const { textOf } = await draw('2026-06-05');
+    expect(textOf('.lede figure h4')).toEqual(['Estimates move']);
+    expect(textOf('.lede figcaption')).toEqual([
+      'This drawing is only on the page that the agent skill made for this run.',
+    ]);
+  });
+
+  it.each([
+    [String.raw`p(\{d_i\} \mid \theta)`, 'p({di} | θ)'],
+    [String.raw`\left\{x\right\}`, '{x}'],
+    [String.raw`\frac{\{a\}}{b}`, '({a})/b'],
+    [String.raw`N_{\mathrm{a\_b}} = 5\% \& \#1`, 'Na_b = 5% & #1'],
+  ])('shows %s as text until the mathematics has loaded', async (formula, plain) => {
+    await saveNewRun({ briefing: { headline: `$${formula}$` } });
+    const { textOf } = await draw('2026-06-05');
+    expect(textOf('h1')[0].replace(/\s+/g, ' ')).toBe(plain);
+  });
+
   it('is safe from the text of a paper, its notes and the briefing', async () => {
     const hostile = `</script><script>hacked = 1</script><img src=x onerror="hacked = 1">\u2028$1 $&`;
     const edit = { file: 'profile.md', find: hostile, replace: hostile, why: hostile };
@@ -301,7 +323,11 @@ describe('the input of a podcast', () => {
     await saveNewRun({ run: '2026-06-06', notes: 'The second reading.' });
     write('memory/learned.md', '## Selection\n\n- No maps\n\n## Podcast\n\n- Speak slowly\n');
     const reaction = (type, more) => ({ at: '2026-06-06T10:00:00Z', type, id: A, ...more });
-    const reactions = [reaction('star'), reaction('comment', { text: 'Compare with SBI.' })];
+    const reactions = [
+      reaction('star'),
+      reaction('comment', { text: 'Compare with SBI.' }),
+      reaction('dismiss', { id: B, text: 'Not my topic' }),
+    ];
     write('memory/feedback.jsonl', reactions.map((r) => `${JSON.stringify(r)}\n`).join(''));
 
     const input = await podcastInput(dir, '2026-06-05');
@@ -317,7 +343,12 @@ describe('the input of a podcast', () => {
       fullReport: 'The first reading.',
       engagement: { starred: true, dismissed: false, comments: ['Compare with SBI.'] },
     });
-    expect(listed).toMatchObject({ arxivId: B, readStatus: 'abstract only', fullReport: '' });
+    expect(listed).toMatchObject({
+      arxivId: B,
+      readStatus: 'abstract only',
+      fullReport: '',
+      engagement: { starred: false, dismissed: true, comments: ['Not my topic'] },
+    });
     const { papers, themes } = input.briefing;
     expect(papers.map(({ arxivId }) => arxivId)).toEqual([A]);
     expect(papers[0].whyMatters).toBe(

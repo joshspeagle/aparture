@@ -7,6 +7,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { parseArgs } from 'node:util';
 
 // The code prints its progress with console.log, which belongs on stderr.
 console.log = (...args) => console.error(...args);
@@ -20,24 +21,6 @@ process.emitWarning = (warning, ...rest) => {
   if (code === 'MODULE_TYPELESS_PACKAGE_JSON') return;
   emitWarning(warning, ...rest);
 };
-
-function parseArgs(argv) {
-  const [command, ...rest] = argv;
-  const flags = {};
-  for (let i = 0; i < rest.length; i++) {
-    const arg = rest[i];
-    if (!arg.startsWith('--')) continue;
-    const eq = arg.indexOf('=');
-    if (eq !== -1) {
-      flags[arg.slice(2, eq)] = arg.slice(eq + 1);
-    } else if (rest[i + 1] !== undefined && !rest[i + 1].startsWith('--')) {
-      flags[arg.slice(2)] = rest[++i];
-    } else {
-      flags[arg.slice(2)] = true;
-    }
-  }
-  return { command, flags };
-}
 
 const log = (...args) => console.error('[aparture]', ...args);
 
@@ -87,12 +70,13 @@ async function runToday(command, flags, work) {
   if (fs.existsSync('.env.local')) process.loadEnvFile('.env.local');
 
   for (const name of ['run', 'memory']) {
-    if (flags[name] === true) throw new Error(`${command}: --${name} needs a folder`);
+    if (flags[name] === '') throw new Error(`${command}: --${name} needs a folder`);
   }
-  // A flag without its value is `true`, which Number and Date would accept.
-  const limit = flags.limit === true ? NaN : Number(flags.limit ?? 5);
-  if (!(limit > 0)) throw new Error(`${command}: --limit is an amount in US dollars, such as 5`);
-  const now = new Date(flags.now === true ? NaN : (flags.now ?? Date.now()));
+  const limit = Number(flags.limit ?? 5);
+  if (!(Number.isFinite(limit) && limit > 0)) {
+    throw new Error(`${command}: --limit is an amount in US dollars, such as 5`);
+  }
+  const now = new Date(flags.now ?? Date.now());
   if (Number.isNaN(now.getTime())) {
     throw new Error(`${command}: --now is a time, such as 2026-12-22T12:00:00Z`);
   }
@@ -161,20 +145,35 @@ async function cmdBrief(flags) {
   console.error(text.join('\n'));
 }
 
-const COMMANDS = { choose: cmdChoose, brief: cmdBrief };
+const TEXT = { type: 'string' };
+const RUN_FLAGS = { run: TEXT, memory: TEXT, latest: { type: 'boolean' }, limit: TEXT, now: TEXT };
+const COMMANDS = {
+  choose: { work: cmdChoose, options: RUN_FLAGS },
+  brief: { work: cmdBrief, options: { ...RUN_FLAGS, 'spacing-ms': TEXT } },
+};
+
+/** Ends a command that is not understood, before it can cost money. */
+function refuse(message) {
+  process.stderr.write(`${message}\n\n${HELP}`);
+  process.exit(2);
+}
 
 async function main() {
-  const { command, flags } = parseArgs(process.argv.slice(2));
-  if (!command || command === 'help' || flags.help) {
+  const words = process.argv.slice(2);
+  const [command, ...args] = words;
+  if (!command || command === 'help' || words.includes('--help') || words.includes('-h')) {
     process.stdout.write(HELP);
     return;
   }
-  const fn = COMMANDS[command];
-  if (!fn) {
-    process.stderr.write(`unknown command: ${command}\n\n${HELP}`);
-    process.exit(2);
+  if (!Object.hasOwn(COMMANDS, command)) refuse(`unknown command: ${command}`);
+  const { work, options } = COMMANDS[command];
+  let flags;
+  try {
+    ({ values: flags } = parseArgs({ args, options }));
+  } catch (err) {
+    refuse(`${command}: ${err.message}`);
   }
-  await fn(flags);
+  await work(flags);
 }
 
 main().catch((err) => {

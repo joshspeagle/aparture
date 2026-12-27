@@ -133,6 +133,124 @@ def test_only_an_open_license_puts_the_image_on_the_page(src, address):
     assert opened["data"].startswith("data:image/png") and client.urls == [
         f"https://arxiv.org/html/{address}"
     ]
+    assert client.calls == [
+        (f"https://arxiv.org/html/{address}", ap.PAGE_WAIT_S, ap.MAX_FIGURE_BYTES, ("https", "arxiv.org"))
+    ]
+    assert closed["id"] == "F1" and opened["id"] == "F1"
+    browser = ap.with_figure(
+        client,
+        {
+            "id": "2612.00001",
+            "figure": {
+                "id": "F1",
+                "caption": "c",
+                "label": "Figure 1",
+                "data": "https://evil.example/track.png",
+                "license": "spoofed",
+            },
+        },
+        {},
+        None,
+    )
+    assert browser == {
+        "id": "F1",
+        "caption": "c",
+        "label": "Figure 1",
+        "href": "https://arxiv.org/html/2612.00001#F1",
+    }
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        "https://evil.example/x.png",
+        "//evil.example/x.png",
+        "http://arxiv.org/html/2612.00001/x.png",
+        "file:///example/x.png",
+    ],
+)
+def test_with_figure_refuses_urls_outside_https_arxiv(src):
+    paper = {"id": "2612.00001", "figure": {"id": "F1", "caption": "c"}}
+    figures = [{"id": "F1", "caption": "Figure 1: x", "src": src}]
+    client = Fake([PNG])
+    result = ap.with_figure(
+        client, paper, {"license": "http://creativecommons.org/licenses/by/4.0/"}, figures
+    )
+    assert client.urls == [] and "data" not in result and result["id"] == "F1"
+
+
+@pytest.mark.parametrize(
+    "newurl",
+    [
+        "https://evil.example/x.png",
+        "http://arxiv.org/html/2612.00001/x.png",
+        "file:///example/secret",
+    ],
+)
+def test_origin_redirect_handler_blocks_off_origin_before_connecting(newurl):
+    handler = ap._OriginRedirectHandler(("HTTPS", "ARXIV.ORG"))
+    req = ap.urllib.request.Request("https://arxiv.org/html/2612.00001/x.png")
+    with pytest.raises(ap.ApartureError, match="Refused redirect"):
+        handler.redirect_request(req, None, 302, "Found", {}, newurl)
+
+
+def test_client_get_enforces_origin_and_max_bytes(monkeypatch):
+    seen = {}
+
+    class FakeResponse:
+        def __init__(self, url, body):
+            self._url, self._body = url, body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def geturl(self):
+            return self._url
+
+        def read(self, size=None):
+            seen["size"] = size
+            return self._body[:size] if size is not None else self._body
+
+    class FakeOpener:
+        def __init__(self, response):
+            self._response = response
+
+        def open(self, req, timeout=None):
+            seen["url"] = req.full_url
+            return self._response
+
+    calls = 0
+
+    def fake_build_opener(*_handlers):
+        nonlocal calls
+        calls += 1
+        return FakeOpener(FakeResponse("https://arxiv.org/html/2612.00001/x.png", b"abcdef"))
+
+    monkeypatch.setattr(ap.urllib.request, "build_opener", fake_build_opener)
+    with pytest.raises(ap.ApartureError, match="Refused URL"):
+        ap.Client().get("https://evil.example/x.png", 0, allowed_origin=("https", "arxiv.org"))
+    assert calls == 0
+
+    got = ap.Client().get(
+        "https://arxiv.org/html/2612.00001/x.png",
+        0,
+        max_bytes=4,
+        allowed_origin=("https", "arxiv.org"),
+    )
+    assert got == b"abcde" and seen["size"] == 5
+
+    monkeypatch.setattr(
+        ap.urllib.request,
+        "build_opener",
+        lambda *_h: FakeOpener(FakeResponse("https://evil.example/x.png", b"x")),
+    )
+    with pytest.raises(ap.ApartureError, match="Refused redirect"):
+        ap.Client().get(
+            "https://arxiv.org/html/2612.00001/x.png", 0, allowed_origin=("https", "arxiv.org")
+        )
 
 
 # --- The proposed edit ---

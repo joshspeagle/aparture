@@ -166,7 +166,7 @@ def slug(title):
 
 
 def choose_briefing(folder, day):
-    """The id and the briefing of the newest run that the skill saved, or the newest of one date."""
+    """Return the id and briefing for an exact run id, newest matching date, or newest saved run."""
     runs = [run_id for run_id in memory.finished_runs(folder) if day in (None, run_id, run_id[:10])]
     runs.sort(key=lambda run_id: run_id == day)  # The one that was named comes last.
     for run_id in reversed(runs):
@@ -298,20 +298,37 @@ def check(args):
 
 
 def main():
+    """Parse CLI arguments and dispatch the requested podcast subcommand."""
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    descriptions = {
+        "start": "Prepare a podcast working folder from a saved briefing.",
+        "rules": "Print the prompt rules for one podcast step.",
+        "pack": "Validate a podcast bundle and package its files for Gemini Notebook.",
+        "check": "Check a written podcast script against its source papers and rules.",
+    }
     for action in (start, rules, pack, check):
-        command = commands.add_parser(action.__name__)
+        summary = descriptions[action.__name__]
+        command = commands.add_parser(action.__name__, help=summary, description=summary)
         command.set_defaults(action=action)
         if action is start:
             command.add_argument("--memory", type=Path, required=True, help="the reader's memory folder")
             command.add_argument("--briefing", help="the date or id of a saved run; the newest otherwise")
             lengths = load_json(SHARED / "lengths.json")["lengths"]
-            command.add_argument("--length", choices=lengths, default="default")
+            command.add_argument(
+                "--length",
+                choices=lengths,
+                default="default",
+                help="episode length preset (default: default)",
+            )
         if action is rules:
-            command.add_argument("step", choices=STEPS)
+            command.add_argument(
+                "step",
+                choices=STEPS,
+                help="podcast workflow step whose rules to print",
+            )
         command.add_argument("folder", type=Path, help="the podcast's folder")
     args = parser.parse_args()
     for stream in (sys.stdout, sys.stderr):

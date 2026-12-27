@@ -146,6 +146,7 @@ def remembered(folder):
 
 
 def load_json(path):
+    """Read and parse a UTF-8 JSON file (allowing a BOM), raising ApartureError if missing or invalid."""
     try:
         return json.loads(Path(path).read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
@@ -208,29 +209,58 @@ def unread_dates(day, covered):
 
 
 def save_json(path, value):
+    """Write a JSON value to disk as indented UTF-8 text."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, ensure_ascii=False, indent=1), encoding="utf-8")
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
 
 
 # --- Requests to arXiv ------------------------------------------------------
+
+
+def _require_origin(url, allowed_origin, what="URL"):
+    """Raise ApartureError unless `url` matches the (scheme, netloc) `allowed_origin`."""
+    expected = (allowed_origin[0].lower(), allowed_origin[1].lower())
+    parsed = urllib.parse.urlsplit(url)
+    if (parsed.scheme.lower(), parsed.netloc.lower()) != expected:
+        raise ApartureError(f"Refused {what} outside {expected[0]}://{expected[1]}.")
+
+
+class _OriginRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Blocks redirects that leave the allowed (scheme, netloc) origin."""
+
+    def __init__(self, allowed_origin):
+        self.allowed_origin = allowed_origin
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urllib.parse.urljoin(req.full_url, newurl)
+        _require_origin(target, self.allowed_origin, what="redirect")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 class Client:
     """Sends one request at a time, with a pause before each repeat visit."""
 
     def __init__(self):
+        """Initialize the client with no prior request timestamp."""
         self._last = None
 
-    def get(self, url, wait_s):
+    def get(self, url, wait_s, max_bytes=None, allowed_origin=None):
+        """Fetch a URL, optionally capping bytes read and verifying redirect origin."""
+        opener = urllib.request.urlopen
+        if allowed_origin is not None:
+            _require_origin(url, allowed_origin, what="URL")
+            opener = urllib.request.build_opener(_OriginRedirectHandler(allowed_origin)).open
         for attempt in range(RETRIES + 1):
             if self._last is not None:
                 time.sleep(max(0.0, self._last + wait_s - time.monotonic()))
             request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
             pause = 10 * 3**attempt
             try:
-                with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:
-                    return response.read()
+                with opener(request, timeout=TIMEOUT_S) as response:
+                    if allowed_origin is not None:
+                        _require_origin(response.geturl(), allowed_origin, what="redirect")
+                    return response.read(max_bytes + 1) if max_bytes is not None else response.read()
             except urllib.error.HTTPError as error:
                 if error.code == 404:
                     raise
@@ -309,13 +339,22 @@ def parse_records(xml_bytes):
         for child in element.iter():
             name = local(child)
             if name == "datestamp":
-                stamp = child.text.strip()
+                raw_stamp = (child.text or "").strip()
+                try:
+                    date.fromisoformat(raw_stamp)
+                    stamp = raw_stamp
+                except ValueError:
+                    stamp = None
             elif name == "version":
-                sent = next(c.text for c in child if local(c) == "date")
-                versions.append(parsedate_to_datetime(sent).date())
+                sent = next((c.text for c in child if local(c) == "date" and c.text), None)
+                if sent:
+                    try:
+                        versions.append(parsedate_to_datetime(sent).date())
+                    except (TypeError, ValueError):
+                        pass
             elif name in ("id", "title", "authors", "abstract", "categories", "comments", "license"):
                 fields[name] = " ".join(plain_accents(child.text or "").split())
-        if not fields.get("id") or not versions:
+        if not stamp or not fields.get("id") or not versions:
             continue  # A deleted record has no metadata.
         papers.append(
             {
@@ -348,7 +387,7 @@ LETTERS = {"ss": "ß", "o": "ø", "O": "Ø", "l": "ł", "L": "Ł", "ae": "æ", "
 
 
 def plain_accents(value):
-    """Turns TeX accents, such as Schr\\"odinger, into letters."""
+    r"""Turn TeX accents, such as Schr\"odinger, into Unicode letters."""
 
     def accent(match):
         letter = (match.group(2) or match.group(3)).lstrip("\\")
@@ -482,6 +521,7 @@ def harvest(client, categories, start):
 
 
 def fetch(args):
+    """Fetch new arXiv papers into a run folder and attach similar earlier papers."""
     settings = read_memory(args.memory)
     if not settings["categories"]:
         raise ApartureError("config.json has no categories.")
@@ -507,7 +547,11 @@ def fetch(args):
     if not papers:
         print(f"No new papers since {covered}. There is nothing to screen.")
         return
-    dates = dates or [covered]
+    dates = (
+        dates
+        or sorted({date.fromisoformat(p["announced"]) for p in papers if p.get("announced")})
+        or [covered]
+    )
     write_run(args.run, papers, left_out, dates, settings)
     print(f"{len(papers)} papers from {len(dates)} announcement(s), {dates[0]} to {dates[-1]}.")
     if left_out:
@@ -561,6 +605,7 @@ def author_total(paper):
 
 
 def short_authors(paper):
+    """Format a paper's author list concisely for display on the briefing page."""
     authors, total = paper.get("authors", []), author_total(paper)
     if total <= 3 and total == len(authors):
         return ", ".join(authors)
@@ -603,6 +648,7 @@ def load_grades(run, paper_ids):
 
 
 def shortlist(args):
+    """Print the highest-scoring graded candidates for ranking and full reads."""
     papers = load_day(args.run)["papers"]
     grades = load_grades(args.run, papers)
     best = [i for i in papers if grades[i][0] >= SHORTLIST_MIN_FIT]
@@ -621,18 +667,20 @@ def shortlist(args):
 class PaperText(HTMLParser):
     """Turns arXiv's HTML version of a paper into plain text and figures."""
 
-    SKIP = frozenset({"script", "style", "nav", "header", "footer", "button"})
+    SKIP = frozenset({"script", "style", "nav", "header", "footer", "button", "title"})
     BREAK = frozenset({"p", "div", "section", "h1", "h2", "h3", "h4", "h5", "h6", "li", "tr", "figure", "br"})
 
     LEFT_OUT = re.compile(r"\bltx_(bibliography|note|page_footer)\b")
 
     def __init__(self):
+        """Initialize HTML parsing buffers and figure tracking state."""
         super().__init__(convert_charrefs=True)
         self.parts, self.figures = [], []
         self._skipped, self._depth = None, 0  # The element that is left out, and its nesting.
         self._open = []  # Figures that are open, innermost last.
 
     def handle_starttag(self, tag, attrs):
+        """Process an opening HTML tag, skipping boilerplate and tracking figures."""
         attrs = {name: value or "" for name, value in attrs}
         if self._skipped:
             self._depth += tag == self._skipped
@@ -654,6 +702,7 @@ class PaperText(HTMLParser):
             self._open[-1]["src"] = attrs.get("src", "")
 
     def handle_endtag(self, tag):
+        """Process a closing HTML tag and finalize completed figure metadata."""
         if self._skipped:
             self._depth -= tag == self._skipped
             if self._depth == 0:
@@ -673,6 +722,7 @@ class PaperText(HTMLParser):
                 self.figures.append(figure)
 
     def handle_data(self, data):
+        """Accumulate visible text data outside skipped elements."""
         if not self._skipped:
             self._emit(data)
 
@@ -682,11 +732,13 @@ class PaperText(HTMLParser):
             self._open[-1]["caption"] += text
 
     def text(self):
+        """Return normalized plain text extracted from the parsed paper HTML."""
         lines = (" ".join(line.split()) for line in "".join(self.parts).split("\n"))
         return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
 def text(args):
+    """Download HTML (or fallback PDF) text and figure metadata for selected papers."""
     folder = Path(args.run, "text")
     folder.mkdir(parents=True, exist_ok=True)
     client = Client()
@@ -713,13 +765,26 @@ def text(args):
 
 
 def save_pdf(client, paper_id, folder):
+    """Download a paper PDF and extract plain text with pdftotext when available."""
     pdf = folder / f"{paper_id}.pdf"
+    txt = pdf.with_suffix(".txt")
     pdf.write_bytes(client.get(f"https://arxiv.org/pdf/{paper_id}", PAGE_WAIT_S))
-    command = ["pdftotext", str(pdf), str(pdf.with_suffix(".txt"))]
-    if shutil.which("pdftotext") and subprocess.run(command).returncode == 0:
-        print(f"{paper_id}: no HTML version. Saved the PDF and its text.")
-    else:
-        print(f"{paper_id}: no HTML version. Read {pdf} with your own tool, and save its text beside it.")
+    command = ["pdftotext", "-enc", "UTF-8", str(pdf), str(txt)]
+    if shutil.which("pdftotext"):
+        try:
+            done = subprocess.run(command, check=False, timeout=60, capture_output=True)
+        except subprocess.TimeoutExpired:
+            txt.unlink(missing_ok=True)
+            print(f"{paper_id}: pdftotext timed out. Read {pdf} with your own tool, and save its text beside it.")
+            return
+        if done.returncode == 0 and txt.is_file():
+            words = len(txt.read_text(encoding="utf-8", errors="replace").split())
+            print(f"{paper_id}: no HTML version. Saved the PDF and its text ({words} words).")
+            if words < SHORT_TEXT_WORDS:
+                print("    That is short for a paper. Compare it with the PDF before you rely on it.")
+            return
+        txt.unlink(missing_ok=True)
+    print(f"{paper_id}: no HTML version. Read {pdf} with your own tool, and save its text beside it.")
 
 
 # --- Checks -----------------------------------------------------------------
@@ -780,6 +845,7 @@ def contains(source, part):
 
 
 def loose_title(value):
+    """Normalize a title for case- and punctuation-insensitive comparison."""
     value = unicodedata.normalize("NFKD", value).lower()
     return re.sub(r"[^a-z0-9]+", "", re.sub(r"\\[a-z]+", "", value))
 
@@ -798,6 +864,9 @@ def read_notes(path):
     header = dict(re.findall(r"^(\w+):[ \t]*(.+?)[ \t]*$", parts[1], re.MULTILINE))
     if header.get("read") not in ("full", "part", "abstract"):
         raise ApartureError(f"{path.name} needs `read: full`, `read: part` or `read: abstract`.")
+    if "minutes" in header:
+        if not re.fullmatch(r"\d+", header["minutes"]):
+            raise ApartureError(f"{path.name}: `minutes` must be a whole number.")
     return {**header, "text": parts[2].strip()}
 
 
@@ -808,7 +877,10 @@ def quotes_in(text):
 
 
 SCALES = {"thousand": 3, "million": 6, "billion": 9, "trillion": 12}
-SHORT_SCALES = {"k": 3, "K": 3, "M": 6, "B": 9}
+SHORT_SCALES = {"k": 3, "M": 6, "B": 9}
+# Directly attached k/M/B suffixes (e.g. "1.2M", "50k"), excluding spaced units ("70 K")
+# and TeX subscripts or multi-letter units ("50M_\odot", "50Mpc").
+SHORT_SCALE_VALUE = re.compile(r"(?<![\w.,])(\d+(?:,\d{3})*(?:\.\d+)?)([kMB])(?![^\W\d_]|_|\\)")
 SMALL_NUMBERS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
 SMALL_NUMBERS += ["eleven", "twelve"]
 # A single digit counts as a result when one of these follows it.
@@ -824,7 +896,14 @@ def numbers_in(text):
     million" is one number, and keeps its two digits.
     """
     found = set()
-    words = tokens(re.sub(rf"\[\[.*?\]\]|\]\(.*?\)|{PAPER_NUMBER}|{SPOKEN_DATE}", " ", text))
+    cleaned = re.sub(rf"\[\[.*?\]\]|\]\(.*?\)|{PAPER_NUMBER}|{SPOKEN_DATE}", " ", text)
+
+    def take_short(match):
+        digits = match.group(1).replace(",", "")
+        found.add(Decimal(digits).scaleb(SHORT_SCALES[match.group(2)]))
+        return " "
+
+    words = tokens(SHORT_SCALE_VALUE.sub(take_short, cleaned))
     for i, word in enumerate(words):
         digits = word.lstrip("-").replace(",", "")
         after = words[i + 1] if i + 1 < len(words) else ""
@@ -841,6 +920,8 @@ def source_numbers(*texts):
     """
     found = set()
     for text in texts:
+        for match in SHORT_SCALE_VALUE.finditer(text):
+            found.add(Decimal(match.group(1).replace(",", "")).scaleb(SHORT_SCALES[match.group(2)]))
         words = tokens(text)
         for i, word in enumerate(words):
             digits = word.lstrip("-").replace(",", "")
@@ -850,8 +931,8 @@ def source_numbers(*texts):
                 continue
             number, after = Decimal(digits), words[i + 1 : i + 5]
             found.add(number)
-            if after and after[0] in SCALES | SHORT_SCALES:
-                found.add(number.scaleb((SCALES | SHORT_SCALES)[after[0]]))
+            if after and after[0] in SCALES:
+                found.add(number.scaleb(SCALES[after[0]]))
             if after[:3] == ["×", "10", "^"] and re.fullmatch(r"-?\d{1,2}", "".join(after[3:])):
                 found.add(number.scaleb(int(after[3])))
             if number < 1:
@@ -991,6 +1072,9 @@ def check_shape(briefing):
 def edited(before, edit):
     """Returns a profile or a list of learned rules with a proposed edit made."""
     file, find, section = edit["file"], edit.get("find"), edit.get("section")
+    replace = edit.get("replace")
+    if not isinstance(replace, str) or not replace.strip():
+        raise ApartureError("An edit needs non-empty replacement text.")
     if find:
         if before.count(find) != 1:
             raise ApartureError(f"The text to replace stands in {file} {before.count(find)} times, not once.")
@@ -1035,6 +1119,8 @@ def check_figures(briefing, notes, visuals_html):
             problems.append(f"{where}: [[{name}]] is neither in visuals nor this paper's figure")
         if own and own not in drawn:
             problems.append(f"{where}: figure {own} has no place. Put [[{own}]] in a paragraph of its own")
+        elif own and drawn.count(own) > 1:
+            problems.append(f"{where}: figure {own} is placed twice")
 
     look("opening", briefing["lede"])
     for number, theme in enumerate(briefing["themes"], 1):
@@ -1058,7 +1144,9 @@ def check_figures(briefing, notes, visuals_html):
         if not re.match(r"(https?:)?//(www\.w3\.org|arxiv\.org)/", url):
             problems.append(f"visuals.html uses another site: {url}")
     for tag in ("script", "style"):
-        if len(re.findall(rf"<{tag}\b", visuals_html)) != len(re.findall(rf"</{tag}>", visuals_html)):
+        opens = len(re.findall(rf"<{tag}\b", visuals_html, re.IGNORECASE))
+        closes = len(re.findall(rf"</{tag}>", visuals_html, re.IGNORECASE))
+        if opens != closes:
             problems.append(f"visuals.html has a {tag} element that does not close")
     return sorted(set(problems))
 
@@ -1144,7 +1232,8 @@ def check_briefing(briefing, papers, notes, sources, visuals_html, settings):
 
 
 def reuse_allowed(license_url):
-    return bool(re.search(r"creativecommons|publicdomain", license_url or ""))
+    """Return True when a paper's license URL permits embedding a figure copy."""
+    return bool(re.search(r"\bCC\b|creativecommons|public\s*domain", license_url or "", re.IGNORECASE))
 
 
 def with_figure(client, paper, record, figures):
@@ -1153,7 +1242,12 @@ def with_figure(client, paper, record, figures):
     if not wanted:
         return None
     if figures is None:  # The paper was read in a browser, so no file lists its figures.
-        return {**wanted, "href": f"https://arxiv.org/html/{paper['id']}#{wanted['id']}"}
+        return {
+            "id": wanted["id"],
+            "caption": wanted.get("caption", ""),
+            "label": wanted.get("label", "Figure"),
+            "href": f"https://arxiv.org/html/{paper['id']}#{wanted['id']}",
+        }
     found = next((f for f in figures if f["id"] == wanted["id"]), None)
     if found is None:
         raise ApartureError(f"{paper['id']} has no figure {wanted['id']} in its text file.")
@@ -1161,17 +1255,25 @@ def with_figure(client, paper, record, figures):
     # A page gives an image's address as 2612.00001v1/x1.png or as x1.png.
     base = "https://arxiv.org/html/" + ("" if found["src"].startswith(paper["id"]) else f"{paper['id']}/")
     result = {
+        "id": wanted["id"],
         "caption": wanted.get("caption", ""),
         "label": label.group() if label else "Figure",
         "href": f"https://arxiv.org/html/{paper['id']}#{wanted['id']}",
     }
     if reuse_allowed(record.get("license")):
+        image_url = urllib.parse.urljoin(base, found["src"])
         try:
-            image = client.get(urllib.parse.urljoin(base, found["src"]), PAGE_WAIT_S)
+            _require_origin(image_url, ("https", "arxiv.org"), what="figure URL")
+            image = client.get(
+                image_url,
+                PAGE_WAIT_S,
+                max_bytes=MAX_FIGURE_BYTES,
+                allowed_origin=("https", "arxiv.org"),
+            )
         except (ApartureError, urllib.error.HTTPError) as error:
             print(f"{paper['id']}: the figure could not be fetched, so the page links to it ({error}).")
             return result
-        kind = {b"\x89PN": "png", b"\xff\xd8\xff": "jpeg"}.get(image[:3])
+        kind = "png" if image.startswith(b"\x89PNG") else "jpeg" if image.startswith(b"\xff\xd8\xff") else None
         if kind and len(image) <= MAX_FIGURE_BYTES:
             result["data"] = f"data:image/{kind};base64,{base64.b64encode(image).decode()}"
             result["license"] = record["license"]
@@ -1210,6 +1312,7 @@ def name_run(run, folder, day):
 
 
 def build(args):
+    """Validate the briefing JSON, fetch allowed figures, and render the HTML page."""
     run = Path(args.run)
     day = load_day(run)
     papers = day["papers"]
@@ -1268,7 +1371,9 @@ def build(args):
         template_file = settings["folder"] / settings["template"]
     page = run / f"aparture-{run_id}.html"
     page.write_text(
-        fill_template(template_file.read_text(encoding="utf-8-sig"), data, visuals_html), encoding="utf-8"
+        fill_template(template_file.read_text(encoding="utf-8-sig"), data, visuals_html),
+        encoding="utf-8",
+        newline="\n",
     )
     counts = {how: list(checks.values()).count(how) for how in ("matched", "copied", "abstract")}
     print(f"Every check passed. The page is {page}")
@@ -1341,9 +1446,14 @@ def save(args):
         "gaps": briefing.get("gaps", []),
         "source": None,
     }
+    def note_check(note):
+        if note["read"] == "abstract" or note.get("source") == "browser":
+            return "Its claims were not checked against the paper."
+        return "The numbers used in the briefing were checked against these notes."
+
     texts = {
         i: f"# {day['papers'][i]['title']}\n\narXiv:{i}. Run {run_id}, model {args.model}. "
-        f"Read: {note['read']}. The numbers used in the briefing were checked against these notes."
+        f"Read: {note['read']}. {note_check(note)}"
         f"\n\n{note['text']}"
         for i, note in notes.items()
         if i in day["papers"]
@@ -1384,13 +1494,20 @@ def read_reactions(text):
     if not found:
         raise ApartureError("The text does not start with the line that names the briefing's date.")
     events, unread = [], []
-    for line in filter(None, map(str.strip, text[found.end() :].lstrip(":").splitlines())):
+    for line in filter(None, map(str.strip, text[found.end() :].removeprefix(":").splitlines())):
         note = re.fullmatch(r"note: (.+)", line)
         paper = re.fullmatch(r"(star|skip|knew|unstar|unskip|note|read) \d+ \(([^()\s]+)\)(?:: (.+))?", line)
         edit = re.fullmatch(r"(accept|decline)\b.*?\bthe profile edit\b[:.]? ?(.*)", line, re.IGNORECASE)
         answer = re.fullmatch(r'answer to "(.+)": (.+)', line)
         if paper:
             action, paper_id, words = paper.groups()
+            if action == "note" and not words:
+                unread.append(line)
+                continue
+            if action == "skip" and words:
+                # The reason belongs to the skip, so that both are taken back together.
+                events.append({"type": PAGE_ACTIONS[action], "id": paper_id, "text": words})
+                continue
             if action in PAGE_ACTIONS:
                 events.append({"type": PAGE_ACTIONS[action], "id": paper_id})
             if action == "read":
@@ -1433,13 +1550,21 @@ def changes(event, saved):
     """
     kind = event["type"]
     if kind in PAGE_ACTIONS.values():
-        standing = {e["type"] for e in memory.standing_reactions(saved).get(event["id"], [])}
+        marks = memory.standing_reactions(saved).get(event["id"], [])
+        standing = {mark["type"] for mark in marks}
         if kind in memory.UNDOES:
             return [event] if memory.UNDOES[kind] in standing else []
-        if kind in standing:
+        # A skip with a new reason replaces the one before. In older folders the reason
+        # is a comment, so the texts of all marks are compared.
+        words = event.get("text")
+        if kind in standing and (not words or any(mark.get("text") == words for mark in marks)):
             return []
         undo = TAKES_BACK.get(kind)
-        return [{**event, "type": undo}, event] if memory.UNDOES.get(undo) in standing else [event]
+        if memory.UNDOES.get(undo) not in standing:
+            return [event]
+        taken_back = {**event, "type": undo}
+        taken_back.pop("text", None)
+        return [taken_back, event]
     about = ("type", "run", "id", "question", "proposal")
     same = [e for e in saved if all(e.get(k) == event.get(k) for k in about)]
     if kind != "comment":  # The latest answer or decision counts.
@@ -1514,14 +1639,26 @@ def apply(args):
 
 
 def main():
+    """Parse CLI arguments and execute the requested aparture subcommand."""
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    descriptions = {
+        "fetch": "Fetch new arXiv papers and attach closest earlier papers.",
+        "shortlist": "List top graded papers from the current run for ranking.",
+        "text": "Download full text (HTML or PDF) for the named paper IDs.",
+        "related": "List earlier papers similar to the named paper IDs.",
+        "build": "Validate briefing.json and build the standalone HTML page.",
+        "save": "Save a completed run and its notes into the memory folder.",
+        "react": "Append reactions pasted from a briefing page or file.",
+        "apply": "Apply the latest accepted profile or rules edit.",
+    }
     actions = (fetch, shortlist, text, related, build, save, react, apply)
     for action in actions:
         name = action.__name__
-        command = commands.add_parser(name)
+        summary = descriptions[name]
+        command = commands.add_parser(name, help=summary, description=summary)
         command.set_defaults(action=action)
         if name not in ("react", "apply"):
             command.add_argument("--run", required=True, help="folder for this run")

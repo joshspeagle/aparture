@@ -1,3 +1,6 @@
+// arXiv category definitions and display names for Settings and onboarding.
+// Category prefixes must match the OAI-PMH set mappings in lib/arxiv/sets.js.
+
 export const ARXIV_CATEGORIES = {
   'Computer Science': {
     prefix: 'cs',
