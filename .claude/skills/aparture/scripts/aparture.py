@@ -146,6 +146,7 @@ def remembered(folder):
 
 
 def load_json(path):
+    """Read and parse a UTF-8 JSON file (allowing a BOM), raising ApartureError if missing or invalid."""
     try:
         return json.loads(Path(path).read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
@@ -208,6 +209,7 @@ def unread_dates(day, covered):
 
 
 def save_json(path, value):
+    """Write a JSON value to disk as indented UTF-8 text."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(value, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -220,9 +222,11 @@ class Client:
     """Sends one request at a time, with a pause before each repeat visit."""
 
     def __init__(self):
+        """Initialize the client with no prior request timestamp."""
         self._last = None
 
     def get(self, url, wait_s):
+        """Fetch a URL, waiting between repeat requests and retrying transient errors."""
         for attempt in range(RETRIES + 1):
             if self._last is not None:
                 time.sleep(max(0.0, self._last + wait_s - time.monotonic()))
@@ -348,7 +352,7 @@ LETTERS = {"ss": "ß", "o": "ø", "O": "Ø", "l": "ł", "L": "Ł", "ae": "æ", "
 
 
 def plain_accents(value):
-    """Turns TeX accents, such as Schr\\"odinger, into letters."""
+    r"""Turn TeX accents, such as Schr\"odinger, into Unicode letters."""
 
     def accent(match):
         letter = (match.group(2) or match.group(3)).lstrip("\\")
@@ -482,6 +486,7 @@ def harvest(client, categories, start):
 
 
 def fetch(args):
+    """Fetch new arXiv papers into a run folder and attach similar earlier papers."""
     settings = read_memory(args.memory)
     if not settings["categories"]:
         raise ApartureError("config.json has no categories.")
@@ -561,6 +566,7 @@ def author_total(paper):
 
 
 def short_authors(paper):
+    """Format a paper's author list concisely for display on the briefing page."""
     authors, total = paper.get("authors", []), author_total(paper)
     if total <= 3 and total == len(authors):
         return ", ".join(authors)
@@ -603,6 +609,7 @@ def load_grades(run, paper_ids):
 
 
 def shortlist(args):
+    """Print the highest-scoring graded candidates for ranking and full reads."""
     papers = load_day(args.run)["papers"]
     grades = load_grades(args.run, papers)
     best = [i for i in papers if grades[i][0] >= SHORTLIST_MIN_FIT]
@@ -627,12 +634,14 @@ class PaperText(HTMLParser):
     LEFT_OUT = re.compile(r"\bltx_(bibliography|note|page_footer)\b")
 
     def __init__(self):
+        """Initialize HTML parsing buffers and figure tracking state."""
         super().__init__(convert_charrefs=True)
         self.parts, self.figures = [], []
         self._skipped, self._depth = None, 0  # The element that is left out, and its nesting.
         self._open = []  # Figures that are open, innermost last.
 
     def handle_starttag(self, tag, attrs):
+        """Process an opening HTML tag, skipping boilerplate and tracking figures."""
         attrs = {name: value or "" for name, value in attrs}
         if self._skipped:
             self._depth += tag == self._skipped
@@ -654,6 +663,7 @@ class PaperText(HTMLParser):
             self._open[-1]["src"] = attrs.get("src", "")
 
     def handle_endtag(self, tag):
+        """Process a closing HTML tag and finalize completed figure metadata."""
         if self._skipped:
             self._depth -= tag == self._skipped
             if self._depth == 0:
@@ -673,6 +683,7 @@ class PaperText(HTMLParser):
                 self.figures.append(figure)
 
     def handle_data(self, data):
+        """Accumulate visible text data outside skipped elements."""
         if not self._skipped:
             self._emit(data)
 
@@ -682,11 +693,13 @@ class PaperText(HTMLParser):
             self._open[-1]["caption"] += text
 
     def text(self):
+        """Return normalized plain text extracted from the parsed paper HTML."""
         lines = (" ".join(line.split()) for line in "".join(self.parts).split("\n"))
         return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
 def text(args):
+    """Download HTML (or fallback PDF) text and figure metadata for selected papers."""
     folder = Path(args.run, "text")
     folder.mkdir(parents=True, exist_ok=True)
     client = Client()
@@ -713,6 +726,7 @@ def text(args):
 
 
 def save_pdf(client, paper_id, folder):
+    """Download a paper PDF and extract plain text with pdftotext when available."""
     pdf = folder / f"{paper_id}.pdf"
     pdf.write_bytes(client.get(f"https://arxiv.org/pdf/{paper_id}", PAGE_WAIT_S))
     command = ["pdftotext", str(pdf), str(pdf.with_suffix(".txt"))]
@@ -780,6 +794,7 @@ def contains(source, part):
 
 
 def loose_title(value):
+    """Normalize a title for case- and punctuation-insensitive comparison."""
     value = unicodedata.normalize("NFKD", value).lower()
     return re.sub(r"[^a-z0-9]+", "", re.sub(r"\\[a-z]+", "", value))
 
@@ -1144,6 +1159,7 @@ def check_briefing(briefing, papers, notes, sources, visuals_html, settings):
 
 
 def reuse_allowed(license_url):
+    """Return True when a paper's license URL permits embedding a figure copy."""
     return bool(re.search(r"creativecommons|publicdomain", license_url or ""))
 
 
@@ -1210,6 +1226,7 @@ def name_run(run, folder, day):
 
 
 def build(args):
+    """Validate the briefing JSON, fetch allowed figures, and render the HTML page."""
     run = Path(args.run)
     day = load_day(run)
     papers = day["papers"]
@@ -1514,14 +1531,26 @@ def apply(args):
 
 
 def main():
+    """Parse CLI arguments and execute the requested aparture subcommand."""
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    descriptions = {
+        "fetch": "Fetch new arXiv papers and attach closest earlier papers.",
+        "shortlist": "List top graded papers from the current run for ranking.",
+        "text": "Download full text (HTML or PDF) for the named paper IDs.",
+        "related": "List earlier papers similar to the named paper IDs.",
+        "build": "Validate briefing.json and build the standalone HTML page.",
+        "save": "Save a completed run and its notes into the memory folder.",
+        "react": "Append reactions pasted from a briefing page or file.",
+        "apply": "Apply the latest accepted profile or rules edit.",
+    }
     actions = (fetch, shortlist, text, related, build, save, react, apply)
     for action in actions:
         name = action.__name__
-        command = commands.add_parser(name)
+        summary = descriptions[name]
+        command = commands.add_parser(name, help=summary, description=summary)
         command.set_defaults(action=action)
         if name not in ("react", "apply"):
             command.add_argument("--run", required=True, help="folder for this run")

@@ -14,11 +14,7 @@ import OldDataCard from './OldDataCard.jsx';
 import SetupCheck from './SetupCheck.jsx';
 
 const STEPS = [
-  [
-    'grading',
-    'Grading',
-    'Grades every abstract. It reads the most papers, so a cheap model saves the most here.',
-  ],
+  ['grading', 'Grading', 'Grades every abstract against your profile.'],
   ['ranking', 'Ranking', 'Puts the best papers in order and picks the ones to read in full.'],
   [
     'reading',

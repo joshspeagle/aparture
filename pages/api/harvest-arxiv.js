@@ -3,7 +3,6 @@
 // {resumptionToken, password} for paginating. Mirrors fetch-arxiv.js shape:
 // validates password, surfaces 429/5xx and a missing answer as 429 with
 // upstreamStatus/retryAfter.
-// See spec §3.4.
 
 import { proxyFailure } from '../../lib/arxiv/errors.js';
 import { arxivHeaders } from '../../lib/arxiv/headers.js';

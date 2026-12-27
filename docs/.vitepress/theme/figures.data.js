@@ -3,6 +3,12 @@
 import { drawFigures } from './figures/index.js';
 
 export default {
-  watch: ['./figures/*.js', '../../example/**', '../../../utils/models.js'],
+  watch: [
+    './figures/*.js',
+    '../../example/**',
+    '../../public/icon.svg',
+    '../../../utils/models.js',
+    '../../../lib/analyzer/costEstimate.js',
+  ],
   load: () => drawFigures(),
 };

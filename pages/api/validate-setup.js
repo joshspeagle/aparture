@@ -47,8 +47,8 @@ export default async function handler(req, res) {
     return res.status(gate.status).json({ error: gate.error });
   }
 
-  // Group slots by unique (provider, apiId) pair — identical pairs share one
-  // probe so seven slots on two models cost two requests, not seven.
+  // Group slots by unique (provider, apiId) pair so identical pairs share one
+  // probe rather than making duplicate requests.
   const pairs = new Map(); // pairKey -> {provider, modelApiId, promise}
   const slotEntries = slots.map(({ slot, model }) => {
     const registryEntry = getModel(model);
