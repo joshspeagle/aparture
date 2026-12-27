@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Runs the daily briefing from Node, without the web app. The app starts the same
-// commands, and a schedule can. Documented in docs/details/command-line.md.
+// commands, and a schedule can. Documented in docs/reference/command-line.md.
 //
 //   node bin/aparture.mjs brief --limit 5
 //   node bin/aparture.mjs help

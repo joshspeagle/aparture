@@ -1,3 +1,7 @@
+---
+prev: false
+---
+
 # Read a briefing and react to it
 
 A briefing is one page about the papers of one run. In the app, open it from the list on the <span class="ui-action">Daily briefing</span> page. The skill shows it in the chat, or gives you the file.
@@ -12,8 +16,8 @@ The upper part of the example briefing. [Open the whole page](/aparture/example-
 
 1. **Opening:** The headline is the day's most useful finding. The text below it covers the other themes and names the one paper to read.
 2. **About this run:** This line says what was missed or failed, such as a paper whose text could not be read. It is left out when there is nothing to say.
-3. **Contents:** The explained papers by theme, with their two grades. A page with one or two of them has no contents.
-4. **Themes:** Papers on a shared problem stand together, after an introduction to that problem.
+3. **Contents:** This list shows the explained papers by theme, with their two grades. A page that explains only one or two papers has no such list.
+4. **Themes:** Each theme introduces a problem and then explains the papers that address it.
 
 The page ends with these parts:
 
@@ -26,17 +30,12 @@ A run without a matching paper gives a short page that says so.
 
 ## The entry of a paper
 
-Every paper in a theme was read from its text. A very long paper can be read in part, and its entry says so.
+Every paper in a theme was read from its text. A very long paper can be read in part, and its entry says so. The entry says what the paper contributes, and then explains the problem, the idea, the result, and the limit. Links at the end lead to the abstract, the PDF, arXiv's web version, and alphaXiv (a site where readers discuss arXiv papers). An entry can also have these parts:
 
-| Part              | What it holds                                                                    |
-| ----------------- | -------------------------------------------------------------------------------- |
-| First sentence    | What the paper contributes                                                       |
-| Main text         | The problem, the idea, the result, and the limit                                 |
-| **For your work** | A specific connection to what you do, when there is one                          |
-| A line below it   | The earlier reaction that brought the paper in, when there is one                |
-| **How it works**  | The mechanism, in some entries, for a reader who opens it                        |
-| **Full notes**    | The notes that a model wrote while it read the paper, with quotes copied from it |
-| Links             | The abstract, the PDF, arXiv's web version, and alphaXiv                         |
+- **For your work:** how the paper relates to what you do.
+- **A line below it:** the earlier reaction that brought the paper in.
+- **How it works:** the mechanism, for a reader who wants it.
+- **Full notes:** the notes that a model wrote while it read the paper, with quotes copied from it.
 
 <Shot name="briefing-paper" href="/example-briefing.html" alt="The end of an entry. A figure with a slider shows how a detection limit shifts the mean of the detected galaxies. Two paragraphs give the result and the limit. The box For your work, a line about an earlier star, the closed full notes, four links, and four buttons follow." :width="900" :height="1000">
 
@@ -51,7 +50,7 @@ A figure of the paper appears when the paper's license allows a copy. Otherwise 
 Each paper has two grades from 0 to 10, and Aparture does not average them.
 
 - **Fit** says how well the paper matches your profile. Only your core work reaches 9 or 10.
-- **Strength** says how significant and well executed the work appears from its abstract, whoever reads it. Most competent work gets 4 to 6.
+- **Strength** says how significant and well executed the work appears from its abstract. It does not depend on your profile. Most competent work gets 4 to 6.
 
 <Fig name="grades" alt="Forty-eight papers by Fit and Strength. Most have a Fit below 3. A dashed line at a Fit of 3 marks where the ranking starts, and one at 5 where a full read is possible. The five papers that were read have the highest Fit, from 7.4 to 9.4.">
 
@@ -61,7 +60,7 @@ The 48 invented papers of the example. The five red ones were read in full, beca
 
 ## How far to trust it {#trust}
 
-A script compares every quote with the text of its paper, and looks for the page's numbers in the notes, the abstracts, and the papers. A model also compares the briefing with its sources. A number that is attached to the wrong thing can pass [these checks](/details/run#checks), so look into a paper before you cite it.
+A script compares every quote with the text of its paper, and looks for the page's numbers in the notes, the abstracts, and the papers. A model also compares the briefing with its sources. [These checks](/concepts/run#checks) can miss a correct number that describes the wrong quantity, so read the paper before you cite it.
 
 ## React to papers {#react}
 
@@ -78,9 +77,9 @@ On a page from the skill, the other papers have **Read it in full**. It asks the
 
 Press a button again to take the reaction back. To remove a note, clear its text. A star replaces a skip of the same paper, and a skip replaces a star.
 
-**In the app,** click <span class="ui-action">Save</span> in the bar at the bottom. You can also write a comment on the whole briefing in the field above the page. **With the skill,** click <span class="ui-action">Copy for the chat</span> and paste the text into the chat. A page that Claude shows as an artifact can also have <span class="ui-action">Send to Claude</span>. You can always say your reactions in your own words instead.
+**In the app,** click <span class="ui-action">Save</span> in the bar at the bottom. You can also write a comment on the whole briefing in the field above the page. **With the skill,** click <span class="ui-action">Copy for the chat</span> and paste the text into the chat. You can also say your reactions in your own words.
 
-Once they are saved, a star or a skip can still be taken back. A note, a comment, and "Already knew it" stay in the memory folder.
+You can take back a star or a skip after you save it. A saved note, comment, or "Already knew it" stays in the memory folder.
 
 ## What your reactions change {#effect}
 
@@ -88,7 +87,7 @@ Once they are saved, a star or a skip can still be taken back. A note, a comment
 - **Writing:** The model that writes the briefing sees up to three similar earlier papers for each paper it explains, and can say what the new one changes.
 - **Your profile and rules:** A pattern in your reactions can lead to a proposed edit.
 
-A paper that was in a briefing and got no reaction moves no grade by itself. A new paper that changes, extends, or contradicts an earlier one can gain up to 1 in Fit, whatever your reaction was.
+If you do not react to a paper, it does not change the grades of similar papers by itself. A new paper that changes, extends, or contradicts an earlier one can gain up to 1 in Fit, whatever your reaction was.
 
 ## Proposed edits {#proposed-changes}
 
@@ -103,8 +102,3 @@ The reactions in the example's memory folder. The marked ones, from two briefing
 <span class="ui-action">Accept the edit</span> or <span class="ui-action">Decline</span> it, and save or copy your answer like the other reactions. Nothing changes without your answer. The app moves your old profile to the [earlier profiles](/use/profile#earlier-profiles), and an edit that you declined is not proposed again in the same words.
 
 You can also [change your profile or rules yourself](/use/profile) at any time, which is faster when you know what you want.
-
-## Next
-
-- [Write your profile and rules](/use/profile)
-- [Make a podcast](/use/podcast) of a briefing

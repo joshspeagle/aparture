@@ -4,7 +4,7 @@ This file provides architectural guidance and operational invariants for coding 
 
 Aparture uses a researcher's memory of their own research and reading to find the day's most relevant arXiv papers and write a good briefing about them. Every design decision supports that memory, which is plain text under the user's control, checks of quotes, numbers, and claims before the briefing is shown, and the user's control over their spending and their API keys.
 
-Aparture is a Next.js application and a command line that share one daily run (`lib/daily/`), and an agent skill (`.claude/skills/aparture/`) that follows the same rules with its own scripts. All three keep the profile, the rules, the settings, the reactions, and the past runs in one memory folder. The steps of a run and the design principles are in `docs/details/run.md`. Product positioning is in `POSITIONING.md`, where §9 defines the voice rules for all user-facing prose. User documentation is built from `docs/` and published at [joshspeagle.github.io/aparture](https://joshspeagle.github.io/aparture/).
+Aparture is a Next.js application and a command line that share one daily run (`lib/daily/`), and an agent skill (`.claude/skills/aparture/`) that follows the same rules with its own scripts. All three keep the profile, the rules, the settings, the reactions, and the past runs in one memory folder. The steps of a run and the design principles are in `docs/concepts/run.md`. Product positioning is in `POSITIONING.md`, where §9 defines the voice rules for all user-facing prose. User documentation is built from `docs/` and published at [joshspeagle.github.io/aparture](https://joshspeagle.github.io/aparture/).
 
 ## Commands and checks
 
@@ -63,7 +63,7 @@ Violating any of the following invariants causes corrupted output, unexpected AP
 
 ### The daily run
 
-`bin/aparture.mjs brief` does a whole run, and `choose` its first half, up to the choice of papers. The web app starts the same commands as detached processes. `docs/details/run.md` describes the steps for users.
+`bin/aparture.mjs brief` does a whole run, and `choose` its first half, up to the choice of papers. The web app starts the same commands as detached processes. `docs/concepts/run.md` describes the steps for users.
 
 - **Steps:** `run.js` calls `fetchNew.js`, `grade.js` (one pass, `fit` and `strength`), and `choose.js` (the ranking and the full reads). `brief.js` goes on with `read.js` (texts through `arxivPages.js` and `paperText.js`, then notes), `write.js` (the briefing, two checks by a model, and corrections field by field), `suggest.js` (one proposed edit or one question), and `page.js` (the page), and `lib/memory/saveRun.js` saves the run.
 - **The run's folder:** `reports/runs/<day>/` has the layout of the skill's run folder, with `usage.json`, `log.txt`, `status.json`, and `lock` beside it. `withRunLock` keeps a second process out, because two would both pay for the same grades. `status.json` says how the last command ended, and `lib/daily/runs.js` works out a run's state from these files, whoever started it.
@@ -130,7 +130,7 @@ The browser keeps only the password (`aparture-password`), the theme (`aparture-
 
 ### arXiv ingestion
 
-`fetchNew` wraps `harvest` (`lib/arxiv/ingest.js`), and `docs/details/papers.md` describes the behavior for users:
+`fetchNew` wraps `harvest` (`lib/arxiv/ingest.js`), and `docs/concepts/papers.md` describes the behavior for users:
 
 - A harvest uses OAI-PMH, and the first hard failure moves the rest of the run to Atom. The two use separate arXiv rate-limit buckets. `harvest` returns `truncated`, the categories whose list Atom's result cap cut, and the briefing names them.
 - Runs select whole announcements by OAI datestamp (`paper.announced`), because one announcement spans several submission dates. The covered date is requested again on purpose, and `until` stays unset, as arXiv's OAI-PMH guide asks. `lib/arxiv/window.js` builds the window and `lib/arxiv/coverage.js` holds the date rules. Any change here must keep `tests/integration/arxiv/announcement-coverage.test.js` passing, which simulates five weeks of runs and allows no missed paper.
@@ -162,7 +162,7 @@ The browser keeps only the password (`aparture-password`), the theme (`aparture-
 
 ## Prompts
 
-Prompt templates in `prompts/*.md` are read from disk on every request. `docs/details/prompts.md` lists them with the skill's rules that each one takes. `daily-briefing.md` and `rules/writing.md` have the largest effect on a briefing's prose. Paper text goes into a prompt through `lib/llm/paperBatch.js`, and `renderTemplate.js` fills all slots in one pass, so that a paper cannot pose as another entry. In tests, `APARTURE_TEST_PROMPT_OVERRIDE` replaces the prompts for the files of a podcast bundle, and `APARTURE_TEST_CHECK_PROMPT_OVERRIDE` the prompt of the script's check. Setting a prompt override also disables prompt caching so fixture hashes remain deterministic.
+Prompt templates in `prompts/*.md` are read from disk on every request. `docs/reference/prompts.md` lists them with the skill's rules that each one takes. `daily-briefing.md` and `rules/writing.md` have the largest effect on a briefing's prose. Paper text goes into a prompt through `lib/llm/paperBatch.js`, and `renderTemplate.js` fills all slots in one pass, so that a paper cannot pose as another entry. In tests, `APARTURE_TEST_PROMPT_OVERRIDE` replaces the prompts for the files of a podcast bundle, and `APARTURE_TEST_CHECK_PROMPT_OVERRIDE` the prompt of the script's check. Setting a prompt override also disables prompt caching so fixture hashes remain deterministic.
 
 Follow these harmony rules whenever editing a prompt:
 
@@ -201,6 +201,7 @@ Follow these harmony rules whenever editing a prompt:
 - All user-facing prose (documentation, UI strings, and prompts) follows `POSITIONING.md` §9 and the Synergistic Prose Register.
 - Code comments explain why a design choice or invariant holds, omitting temporary plan labels, dates, or references to gitignored scratch files.
 - The term `"Phase 2"` refers exclusively to the planned Electron desktop packaging below (note that `resolveRouteAuth.js` uses `"Phase 1"` and `"Phase 2"` internally for its two authentication steps).
+- The documentation speaks to a user of any provider and any product that reads skills. Put steps that differ side by side, and check each against that product's own documentation. Remarks on what was tested, on a session, or on the writing itself belong in issues and pull requests.
 - Documentation headings never contain em-dashes because VitePress preserves them in URL slugs.
 - `CLAUDE.md` is maintained by hand, and `next.config.mjs` sets `agentRules: false` so `next dev` does not append auto-generated blocks to this file.
 - `docs/superpowers/` is gitignored and local-only; all required architectural and user documentation belongs in `CLAUDE.md` or `docs/`.
@@ -212,22 +213,22 @@ Follow these harmony rules whenever editing a prompt:
 <!-- prettier-ignore -->
 | Code | Pages to check |
 | --- | --- |
-| `utils/models.js`, model defaults | `details/settings.md`, `start/keys.md`, `start/app.md` |
-| `lib/daily/*`, retry and rate-limit code | `details/run.md`, `details/settings.md`, `details/prompts.md` (fixed limits), `details/troubleshooting.md`, `details/command-line.md`, `start/keys.md`, `use/briefing.md`, and `memory.js`, `steps.js` and `cost.js` in `.vitepress/theme/figures/` |
-| `lib/llm/*` | `details/troubleshooting.md`, `details/settings.md` (the check of keys and models) |
-| `lib/arxiv/*`, the arXiv proxies | `details/papers.md`, `details/troubleshooting.md`, `details/environment.md` |
-| any `prompts/*.md`, the skill's `rules/*` and `podcast/*` | `details/prompts.md`, `details/run.md`, `use/briefing.md`, `use/profile.md` |
+| `utils/models.js`, model defaults | `reference/models.md`, `start/keys.md`, `start/app.md` |
+| `lib/daily/*`, retry and rate-limit code | `concepts/run.md`, `reference/settings.md`, `reference/models.md` (the tokens of each step), `reference/troubleshooting.md`, `reference/command-line.md`, `start/keys.md`, `use/briefing.md`, and `memory.js`, `steps.js` and `cost.js` in `.vitepress/theme/figures/` |
+| `lib/llm/*` | `reference/troubleshooting.md`, `reference/settings.md` (the check of keys and models) |
+| `lib/arxiv/*`, the arXiv proxies | `concepts/papers.md`, `use/profile.md` (categories), `reference/troubleshooting.md`, `reference/environment.md` |
+| any `prompts/*.md`, the skill's `rules/*` and `podcast/*` | `reference/prompts.md`, `concepts/run.md`, `use/briefing.md`, `use/profile.md` |
 | `components/daily/*`, `pages/api/daily.js` | `start/app.md`, `use/briefing.md` |
 | the skill's `page/template.html` | `use/briefing.md`, `public/example-briefing.html` (build it again as `CONTRIBUTING.md` says) |
 | `lib/daily/suggest.js`, `lib/memory/edits.js` | `use/briefing.md` |
 | `components/profile/*`, `lib/profile/*` | `use/profile.md` |
-| `components/settings/*`, `pages/api/memory.js`, `config.json` | `details/settings.md`, `start/app.md` |
+| `components/settings/*`, `pages/api/memory.js`, `config.json` | `reference/settings.md`, `start/app.md` |
 | `lib/notebooklm/*`, the skill's `podcast/*`, `components/notebooklm/*` | `use/podcast.md` |
-| `lib/podcast/*`, `utils/speechModels.js`, `components/podcast/*` | `details/episodes.md` |
-| auth, `process.env.*`, `package.json` scripts | `details/environment.md`, `details/troubleshooting.md`, `start/app.md`, `CONTRIBUTING.md` |
-| `lib/llm/ownServer.js`, `APARTURE_LLM_*` | `start/own-server.md` |
-| `bin/aparture.mjs`, the run's folder | `details/command-line.md` |
-| `lib/memory/*` | `use/memory.md`, `details/environment.md`, the skill's `FORMAT.md` |
+| `lib/podcast/*`, `utils/speechModels.js`, `components/podcast/*` | `use/episodes.md` |
+| auth, `process.env.*`, `package.json` scripts | `reference/environment.md`, `reference/troubleshooting.md`, `start/app.md`, `CONTRIBUTING.md` |
+| `lib/llm/ownServer.js`, `APARTURE_LLM_*` | `start/own-server.md`, `start/app.md` |
+| `bin/aparture.mjs`, the run's folder | `reference/command-line.md` |
+| `lib/memory/*` | `use/memory.md`, `reference/environment.md`, `reference/troubleshooting.md` (an earlier version's data), the skill's `FORMAT.md` |
 | `.claude/skills/aparture/*` | the skill's other files that describe the change; `start/skill.md`, `use/memory.md` |
 
 The pictures of the app in `docs/public/shots/` show the Daily briefing, Profile, and Settings pages and the podcast card. Take them again after a visible change (`CONTRIBUTING.md`). Some diagrams take numbers from the example briefing and `utils/models.js` when the site is built, and the words in all of them are written in `docs/.vitepress/theme/figures/`.

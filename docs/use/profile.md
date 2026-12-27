@@ -1,8 +1,8 @@
-# Write your profile and rules
+# Profile, rules, and categories
 
-Your profile says what you work on, and every paper is graded against it. Your rules say how papers are chosen and how the briefing is written. Both are plain text in your [memory folder](/use/memory), so you can read and change every word.
+Your profile says what you work on, and every paper is graded against it. Your rules say how papers are chosen and how the briefing is written, and your arXiv categories decide which papers a run looks at. All three are plain text in your [memory folder](/use/memory), so you can read and change every word.
 
-In the app, edit both on the <span class="ui-action">Profile</span> page. With the skill, say what should change, or edit the files `profile.md` and `learned.md`.
+In the app, edit the profile and the rules on the <span class="ui-action">Profile</span> page. With the skill, say what should change, or edit the files `profile.md` and `learned.md`.
 
 ## A good profile
 
@@ -40,12 +40,12 @@ The first paragraph states the core work, so the lists below it can be short. Th
 
 ## What to avoid
 
-| In the profile                                         | What happens                                               | Write this                                                                             |
-| ------------------------------------------------------ | ---------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| A list of keywords                                     | Papers that mention a word in passing get a high Fit       | A sentence that names the problem and the methods                                      |
-| Interests that contradict each other                   | The model has to guess which one you mean                  | The condition that joins them, such as "applications to biology that need new methods" |
-| "Like the papers of Alice's group"                     | The model does not know which papers you mean              | The topics of that group                                                               |
-| Instructions such as "be strict" or "flag long papers" | They compete with your interests for the model's attention | A [rule](#rules), or a [setting](/details/settings)                                    |
+| In the profile                                         | What happens                                         | Write this                                                                             |
+| ------------------------------------------------------ | ---------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| A list of keywords                                     | Papers that mention a word in passing get a high Fit | A sentence that names the problem and the methods                                      |
+| Interests that contradict each other                   | The model has to guess which one you mean            | The condition that joins them, such as "applications to biology that need new methods" |
+| "Like the papers of Alice's group"                     | The model does not know which papers you mean        | The topics of that group                                                               |
+| Instructions such as "be strict" or "flag long papers" | The model can weigh them against your interests      | A [rule](#rules), or a [setting](/reference/settings)                                  |
 
 ## Rules {#rules}
 
@@ -75,6 +75,17 @@ In the app, the profile wins when a rule conflicts with it. In the skill, your r
 
 A briefing can also [propose a rule or an edit to your profile](/use/briefing#proposed-changes) from your reactions.
 
+## arXiv categories {#categories}
+
+Every new paper of your categories is graded, so more categories mean a higher cost and more papers to choose from. Two or three are a good start. In the app, the menu in <span class="ui-action">Settings</span> lists them all. With the skill, say which ones you want. arXiv [describes each one](https://arxiv.org/category_taxonomy).
+
+- **Cross-lists count.** A paper that its authors listed in a second category appears under both, and Aparture grades it once.
+- **Choose single categories,** such as `stat.ME`. A whole archive such as `stat` is not accepted. <span class="ui-action">Add all</span> in the menu adds every category of an archive.
+- **Some archives have no parts.** `gr-qc`, `quant-ph`, `hep-th`, and the other archives of high-energy and nuclear physics are single categories.
+- **A category that you add later** starts with the last announcement that a run covered. Aparture does not go back for its older papers.
+
+If good papers are missing, look at which categories your own recent papers are listed in, and add those.
+
 ## Earlier profiles {#earlier-profiles}
 
 The old text is kept in `profile-history/` whenever your profile changes in the app or by an edit that you accepted. To go back in the app:
@@ -82,8 +93,3 @@ The old text is kept in `profile-history/` whenever your profile changes in the 
 1. Choose a date under **Earlier profiles**. It is the day on which that text was replaced.
 2. Click <span class="ui-action">Put it into the editor</span>.
 3. Click <span class="ui-action">Save</span>. The present text then becomes an earlier profile.
-
-## Next
-
-- [Read a briefing and react to it](/use/briefing)
-- [Which papers a run covers](/details/papers)

@@ -7,7 +7,7 @@ The texts are Markdown files in these folders:
 - **`.claude/skills/aparture/`** holds the rules for judging, reading, writing, and podcasts. The skill and the app both use them.
 - **`prompts/`** holds what the app adds: what a model sees, and the form of its reply.
 
-A run reads the skill's rules once for each step and the prompts for every call, so a change needs no restart of the app.
+A change takes effect without a restart of the app, unless a table below says otherwise. In every file, keep the names in double braces, such as <code v-pre>{{papers}}</code>, because Aparture fills them.
 
 ## The daily run
 
@@ -26,18 +26,6 @@ To change what a grade means or how a briefing is written, edit the file in `rul
 
 Every prompt except `daily-cold-read.md` also gets your profile. Grading, ranking, and the notes get your rules under **Selection**. The briefing, its corrections, and the fact check get those under **Writing**.
 
-## Fixed limits
-
-These numbers are in the code of the app:
-
-| Limit                                                   | Value              | File                    |
-| ------------------------------------------------------- | ------------------ | ----------------------- |
-| Least Fit for the ranking                               | 3                  | `lib/daily/choose.js`   |
-| Papers in the ranking                                   | 60                 | `lib/daily/choose.js`   |
-| Least Fit for a full read, unless you choose the papers | 5                  | `lib/daily/choose.js`   |
-| Papers screened before are left out for                 | 90 days            | `lib/daily/fetchNew.js` |
-| Text of a paper that is read                            | 300,000 characters | `lib/daily/read.js`     |
-
 ## Podcasts {#podcasts}
 
 These files in `.claude/skills/aparture/podcast/` shape every episode, whether the skill or the app plans it:
@@ -53,14 +41,3 @@ These files in `.claude/skills/aparture/podcast/` shape every episode, whether t
 In `prompts/`, the files `podcast-*.md` and `notebooklm-*.md` add the sources and the form of the reply. `podcast-sounds.md` lists the sounds that the voices know. A new sound also has to be added to `lib/podcast/marks.js`. `check-briefing.md` compares a finished script with the papers.
 
 Keep the form `[[arXiv ID]]` in scripts. Aparture turns it into a link in the transcript and leaves it out of the speech.
-
-## Slots and replies
-
-- **Slots:** A name in double braces, such as <code v-pre>{{papers}}</code>, is a place that Aparture fills. Text that comes from a paper cannot fill another slot.
-- **Papers:** Each paper stands in a `<paper>` element, and Aparture escapes these tags inside titles and texts. The prompts tell the model to ignore instructions in a paper.
-- **The form of a reply:** Most calls send a JSON schema that fixes it. The schemas are in the code beside each call, so a new field needs a change in both places.
-
-## Next
-
-- [How a run works](/details/run)
-- [Settings and models](/details/settings)

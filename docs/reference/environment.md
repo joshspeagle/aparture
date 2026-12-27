@@ -1,6 +1,6 @@
 # Environment variables
 
-The app and the command line read keys, addresses, and the place of folders from `.env.local` in the repository's root. Git ignores this file. The skill reads none of these variables. Your categories and models are [settings](/details/settings) in the memory folder.
+The app and the command line read keys, addresses, and the place of folders from `.env.local` in the repository's root. Git ignores this file. The skill reads none of these variables. Your categories and models are [settings](/reference/settings) in the memory folder.
 
 You need `ACCESS_PASSWORD` for the app, and a provider's key or your own model server for a run.
 
@@ -9,7 +9,7 @@ You need `ACCESS_PASSWORD` for the app, and a provider's key or your own model s
 | Variable                                                                                        | What it sets                                                                      | Default                         |
 | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------- |
 | `ACCESS_PASSWORD`                                                                               | The password of the app. Without it, every login fails                            | None                            |
-| `GOOGLE_AI_API_KEY`, `CLAUDE_API_KEY`, `OPENAI_API_KEY`, `XAI_API_KEY`, `OPENROUTER_API_KEY`    | The [providers' keys](/start/keys)                                                | None                            |
+| `CLAUDE_API_KEY`, `GOOGLE_AI_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `XAI_API_KEY`    | The [providers' keys](/start/keys)                                                | None                            |
 | `APARTURE_OPENROUTER_MODELS`                                                                    | [More OpenRouter models](/start/keys#openrouter) for the menus                    | None                            |
 | `APARTURE_LLM_URL`, `APARTURE_LLM_MODELS`, `APARTURE_LLM_CONTEXT`, `APARTURE_LLM_KEY`           | [Your own model server](/start/own-server)                                        | None                            |
 | `APARTURE_MEMORY_DIR`                                                                           | The [memory folder](#aparture-memory-dir)                                         | `aparture-memory`               |
@@ -19,7 +19,7 @@ You need `ACCESS_PASSWORD` for the app, and a provider's key or your own model s
 | `APARTURE_SPEECH_URL`, `APARTURE_SPEECH_KEY`, `APARTURE_SPEECH_MODEL`, `APARTURE_SPEECH_VOICES` | [Your own speech service](#podcast-voices)                                        | None, Kokoro's model and voices |
 | `GOOGLE_CLOUD_PROJECT`, `GOOGLE_APPLICATION_CREDENTIALS`                                        | The project and sign-in for [sending files to Gemini Notebook](/use/podcast#send) | Those of `gcloud`               |
 
-Folders without a leading `/` count from the repository's root.
+A folder counts from the repository's root unless its path starts with `/`, `~`, or a drive letter.
 
 ## How to write the file {#file-rules}
 
@@ -41,9 +41,9 @@ If a key was ever committed to a repository, revoke it at the provider, because 
 
 `npm run dev` and `npm start` accept connections only from your own computer. To open the app from another device in your network, start it with `npm run dev -- -H 0.0.0.0`, and choose a long password first. Do not put the app on the public internet without another login in front of it.
 
-The browser sends the password with every request, and the server never sends it back. After ten wrong passwords in quick succession, the server checks one a second and refuses the rest. The keys stay on the server.
+The browser sends the password with every request, and the server never sends it back. After ten wrong passwords in quick succession, it checks only one a second. The keys stay on the server.
 
-The server refuses requests that another website sends through your browser. A reverse proxy has to forward the original `Host`, or set `X-Forwarded-Host`. This check cannot recognize a site whose domain name was pointed at your computer, and there the password is the only protection.
+The server refuses requests that another website sends through your browser. A reverse proxy therefore has to forward the original `Host`, or set `X-Forwarded-Host`.
 
 If port 3000 is busy, `npm run dev` takes the next free one and prints its address. To choose one, use `npm run dev -- -p 3001`. A `PORT` in `.env.local` has no effect.
 
@@ -57,9 +57,9 @@ APARTURE_MEMORY_DIR=~/aparture-memory
 
 ## `APARTURE_REPORTS_DIR` {#aparture-reports-dir}
 
-- `runs/<date>/` holds the [files of a run](/details/command-line#run-folder) and its page.
+- `runs/<date>/` holds the [files of a run](/reference/command-line#run-folder) and its page.
 - `episodes/<briefing id>/` holds the script and the recording of an episode.
-- `briefings/` and `sessions/` hold data of a version from before December 2026. Settings reads them when you [copy that data](/use/memory#earlier-version).
+- `briefings/` and `sessions/` hold data of a version from before December 2026. Settings reads them when you [copy that data](/reference/troubleshooting#earlier-version).
 
 ## `ARXIV_CONTACT_EMAIL` {#arxiv-contact-email}
 
@@ -71,8 +71,3 @@ Aparture sends this address in the `From` header of every request to arXiv, so t
 - **`APARTURE_SPEECH_URL`:** The address of your service up to and including `/v1`.
 - **`APARTURE_SPEECH_KEY`:** Its key, if it needs one.
 - **`APARTURE_SPEECH_MODEL` and `APARTURE_SPEECH_VOICES`:** Its names for the model and for the two voices, separated by a comma. The defaults are `kokoro` and `af_heart,am_michael`.
-
-## Next
-
-- [Start with the app](/start/app)
-- [Troubleshooting](/details/troubleshooting)

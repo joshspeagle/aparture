@@ -22,7 +22,7 @@ describe('the figures', () => {
     const fits = papers.filter((paper) => paper.isRead).map((paper) => paper.fit);
     const ranked = papers.filter((paper) => paper.fit >= RANKED_FROM).length;
     const all = papers.length;
-    expect(read('details/run')).toContain(`${all}, ${all}, ${ranked} and ${fits.length}.`);
+    expect(read('concepts/run')).toContain(`${all}, ${all}, ${ranked} and ${fits.length}.`);
     const page = read('use/briefing');
     expect(page).toContain(`The ${all} invented papers`);
     expect(page).toContain(`from ${Math.min(...fits)} to ${Math.max(...fits)}`);

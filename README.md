@@ -20,37 +20,32 @@ The top of an [example briefing](https://joshspeagle.github.io/aparture/example-
 
 ## Start with the skill
 
-An agent skill is a folder of instructions and scripts for a model. This one runs inside Claude Code or another product that accepts skills, under your subscription, and needs no API key. It needs Python 3.10 or later and access to `arxiv.org` and `oaipmh.arxiv.org`.
+The skill is a folder of instructions and scripts in the open [Agent Skills format](https://agentskills.io). It runs inside an AI product that you already use, such as Claude Code, Codex, Cursor, Gemini CLI, or GitHub Copilot. The product's model does the work under your plan there, so you need no API key. The scripts need Python 3.10 or later and access to `arxiv.org` and `oaipmh.arxiv.org`.
 
 ```bash
 git clone https://github.com/joshspeagle/aparture.git
 cd aparture
-claude
 ```
 
-Then type `my arXiv briefing`. The page [Start with the skill](https://joshspeagle.github.io/aparture/start/skill) covers the Claude app and other products.
+Start your product in this folder and ask for "my arXiv briefing". [Start with the skill](https://joshspeagle.github.io/aparture/start/skill) has the details for each product and for chat apps.
 
 ## Start with the app
 
-The app runs in your browser, on your own computer. You choose the models, from Anthropic, Google, OpenAI, xAI, OpenRouter, or your own server, and pay the provider for each run. It needs Node.js 22 or later.
+The app runs in your browser, on your own computer. You choose a model for each step, from Anthropic, Google, OpenAI, OpenRouter, xAI, or a [local model](https://joshspeagle.github.io/aparture/start/own-server) on Ollama, LM Studio, or vLLM. It needs Node.js 22 or later.
 
 ```bash
 git clone https://github.com/joshspeagle/aparture.git
 cd aparture
 npm install
-cp .env.local.example .env.local   # then set a password and add a key
+cp .env.local.example .env.local   # then set a password and a model
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The page [Start with the app](https://joshspeagle.github.io/aparture/start/app) leads you to the first briefing, and [API keys and costs](https://joshspeagle.github.io/aparture/start/keys) shows what a run costs. `node bin/aparture.mjs brief` does the same run [from the command line or on a schedule](https://joshspeagle.github.io/aparture/details/command-line).
-
-## What has been tried
-
-The skill has run from start to finish on two real arXiv days, with Claude in a cloud session. The app's new version, from December 2026, passes its automated tests. It has not yet run with a real model.
+Open [http://localhost:3000](http://localhost:3000). [Start with the app](https://joshspeagle.github.io/aparture/start/app) leads you to the first briefing, and [Providers, keys, and costs](https://joshspeagle.github.io/aparture/start/keys) compares what a run costs. You can also start runs from the [command line](https://joshspeagle.github.io/aparture/reference/command-line), for example on a schedule.
 
 ## Documentation
 
-The documentation is at [joshspeagle.github.io/aparture](https://joshspeagle.github.io/aparture/). [CONTRIBUTING.md](CONTRIBUTING.md) covers the tests and the documentation's figures.
+The full documentation is at [joshspeagle.github.io/aparture](https://joshspeagle.github.io/aparture/). To work on the code, start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License and credits
 

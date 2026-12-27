@@ -1,12 +1,12 @@
 # Positioning
 
-_Last revised 2026-12-27. This document defines the product case for Aparture: what problem it solves, for whom, against which alternatives, and what counts as success or failure. Design questions that are not settled by the [design principles](docs/details/run.md) are settled here._
+_Last revised 2026-12-27. This document defines the product case for Aparture: what problem it solves, for whom, against which alternatives, and what counts as success or failure. Design questions that are not settled by its [design principles](#design-principles) are settled by the rest of the document._
 
 ## The statement
 
 Aparture uses your memory of your own research and reading to find the day's most relevant arXiv papers and write a good briefing about them. The memory is a folder of plain files with your profile, your rules, the papers of past runs, and your reactions. Each run grades the day's papers against it, reads the strongest matches in full, and writes a single briefing. The briefing is checked against the papers' notes and abstracts before it is shown. When a run misjudges a paper, you record feedback, and Aparture can propose an edit to your profile that you can accept or reject.
 
-Aparture runs as an agent skill inside a product such as Claude Code, under the user's subscription, and as an app and a command line for users who choose their own model provider. Both follow the same rules and can share one memory folder.
+Aparture runs as an agent skill inside any product that reads the open Agent Skills format, under the user's plan there, and as an app and a command line for users who choose their own model provider. Both follow the same rules and can share one memory folder.
 
 ## 1. Problem
 
@@ -40,6 +40,17 @@ A July 2026 market review identified the core differentiators that separate Apar
 **Baseline capabilities (table stakes):** Personalized daily ranking (Scholar Inbox and peers), plain-English criteria driving LLM scoring (introduced in open-source scripts in 2023 and used by Elicit and Undermind), full-PDF LLM reading, per-paper summaries, and self-hosted bring-your-own-key digests.
 
 **Choosing papers by hand:** An optional pause before the full reads lets the user change which papers are read in full. A run otherwise needs no decision from the user.
+
+## Design principles
+
+1. **Memory is text that the user can read.** The models that judge and write get the profile and the rules for their step word for word. Aparture stores no hidden weights or embeddings of the user's interests.
+2. **The user decides.** The profile and the rules change only through the user.
+3. **Most of the cost goes to relevant papers.** A model reads every abstract, and only the best papers in full. Each step has its own model.
+4. **Claims can be checked.** The writing model may state only what follows from the text or the abstract of a paper. The page names each problem that the checks found and the corrections did not solve.
+5. **Every paper gets a reason.** The page lists what was left out and why.
+6. **arXiv's servers are shared.** Requests run one after another, at the pace that arXiv asks for.
+7. **Files stay on the user's computer.** The texts that a model needs go to the provider, server, or product that the user chose.
+8. **No provider is required.** The skill runs in any product that reads the Agent Skills format, and the app takes models from several providers or a local server. Both follow one set of instructions.
 
 ## 5. Why now
 

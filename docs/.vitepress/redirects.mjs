@@ -6,7 +6,7 @@ import path from 'node:path';
 
 export const REDIRECTS = {
   'getting-started/install': 'start/app',
-  'getting-started/verify-setup': 'details/settings#check',
+  'getting-started/verify-setup': 'reference/settings#check',
   'getting-started/api-keys': 'start/keys',
   'getting-started/api-keys-anthropic': 'start/keys#anthropic',
   'getting-started/api-keys-google': 'start/keys#google',
@@ -18,18 +18,15 @@ export const REDIRECTS = {
   'using/reading-a-briefing': 'use/briefing',
   'using/giving-feedback': 'use/briefing#react',
   'using/writing-a-profile': 'use/profile',
-  'using/tuning-the-pipeline': 'details/settings',
+  'using/tuning-the-pipeline': 'reference/settings',
   'add-ons/agent-skill': 'start/skill',
   'add-ons/podcast': 'use/podcast',
-  'add-ons/headless-runner': 'details/command-line',
-  'concepts/design-principles': 'details/run#principles',
-  'concepts/pipeline': 'details/run',
-  'concepts/arxiv-ingestion': 'details/papers',
-  'concepts/arxiv-categories': 'details/papers#categories',
-  'concepts/model-selection': 'details/settings#models',
-  'reference/environment': 'details/environment',
-  'reference/prompts': 'details/prompts',
-  'reference/troubleshooting': 'details/troubleshooting',
+  'add-ons/headless-runner': 'reference/command-line',
+  'concepts/design-principles': 'concepts/run',
+  'concepts/pipeline': 'concepts/run',
+  'concepts/arxiv-ingestion': 'concepts/papers',
+  'concepts/arxiv-categories': 'use/profile#categories',
+  'concepts/model-selection': 'reference/models',
 };
 
 /** The page that sends a reader to `to`, a page's name with or without an anchor. */

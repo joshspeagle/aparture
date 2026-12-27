@@ -2,7 +2,7 @@
 // each step uses by default. MODELS and STAGE_MODELS below are the only
 // places a model id or price is written in application code; the registry, the
 // Settings lists and the default config are all built from them. Update them
-// alongside docs/details/settings.md and docs/start/keys.md
+// alongside docs/reference/models.md and docs/start/keys.md
 // (tests/unit/modelTables.test.js compares them).
 
 // One entry per model, best first within each provider.
@@ -11,7 +11,7 @@
 // provider receives.
 //
 // `role` is how Aparture uses the model, following the provider's own
-// model-choice page (sources and dates: docs/details/settings.md):
+// model-choice page (docs/reference/models.md):
 //   'flagship' — the strongest choice, for the stages that matter most
 //   'main'     — recommended for most work
 //   'small'    — for high-volume, simple calls

@@ -2,20 +2,20 @@
 
 import { circle, line, svg, text } from './kit.js';
 
-const STEPS = ['Fetch', 'Grade', 'Rank', 'Read', 'Write', 'Propose', 'Save', 'You'];
+const STEPS = ['Fetch', 'Grade', 'Rank', 'Read', 'Write', 'Check', 'Propose', 'Save', 'You'];
 const FILES = [
-  ['profile.md', '.rrrrr.w'],
-  ['learned.md', '.rrrrr.w'],
-  ['config.json', 'r.r....w'],
-  ['runs/', 'rrr.rrw.'],
-  ['notes/', '....r.w.'],
-  ['feedback.jsonl', '.rr.rr.w'],
-  ['profile-history/', '.......w'],
+  ['profile.md', '.rrrrrr.w'],
+  ['learned.md', '.rrrrrr.w'],
+  ['config.json', 'rrrrrrrrw'],
+  ['runs/', 'rrr.rrrw.'],
+  ['notes/', '....rr.w.'],
+  ['feedback.jsonl', '.rr.rrr.w'],
+  ['profile-history/', '........w'],
 ];
 
 export function memoryFigure(isWide) {
   const left = isWide ? 150 : 128;
-  const width = isWide ? 640 : 520;
+  const width = isWide ? 640 : 600;
   const pitch = 34;
   const x = (i) => left + ((i + 0.5) * (width - left)) / STEPS.length;
   const y = (i) => 48 + i * pitch;

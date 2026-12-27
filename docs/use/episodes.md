@@ -1,12 +1,8 @@
-# Episodes voiced in the app
+# Voice an episode in the app
 
-The app can write a script, compare it with the papers, and voice it, without Gemini Notebook. This costs money for the script and for the voices. [Make a podcast](/use/podcast) describes the default way, which uses Gemini Notebook's own hosts.
+The app can write a script, compare it with the papers, and voice it, without Gemini Notebook. A provider charges for the script, and most speech services charge for the voices. [Make a podcast](/use/podcast) describes the default way, which uses Gemini Notebook's own hosts.
 
-You need a provider's key for the script, and one of the [speech services](#voices) below.
-
-::: warning Tried in part
-The present prompts for the script have not been run on a live model from the app. No episode has been voiced with ElevenLabs.
-:::
+You need a model for the script, from a provider or on [your own server](/start/own-server), and one of the [speech services](#voices) below. With a local model and your own speech service, an episode needs no key.
 
 ## Make an episode
 
@@ -25,15 +21,15 @@ The model gets your profile, the briefing, and the notes on its papers for each 
 
 A script then checks that every paper belongs to the briefing and that a voice can read the text. One more call compares every claim with the abstracts and notes, because a listener cannot see a source.
 
-Aparture voices the script at once when this check finds no unsupported claim and the length is right. It lists claims that the check could not settle with the transcript. Otherwise, or when the edit or the check failed, it keeps the script on the card. Read it, then click <span class="ui-action">Voice this script</span> or make a new one.
+If the check finds no unsupported claim and the length is right, Aparture voices the script at once. Claims that the check could not settle are listed with the transcript. In every other case, including a failed edit or check, the script stays on the card. If no version passes the script's checks, the card shows an error, and you start again. Read it, then click <span class="ui-action">Voice this script</span> or make a new one.
 
 ## Voices {#voices}
 
-The text of the script goes to the service that you choose.
+The text of the script goes to the service that you choose. The prices are as of December 2026, and Google's apply from January 1, 2027.
 
 ### Google
 
-Google's voices are the default and need `GOOGLE_AI_API_KEY`, whichever model writes the script. They read a whole chapter as a conversation. `gemini-3.8-flash-tts` costs about \$0.027 a minute from January 1, 2027, and `gemini-3.8-flash-lite-tts` about \$0.018. Both cost half of that until then.
+Google's voices are the default. They read a whole chapter as one conversation, and need `GOOGLE_AI_API_KEY`, whichever model writes the script. `gemini-3.8-flash-tts` costs about \$0.027 a minute, and `gemini-3.8-flash-lite-tts` about \$0.018.
 
 ### ElevenLabs
 
@@ -43,7 +39,7 @@ Create a key at [elevenlabs.io](https://elevenlabs.io), add it to `.env.local`, 
 ELEVENLABS_API_KEY=your-key
 ```
 
-It costs \$0.08 for 1,000 characters, which is about \$0.07 a minute. [`APARTURE_ELEVENLABS_VOICES`](/details/environment#podcast-voices) changes the two voices.
+It costs \$0.08 for 1,000 characters, which is about \$0.07 a minute. [`APARTURE_ELEVENLABS_VOICES`](/reference/environment#podcast-voices) changes the two voices.
 
 ### Your own speech service
 
@@ -59,17 +55,10 @@ Add its address to `.env.local`, and choose **Your own speech service**:
 APARTURE_SPEECH_URL=http://localhost:8880/v1
 ```
 
-Another service also needs the [names of its model and voices](/details/environment#podcast-voices). These services read one line at a time in one voice, so the conversation sounds less natural, and pauses and laughs are left out.
-
-_Prices checked on 2026-12-25._
+Another service also needs the [names of its model and voices](/reference/environment#podcast-voices). These services read one line at a time in one voice, so the conversation sounds less natural, and pauses and laughs are left out.
 
 ## Saved work
 
 Aparture saves the script and each finished chapter. After a failure or a closed page, open the briefing again and click <span class="ui-action">Voice this script</span>. Finished chapters are not billed again.
 
 Each episode is in `reports/episodes/<briefing id>/` as `episode.wav` and `episode.json`. Making it again replaces the old one. Aparture deletes no episodes otherwise.
-
-## Next
-
-- [Change Aparture's instructions](/details/prompts#podcasts)
-- [Troubleshooting](/details/troubleshooting#podcasts)

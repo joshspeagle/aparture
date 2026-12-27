@@ -1,5 +1,5 @@
 // The docs state every model's id, role and price, the model that each step uses
-// by default, and what a run costs. These tests compare those tables with the
+// by default, what each step needs, and what a run costs. These tests compare those tables with the
 // code, so a registry update cannot leave them behind.
 
 import { afterEach, describe, it, expect, vi } from 'vitest';
@@ -8,7 +8,7 @@ import path from 'node:path';
 import { chooseModels, REPLY_TOKENS } from '../../lib/daily/askModel.js';
 import { GROUP_SIZE } from '../../lib/daily/grade.js';
 import { NOTES_TOKENS } from '../../lib/daily/read.js';
-import { WRITING_TOKENS } from '../../lib/daily/write.js';
+import { WRITING_TOKENS, writingCalls } from '../../lib/daily/write.js';
 import { PROVIDERS } from '../../lib/llm/providers.js';
 import { costOf, STEPS } from '../../docs/.vitepress/theme/figures/cost.js';
 import { AVAILABLE_MODELS, STAGE_MODELS } from '../../utils/models.js';
@@ -29,8 +29,8 @@ const tableRows = (text) =>
         .map((cell) => cell.trim())
     );
 
-// The same rows without headers: the ones whose first cell is an id.
-const idRows = (text) => tableRows(text).filter(([first]) => first.startsWith('`'));
+// Whether a table's cell, such as "**Grading**" or "Grading and checking", names the step.
+const namesStep = (cell, step) => cell.toLowerCase().includes(step);
 
 /** The model of each step when `provider` is the only one with a key. */
 function defaultsOf(provider) {
@@ -41,15 +41,19 @@ function defaultsOf(provider) {
 
 afterEach(() => vi.unstubAllEnvs());
 
-describe('docs/details/settings.md', () => {
-  const page = read('details/settings.md');
+describe('docs/reference/models.md', () => {
+  const page = read('reference/models.md');
+  const steps = Object.keys(STEPS);
 
-  it('lists exactly the registered models under their provider, with role and price', () => {
+  it('lists exactly the registered models with provider, role and price', () => {
     const dollars = (n) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
-    const parts = page.slice(page.indexOf('## Models and prices')).split('\n### ').slice(1);
-    const listed = parts.flatMap((part) =>
-      idRows(part).map(([id, role, price]) => [part.split('\n')[0], id, role.toLowerCase(), price])
-    );
+    const [, , ...rows] = tableRows(page.slice(page.indexOf('## Models and prices')));
+    const listed = rows.map(([provider, id, role, price]) => [
+      provider,
+      id,
+      role.toLowerCase(),
+      price,
+    ]);
     const registered = AVAILABLE_MODELS.map((m) => [
       m.provider,
       code(m.id),
@@ -59,26 +63,53 @@ describe('docs/details/settings.md', () => {
     expect(listed.sort()).toEqual(registered.sort());
   });
 
-  const [settings, defaults] = section(page, '## Models for each step', '## Check the keys')
-    .split('| Step ')
-    .slice(1)
-    .map((table) => tableRows(`| Step ${table}`));
-
-  it("names every step's setting as config.json has it", () => {
-    const listed = settings.slice(2).map((cells) => cells.at(-1));
-    expect(listed).toEqual(Object.keys(defaultsOf('Google')).map(code));
-  });
+  const defaults = section(page, '## The defaults', '## Models and prices');
 
   it('shows the default of every step for every provider', () => {
-    const [header, , ...rows] = defaults;
-    // The run takes the first provider of this order that has a key.
-    expect(header.slice(1)).toEqual(Object.keys(STAGE_MODELS));
-    header.slice(1).forEach((provider, i) => {
+    const [header, , ...rows] = tableRows(defaults);
+    expect(rows.map(([provider]) => provider).sort()).toEqual(Object.keys(STAGE_MODELS).sort());
+    for (const [provider, ...models] of rows) {
       const listed = Object.fromEntries(
-        rows.map((cells) => [cells[0].toLowerCase(), cells[i + 1]])
+        steps.map((step) => [step, models[header.slice(1).findIndex((h) => namesStep(h, step))]])
       );
       expect(listed, provider).toEqual(defaultsOf(provider));
-    });
+    }
+  });
+
+  it('gives the order in which a run looks for a key, and the names in config.json', () => {
+    const order = Object.keys(STAGE_MODELS);
+    expect(defaults).toContain(`${order.slice(0, -1).join(', ')}, and ${order.at(-1)}`);
+    for (const step of Object.keys(defaultsOf('Google'))) expect(defaults).toContain(code(step));
+  });
+
+  it('gives the tokens that a call of each step can need', () => {
+    const [, , ...rows] = tableRows(section(page, '## What each step needs', '## How to choose'));
+    // The notes on three earlier papers for each of 12 full reads (lib/daily/brief.js).
+    const earlier = (12 * 3 * 6_000) / 4;
+    const longest = (step, notes) =>
+      Math.max(
+        ...writingCalls(12, notes, { writing: 'writing', checking: 'checking' })
+          .filter(({ model }) => model === step)
+          .map(({ tokensIn, replyTokens = REPLY_TOKENS }) => tokensIn + replyTokens)
+      );
+    const one = ({ tokensIn, tokensOut }) => tokensIn + tokensOut;
+    const needs = {
+      grading: [one(STEPS.grading)],
+      ranking: [one(STEPS.ranking)],
+      reading: [one(STEPS.reading), 300_000 / 4 + 2_000 + NOTES_TOKENS],
+      writing: [longest('writing', 0), longest('writing', earlier)],
+      checking: [longest('checking', 0), longest('checking', earlier)],
+    };
+    expect(rows).toHaveLength(steps.length);
+    for (const step of steps) {
+      const cells = rows.find(([name]) => namesStep(name, step));
+      expect(Number(cells.at(-2).split(' ')[0]), step).toBe(STEPS[step].calls);
+      const listed = cells
+        .at(-1)
+        .split(' to ')
+        .map((n) => Number(n.replace(',', '')));
+      expect(listed, step).toEqual(needs[step].map((n) => Math.round(n / 1000) * 1000));
+    }
   });
 });
 
@@ -96,7 +127,9 @@ describe('docs/start/keys.md', () => {
   });
 
   const page = read('start/keys.md');
-  const [header, , ...rows] = tableRows(section(page, '## What a run costs', '## Google'));
+  const [header, , ...rows] = tableRows(
+    section(page, '## What a run costs', '## What to know about each provider')
+  );
 
   it('has the calls and the cost of every step for every provider', () => {
     const dollars = (n) => `$${n.toFixed(2)}`;

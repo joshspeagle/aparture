@@ -40,8 +40,8 @@ export function gradesFigure({ papers, briefing }, isWide) {
     ' text-anchor="end"'
   );
   const missed = papers.find((paper) => paper.id === briefing.missed[0].id);
-  out += line(x(missed.fit), y(missed.strength) + 6, x(missed.fit), y(3.2) - 12, 'rule-ink');
-  out += text(x(missed.fit) + 2, y(3.2), 'nearly made it', 's ink halo', ' text-anchor="end"');
+  out += line(x(missed.fit), y(missed.strength) + 6, x(missed.fit), y(3) - 10, 'rule-ink');
+  out += text(x(missed.fit) + 2, y(3) + 4, 'nearly made it', 's ink', ' text-anchor="end"');
   out += text(plot.left - 26, 14, 'Strength', 's ink b');
   out += text(plot.right, height - 8, 'Fit', 's ink b', ' text-anchor="end"');
   return svg(width, height, out);

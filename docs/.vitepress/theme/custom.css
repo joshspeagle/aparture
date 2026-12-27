@@ -91,7 +91,9 @@
   line-height: 1.2;
 }
 .vp-doc h2 {
-  margin-top: 2.75rem;
+  margin-top: 2.5rem;
+  padding-top: 0;
+  border-top: 0;
   font-size: 1.55rem;
 }
 .vp-doc h3 {
@@ -105,6 +107,23 @@
 }
 .vp-doc th {
   background-color: var(--ap-surface);
+}
+
+.vp-doc blockquote > p {
+  margin: 0.8rem 0;
+}
+
+/* The end of a page */
+.ap-footer {
+  margin-top: 2.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--ap-line);
+  color: var(--ap-mute);
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+.ap-footer p + p {
+  margin-top: 0.5rem;
 }
 
 /* The name of a button or page in the app */
