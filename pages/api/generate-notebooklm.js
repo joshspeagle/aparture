@@ -2,7 +2,7 @@
 // Notebook. lib/notebooklm/buildBundleFiles.js builds the files, and
 // /api/send-to-notebook adds the same ones through Google's API.
 
-import { localDateStr } from '../../lib/dates.js';
+import { isIsoDate, localDateStr } from '../../lib/dates.js';
 import { sendProviderErrorResponse } from '../../lib/llm/ProviderError.js';
 import { sendRefusalErrorResponse } from '../../lib/llm/RefusalError.js';
 import { checkRoutePassword, resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
@@ -52,6 +52,15 @@ export default async function handler(req, res) {
   }
 
   const runDate = date ?? localDateStr();
+  if (!isIsoDate(runDate)) {
+    return res.status(400).json({ error: 'date must be YYYY-MM-DD' });
+  }
+
+  const controller = new AbortController();
+  const onClose = () => {
+    if (!res.writableEnded) controller.abort();
+  };
+  res.on?.('close', onClose);
 
   try {
     const modelCfg = getModel(notebookLMModel);
@@ -89,6 +98,7 @@ export default async function handler(req, res) {
       model: modelApiId,
       apiKey,
       callMode,
+      signal: controller.signal,
     });
 
     const zipBuf = await bundleZip(files);
@@ -102,9 +112,12 @@ export default async function handler(req, res) {
     if (checkError) res.setHeader('X-Aparture-Check-Error', encodeURIComponent(checkError));
     return res.status(200).send(zipBuf);
   } catch (err) {
+    if (controller.signal.aborted) return undefined;
     console.error('[notebooklm] generation failed:', err);
     if (sendRefusalErrorResponse(res, err)) return;
     if (sendProviderErrorResponse(res, err)) return;
     return res.status(500).json({ error: err.message ?? 'generation failed' });
+  } finally {
+    res.off?.('close', onClose);
   }
 }

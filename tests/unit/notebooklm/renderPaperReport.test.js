@@ -62,4 +62,13 @@ The paper introduces a circuit-analysis framework.
     // The report body keeps the REAL id.
     expect(content).toContain('**arXiv:** astro-ph/0601001');
   });
+
+  it('sanitizes backslashes and dot-dot segments in ZIP entry names', () => {
+    const hostile = { ...paper, arxivId: '..\\foo/../bar', title: 'Traversal' };
+    const { filename } = renderPaperReport(hostile, 4);
+    expect(filename).not.toContain('..');
+    expect(filename).not.toContain('\\');
+    expect(filename.startsWith('papers/04-')).toBe(true);
+    expect(filename.slice('papers/'.length)).not.toContain('/');
+  });
 });

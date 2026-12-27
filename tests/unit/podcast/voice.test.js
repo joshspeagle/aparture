@@ -47,6 +47,13 @@ describe('wav', () => {
     stereo.writeUInt16LE(2, 22);
     expect(() => readWav(stereo)).toThrow(/16-bit mono/);
     expect(() => readWav(Buffer.from('RIFF\0\0\0\0WAVE', 'latin1'))).toThrow(/no audio/);
+    expect(() => readWav(Buffer.from('NOTAWAVHEADER', 'latin1'))).toThrow(/RIFF\/WAVE/);
+    const badFmt = buildWav(tone(0.01), RATE).subarray(0, 28);
+    expect(() => readWav(badFmt)).toThrow(/fmt chunk/);
+    const badRate = buildWav(tone(0.01), 0);
+    expect(() => readWav(badRate)).toThrow(/16-bit mono/);
+    const oddPcm = buildWav(Buffer.from([1, 2, 3]), RATE);
+    expect(() => readWav(oddPcm)).toThrow(/16-bit samples/);
   });
 
   it('reads bare PCM by its MIME type and refuses anything else', () => {

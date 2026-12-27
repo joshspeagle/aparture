@@ -117,6 +117,33 @@ def test_an_old_arxiv_number_works_throughout(saved, capsys):
         act("pack", folder)
 
 
+def test_podcast_parity_and_script_validation(saved):
+    memory_folder, folder = saved
+    start(memory_folder, folder)
+    assert podcast.unreadable("at 5 Ångström") is None
+    assert podcast.unreadable("at 5000 Å") == "Å"
+    assert podcast.unreadable("at 5\tÅ") == "Å"
+    assert podcast.unreadable("at 1412.4058 MHz") is None
+    assert podcast.unreadable("paper 2612.27730v2 MHz") == "2612.27730v2"
+    assert podcast.unreadable("paper 2612.27730 says") == "2612.27730"
+
+    guide = folder / "discussion-guide.md"
+    guide.write_text("# Plan\n\nPaper 2612.00001 at 1412.4058 MHz.", encoding="utf-8")
+    act("pack", folder)
+
+    with pytest.raises(ap.ApartureError, match="does not exist yet"):
+        act("check", folder)
+    for bad, msg in [
+        ("", "no chapters"),
+        ("## \n\nA: Hello world.\n", "empty title"),
+        ("## Intro\n\n", "no turns"),
+        ("## Intro\n\nA: [[2612.00001]]\n", "no spoken words"),
+    ]:
+        (folder / "script.txt").write_text(bad, encoding="utf-8")
+        with pytest.raises(ap.ApartureError, match=msg):
+            act("check", folder)
+
+
 def test_start_refuses_what_it_cannot_use(saved, tmp_path):
     memory_folder, folder = saved
     with pytest.raises(ap.ApartureError, match="no briefing of this skill for 2020-01-01"):

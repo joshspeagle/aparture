@@ -180,6 +180,58 @@ describe('fillNotebook', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('aborts promptly while sleeping during 429 retry and skips missing source names', async () => {
+    const controller = new AbortController();
+    vi.stubGlobal('fetch', async () =>
+      reply({}, { status: 429, headers: { 'retry-after': '10' } })
+    );
+    const fastClient = createNotebookClient({
+      accessToken: 't',
+      projectId: 'p',
+      signal: controller.signal,
+    });
+    const started = Date.now();
+    const timer = setTimeout(() => controller.abort(new Error('gone')), 20);
+    await expect(fastClient.createNotebook('t')).rejects.toThrow(/aborted/i);
+    clearTimeout(timer);
+    expect(Date.now() - started).toBeLessThan(1000);
+
+    const listSleep = vi.fn(async () => {});
+    vi.stubGlobal('fetch', async (url) => {
+      if (url.endsWith('/notebooks')) return reply({ name: 'notebooks/n' });
+      if (url.includes('/sources?')) {
+        return reply({
+          sources: [{ state: 'ACTIVE' }, { name: 'notebooks/n/sources/s1', state: 'ACTIVE' }],
+        });
+      }
+      return reply({ name: 'notebooks/n/sources/s1', state: 'PROCESSING' });
+    });
+    const [src] = await fillNotebook(
+      createNotebookClient({ accessToken: 't', projectId: 'p', sleep: listSleep }),
+      { title: 't', files: { 'a.md': 'x' } }
+    );
+    expect(src.state).toBe('ACTIVE');
+  });
+
+  it('rethrows abort errors from fillNotebook instead of recording FAILED', async () => {
+    const controller = new AbortController();
+    const abortClient = createNotebookClient({
+      accessToken: 't',
+      projectId: 'p',
+      signal: controller.signal,
+    });
+    vi.stubGlobal('fetch', async (url) => {
+      if (url.endsWith('/notebooks')) {
+        controller.abort(new Error('disconnect'));
+        return reply({ name: 'notebooks/n' });
+      }
+      throw new Error('should not be reached');
+    });
+    await expect(
+      fillNotebook(abortClient, { title: 't', files: { 'a.md': 'x' } })
+    ).rejects.toThrow();
+  });
+
   it.each([
     [403, 'WORKSPACE_ACCOUNT_NOT_SUPPORTED', /personal Google accounts only/],
     [404, 'Account not found for user.', /never opened Gemini Notebook/],
