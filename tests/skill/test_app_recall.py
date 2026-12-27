@@ -72,6 +72,7 @@ def folder(tmp_path):
         reaction("star", "2612.00002", 9),
         reaction("dismiss", "2612.00004", 2),
         reaction("undismiss", "2612.00004", 3),
+        reaction("dismiss", "2612.00005", 3, text="One object"),
         reaction("already-knew", "2612.00005", 4),
         reaction("comment", "2612.00001", 5, text="Compare with SBI."),
         reaction("verdict-change", "2611.00007", 6, **{"from": "YES", "to": "NO"}),

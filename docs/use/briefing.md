@@ -39,11 +39,11 @@ Every paper in a theme was read from its text. A very long paper can be read in 
 
 <Shot name="briefing-paper" href="/example-briefing.html" alt="The end of an entry. A figure with a slider shows how a detection limit shifts the mean of the detected galaxies. Two paragraphs give the result and the limit. The box For your work, a line about an earlier star, the closed full notes, four links, and four buttons follow." :width="900" :height="1000">
 
-The second half of the entry of paper 1. The skill drew this figure for the page, and its slider moves the detection limit. Pages of the app show only figures from the papers.
+The second half of the entry of paper 1. The skill drew this figure for the page, and its slider moves the detection limit.
 
 </Shot>
 
-A figure of the paper appears when the paper's license allows a copy. Otherwise the page links to the figure on arXiv.
+A figure of the paper appears when the paper's license allows a copy. Otherwise the page links to the figure on arXiv. The skill can also draw figures, and the app cannot. When the app shows a briefing that the skill made, each drawing's title appears with a remark that the drawing is only on the skill's page.
 
 ## The two grades {#grades}
 
@@ -75,11 +75,11 @@ The papers on the page have these buttons:
 
 On a page from the skill, the other papers have **Read it in full**. It asks the skill to read the paper and add its entry.
 
-Press a button again to take the reaction back. To remove a note, clear its text. A star replaces a skip of the same paper, and a skip replaces a star.
+Press a button again to take the reaction back. To remove a note, clear its text. A star replaces a skip of the same paper and removes its reason, and a skip replaces a star.
 
 **In the app,** click <span class="ui-action">Save</span> in the bar at the bottom. You can also write a comment on the whole briefing in the field above the page. **With the skill,** click <span class="ui-action">Copy for the chat</span> and paste the text into the chat. You can also say your reactions in your own words.
 
-You can take back a star or a skip after you save it. A saved note, comment, or "Already knew it" stays in the memory folder.
+You can take back a star, or a skip with its reason, after you save it. A saved note, comment, or "Already knew it" stays in the memory folder.
 
 ## What your reactions change {#effect}
 

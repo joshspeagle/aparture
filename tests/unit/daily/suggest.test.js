@@ -84,6 +84,12 @@ describe('when the model is asked', () => {
     expect(ask).not.toHaveBeenCalled();
   });
 
+  it('a skip with its reason is enough, and the model sees the reason', async () => {
+    react({ ...star(1, '2026-12-21'), type: 'dismiss', text: 'Too\nincremental' });
+    await suggest();
+    expect(ask.mock.calls[0][0].prompt).toContain('2026-12-21 skipped it: "Too incremental"');
+  });
+
   it('one comment is enough, and the model sees what was said and proposed', async () => {
     addRun('2026-12-20', { edit: { ...RULE, replace: '- No maps' }, question: QUESTION });
     const decline = { type: 'proposal-decision', proposal: 'p1', decision: 'decline' };
