@@ -55,10 +55,7 @@ async function fetchPage(set, resumptionToken = null) {
 }
 
 function parsePage(xml) {
-  const doc = new DOMParser({
-    locator: {},
-    errorHandler: { warning: () => {}, error: () => {}, fatalError: () => {} },
-  }).parseFromString(xml, 'text/xml');
+  const doc = new DOMParser().parseFromString(xml, 'text/xml');
   const records = Array.from(doc.getElementsByTagName('record'));
   const papers = [];
   for (const record of records) {
@@ -126,7 +123,9 @@ const SELECTED = new Set([
 ]);
 
 const allPapers = [];
-for (const set of PREFIXES) {
+for (let i = 0; i < PREFIXES.length; i++) {
+  const set = PREFIXES[i];
+  if (i > 0) await new Promise((r) => globalThis.setTimeout(r, 3000));
   process.stdout.write(`Harvesting set=${set}… `);
   const t0 = Date.now();
   const { papers, pages } = await harvestPrefix(set);

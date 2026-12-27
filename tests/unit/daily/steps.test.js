@@ -110,6 +110,38 @@ describe('gradePapers', () => {
     expect(grades.size).toBe(20);
     for (const [id, { reason }] of grades) expect(paper(Number(reason.slice(1))).id).toBe(id);
   });
+
+  it('returns saved grades without calling the model when all papers are graded', async () => {
+    const firstAsk = vi.fn(async ({ prompt }) => ({ grades: shownIn(prompt).map(row) }));
+    await grade(3, firstAsk);
+    const secondAsk = vi.fn();
+    const res = await grade(3, secondAsk);
+    expect(secondAsk).not.toHaveBeenCalled();
+    expect(res.grades.size).toBe(3);
+    expect(res.ungraded).toEqual([]);
+  });
+});
+
+describe('withRunLock', () => {
+  it('replaces a corrupt lock with a non-positive PID and clears a stale stop file', async () => {
+    const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lock-'));
+    try {
+      fs.writeFileSync(path.join(runDir, 'lock'), '-1');
+      fs.writeFileSync(path.join(runDir, 'stop'), '');
+      // Backdate lock past WRITING_MS so holderOf treats invalid PID as stale.
+      const old = new Date(Date.now() - 120_000);
+      fs.utimesSync(path.join(runDir, 'lock'), old, old);
+      let aborted = null;
+      await withRunLock({ runDir }, 'chosen', async (signal) => {
+        await new Promise((r) => setTimeout(r, 60));
+        aborted = signal.aborted;
+        return { ok: true };
+      });
+      expect(aborted).toBe(false);
+    } finally {
+      fs.rmSync(runDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('choosePapers', () => {
