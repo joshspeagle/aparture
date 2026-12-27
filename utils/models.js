@@ -308,10 +308,11 @@ const NAMED_MODELS = {
 
 /** The entry of a model the user can pick: registered, or named in .env.local. */
 const getModel = (modelId) => {
-  if (Object.hasOwn(MODEL_REGISTRY, String(modelId))) return MODEL_REGISTRY[modelId];
-  const prefix = Object.keys(NAMED_MODELS).find((p) => String(modelId).startsWith(p));
+  if (typeof modelId !== 'string') return undefined;
+  if (Object.hasOwn(MODEL_REGISTRY, modelId)) return MODEL_REGISTRY[modelId];
+  const prefix = Object.keys(NAMED_MODELS).find((p) => modelId.startsWith(p));
   const apiId = prefix && modelId.slice(prefix.length);
-  if (!apiId) return undefined;
+  if (!apiId || !apiId.trim()) return undefined;
   const { label, ...entry } = NAMED_MODELS[prefix];
   return { ...entry, id: modelId, apiId, name: `${apiId} (${label})` };
 };

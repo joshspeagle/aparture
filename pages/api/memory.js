@@ -70,6 +70,8 @@ async function describe(dir) {
 const isTexts = (list) => Array.isArray(list) && list.every((item) => typeof item === 'string');
 
 /** A request that the form cannot send. */
+class BadRequestError extends Error {}
+
 function need(isGood, what) {
   if (!isGood) throw new MemoryFolderError(`The request needs ${what}.`);
 }
@@ -86,8 +88,16 @@ const ACTIONS = {
     }
     if (fullReads !== undefined) need(Number.isInteger(fullReads) && fullReads > 0, 'a number');
     if (models !== undefined) {
-      const isKnown = Object.values(models ?? {}).every((model) => model === '' || getModel(model));
-      need(isKnown, 'known models');
+      if (
+        !models ||
+        typeof models !== 'object' ||
+        Array.isArray(models) ||
+        !Object.values(models).every(
+          (model) => model === '' || (typeof model === 'string' && getModel(model))
+        )
+      ) {
+        throw new BadRequestError('The request needs known models.');
+      }
     }
     const change = { categories, fullReads, models };
     const given = Object.entries(change).filter(([, value]) => value !== undefined);
@@ -126,6 +136,7 @@ export default async function handler(req, res) {
     const done = isGet ? {} : await withFolderLock(() => ACTIONS[action](dir, input));
     return res.status(200).json({ memory: await describe(dir), ...done });
   } catch (err) {
+    if (err instanceof BadRequestError) return res.status(400).json({ error: err.message });
     if (err instanceof MemoryFolderError) return res.status(409).json({ error: err.message });
     console.error(`[memory ${action ?? 'GET'}] failed:`, err);
     return res.status(500).json({ error: err.message });

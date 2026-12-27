@@ -32,10 +32,17 @@ async function get(id, audio, res) {
 }
 
 async function put(id, prepared, res) {
+  if (!prepared || typeof prepared !== 'object' || Array.isArray(prepared)) {
+    return res.status(400).json({ error: 'invalid prepared payload' });
+  }
+  const chapters = prepared.script?.chapters;
+  if (!Array.isArray(chapters)) {
+    return res.status(400).json({ error: 'invalid script: chapters must be an array' });
+  }
   // The script went through the browser, which checked it with its papers. Its
   // form is checked again before it can be billed.
-  const listed = (prepared?.script?.chapters ?? []).flatMap((c) => c?.paperIds ?? []);
-  const { script, errors } = validateScript(prepared?.script, { paperIds: listed });
+  const listed = chapters.flatMap((c) => (Array.isArray(c?.paperIds) ? c.paperIds : []));
+  const { script, errors } = validateScript(prepared.script, { paperIds: listed });
   if (errors.length > 0) return res.status(400).json({ error: `invalid script: ${errors[0]}` });
   const { savedAt, date, lengthNote, textModel, textUsage, editError, check, checkError } =
     prepared;
@@ -69,7 +76,7 @@ export default async function handler(req, res) {
   if (!checkAccessPassword(password)) return res.status(401).json({ error: 'Invalid password' });
 
   try {
-    return await (req.method === 'GET' ? get(id, audio, res) : put(id, req.body.prepared, res));
+    return await (req.method === 'GET' ? get(id, audio, res) : put(id, req.body?.prepared, res));
   } catch (err) {
     console.error('[episodes] failed:', err);
     return res.status(500).json({ error: err.message });

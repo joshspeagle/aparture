@@ -55,6 +55,18 @@ export default async function handler(req, res) {
 
   if (!checkAccessPassword(password)) return res.status(401).json({ error: 'invalid password' });
   if (!episodeDir(episodeId)) return res.status(400).json({ error: 'invalid episodeId' });
+  if (!Number.isInteger(index) || index < 0) {
+    return res.status(400).json({ error: 'invalid chapter index' });
+  }
+  if (
+    !voices ||
+    typeof voices !== 'object' ||
+    Array.isArray(voices) ||
+    typeof voices.A !== 'string' ||
+    typeof voices.B !== 'string'
+  ) {
+    return res.status(400).json({ error: 'invalid voices' });
+  }
 
   const voice = async () => {
     const saved = await readScript(episodeId);

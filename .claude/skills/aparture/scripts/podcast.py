@@ -34,7 +34,10 @@ READ = {"full": "in full", "part": "in part", "abstract": "abstract only"}
 FIGURE = re.compile(
     r"(?:^The (?:figure|chart|plot|drawing|slider)\b[^\n]*\n\s*)?^[ \t]*\[\[[\w.-]+\]\][ \t]*$", re.MULTILINE
 )
-ARXIV_ID = r"(?:\d\d(?:0[1-9]|1[0-2])\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?/\d{7})"
+ARXIV_NEW_ID = r"(?:(?:1[5-9]|[23]\d)(?:0[1-9]|1[0-2])\.\d{5}|(?:0[7-9]|1[0-4])(?:0[1-9]|1[0-2])\.\d{4})"
+ARXIV_OLD_ID = r"[a-z-]+(?:\.[A-Z]{2})?/\d{7}"
+ARXIV_ID = rf"(?:{ARXIV_NEW_ID}|{ARXIV_OLD_ID})"
+UNIT_AFTER = r"(?!\s*(?:[kMGT]?Hz|pc|kpc|Mpc|yr|Myr|Gyr|K|m|cm|km|nm|eV|[kMGT]eV|Jy|mag|deg|arcsec)(?![A-Za-z]))"
 PAPER_LINK = re.compile(rf"\[([^\]]+)\]\({ARXIV_ID}\)")
 MARK = re.compile(r"\[\[([^\]]+)\]\]")
 UNIT = r"(?:[kcm]m|[kMG]pc|[MG]yr|arcsec|[kMGT]eV|erg|[mµ]?Jy)"
@@ -46,12 +49,12 @@ UNREADABLE = [
     re.compile(pattern)
     for pattern in (
         r"(?i:https?:|www\.|\b[a-z][\w-]*\.(?:org|com|net|edu|gov|io)\b)",
-        rf"\b{ARXIV_ID}(?:v\d+)?\b",
+        rf"\b(?:{ARXIV_NEW_ID}(?:v\d+\b|\b{UNIT_AFTER})|{ARXIV_OLD_ID}(?:v\d+)?\b)",
         r"\d[eE][-+]?\d{1,2}\b",
         rf"(?<!\()\b10[-–]\d{{1,2}}\b(?!\s*(?:{COUNTED}))",
         rf"\b{UNIT}-[1-4]\b|\d ?{ANY_UNIT}-[1-4]\b|\b{ANY_UNIT}\s{ANY_UNIT}-[1-4]\b|\b[kc]m[23]\b",
         r"(?i:\((?:(?:laugh|chuckl|sigh)[^)]*|pause|beat|music)\)|^\s*(?:(?:speaker|host)\s+)?[AB]:)",
-        r"(?<!\d)\+|\+(?!\d)|\dÅ|\d Å",
+        r"(?<!\d)\+|\+(?!\d)|(?<=\d)Å(?![^\W\d_])|(?<=\d\s)Å(?![^\W\d_])",
     )
 ]
 PUNCTUATION = ".,;:!?'\"()%&/+-–—’‘“”…ʻʼ"
@@ -237,7 +240,7 @@ def pack(args):
     if not guide.exists() or not guide.read_text(encoding="utf-8-sig").strip():
         raise ApartureError(f"{guide} is still to be written. `rules plan {folder}` says how.")
     text = guide.read_text(encoding="utf-8-sig")
-    named = set(re.findall(rf"(?<![\w.-]){ARXIV_ID}(?!\d)", text))
+    named = set(re.findall(rf"(?<![\w.-]){ARXIV_ID}(?!\d){UNIT_AFTER}", text))
     if unknown := named.difference(papers, settings["also"]):
         raise ApartureError(f"The guide names papers that the briefing leaves out: {', '.join(sorted(unknown))}.")
     covered = named.intersection(papers)
@@ -273,15 +276,26 @@ def check(args):
     settings = settings_of(args.folder)
     lengths = load_json(SHARED / "lengths.json")
     known = settings["papers"] + settings["also"]
-    chapters, problems = read_script((args.folder / "script.txt").read_text(encoding="utf-8-sig"))
+    script_path = args.folder / "script.txt"
+    if not script_path.is_file():
+        raise ApartureError(f"{script_path} does not exist yet.")
+    chapters, problems = read_script(script_path.read_text(encoding="utf-8-sig"))
+    if not chapters:
+        problems.append("The script has no chapters.")
     total = 0
     for title, turns in chapters:
+        if not title:
+            problems.append("A chapter has an empty title.")
+        if not turns:
+            problems.append(f"“{title}” has no turns.")
         words = 0
         for number, turn in turns:
             for paper_id in MARK.findall(turn):
                 if paper_id not in known:
                     problems.append(f"Line {number} cites {paper_id}, which the briefing leaves out.")
-            spoken = MARK.sub("", turn)
+            spoken = MARK.sub(" ", turn)
+            if not any(ch.isalnum() for ch in spoken):
+                problems.append(f"Line {number} has no spoken words.")
             if hit := unreadable(spoken):
                 problems.append(f"Line {number} has {hit!r}, which a voice can't read: {spoken[:60]}")
             words += len(spoken.split())

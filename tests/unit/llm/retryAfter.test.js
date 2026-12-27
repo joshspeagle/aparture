@@ -30,6 +30,20 @@ describe('parseRetryAfterHeader', () => {
     expect(parseRetryAfterHeader('not a number or date')).toBeNull();
   });
 
+  it('parses ISO-8601 dates as HTTP-dates rather than delta-seconds and accepts fractional seconds', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-10-21T07:27:00Z'));
+      expect(parseRetryAfterHeader('2026-10-21T07:28:00Z')).toBe(60000);
+      expect(parseRetryAfterHeader('1.5')).toBe(1500);
+      for (const bad of ['-5', '-1', '12.', '1.', '0.1.2']) {
+        expect(parseRetryAfterHeader(bad)).toBeNull();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('clamps negative HTTP-date deltas to 0', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-21T07:30:00Z'));
