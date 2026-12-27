@@ -1,5 +1,8 @@
 import '@testing-library/jest-dom/vitest';
+import { mkdtempSync } from 'node:fs';
 import https from 'node:https';
+import os from 'node:os';
+import path from 'node:path';
 
 // Keep the suite hermetic. A developer's shell (or a sourced .env.local) can
 // export real provider keys, a contact email, a reports or memory directory, a
@@ -36,6 +39,9 @@ for (const name of [
 ]) {
   delete process.env[name];
 }
+
+// The home folder can name the developer's own memory folder (lib/memory/folder.js).
+process.env.HOME = process.env.USERPROFILE = mkdtempSync(path.join(os.tmpdir(), 'aparture-home-'));
 
 // Model calls go through node:https (lib/llm/providerPost.js), where stubbing
 // fetch does not reach them. Refuse them here, so that a test which forgets to

@@ -2,7 +2,9 @@
 """Check, search and write an Aparture memory folder (see FORMAT.md).
 
 Commands:
+    place  Show where the memory folder is, or save its place.
     check  Test a folder against the format.
+    join   Add what another copy of the folder holds.
     find   Search every paper ever screened.
     seen   List the papers that need no second screening.
 
@@ -12,6 +14,7 @@ Needs Python 3.10 or later and no other packages.
 import argparse
 import collections
 import datetime
+import hashlib
 import io
 import json
 import os
@@ -24,6 +27,8 @@ import time
 from typing import Any
 
 FORMAT = 1
+FOLDER_NAME = "aparture-memory"
+SKILL_DIR = pathlib.Path(__file__).resolve().parent.parent
 VERDICTS = frozenset({"YES", "MAYBE", "NO", None})
 SCALES = {
     "fit-strength": ("fit", "strength"),
@@ -85,6 +90,96 @@ BETWEEN_READINGS = "\n\n---\n\n# "
 Record = dict[str, Any]
 
 
+# --- Where the folder is ---------------------------------------------------
+
+
+def place_file() -> pathlib.Path:
+    """Return the file that names the memory folder of this computer.
+
+    The app reads and writes it too (lib/memory/folder.js).
+    """
+    return pathlib.Path.home() / ".aparture" / "memory-folder"
+
+
+def with_home(text: str | pathlib.Path) -> pathlib.Path:
+    """Return a path with the home folder in place of a leading `~`."""
+    try:
+        return pathlib.Path(text).expanduser()
+    except RuntimeError as error:  # `~name` of nobody on this computer.
+        raise ValueError(str(error)) from error
+
+
+def saved_place() -> pathlib.Path | None:
+    """Return the folder that the reader named once, or None.
+
+    Raises:
+        ValueError: If the file holds no whole path, or is no UTF-8 text.
+    """
+    try:
+        text = place_file().read_text(encoding="utf-8-sig").strip()
+    except FileNotFoundError:
+        return None
+    if not text:
+        return None
+    folder = with_home(text)
+    if not folder.is_absolute():
+        raise ValueError("it holds no whole path")
+    return folder
+
+
+def is_memory(folder: pathlib.Path) -> bool:
+    """Return whether a folder is a memory folder of this format."""
+    return (read_object(folder / "config.json") or {}).get("format") == FORMAT
+
+
+def nearby() -> list[pathlib.Path]:
+    """Return the memory folders in or above the working folder and the skill.
+
+    A folder of the usual name counts with any `config.json`, because a damaged
+    one still holds the reader's history.
+    """
+    here = pathlib.Path.cwd()
+    bases = [here, *here.parents, SKILL_DIR, *SKILL_DIR.parents]
+    places = [base / FOLDER_NAME for base in bases]
+    places = [place for place in places if (place / "config.json").exists()]
+    if is_memory(here):
+        places.insert(0, here)
+    return list(dict.fromkeys(place.resolve() for place in places))
+
+
+def find_place() -> tuple[pathlib.Path | None, str]:
+    """Find the reader's memory folder.
+
+    Returns:
+        The folder, or None when there is none, and what named it. A folder
+        that the reader named is returned even when it is missing now, because
+        another one would split their history in two.
+    """
+    # The order is the same as in the app (`getMemoryDir`).
+    setting = os.environ.get("APARTURE_MEMORY_DIR")
+    if setting:
+        return with_home(setting).absolute(), "APARTURE_MEMORY_DIR names it."
+    saved = saved_place()
+    if saved:
+        return saved, f"{place_file()} names it, for the skill and the app."
+    found = nearby()
+    if found:
+        return found[0], "It was found from the working folder or the skill's folder."
+    return None, "No memory folder was found."
+
+
+# --- Reading ---------------------------------------------------------------
+
+
+def read_object(path: pathlib.Path) -> Record | None:
+    """Return the object in a JSON file, or None when it is missing or damaged."""
+    try:
+        value = json.loads(path.read_text("utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
 def file_stem(paper_id: str) -> str:
     """Return the file name, without extension, that a paper's notes use."""
     if "\\" in paper_id or not PAPER_ID.fullmatch(paper_id):
@@ -129,6 +224,11 @@ def parse_jsonl(path: pathlib.Path) -> tuple[list[Record], list[str]]:
     return records, problems
 
 
+def run_folders(folder: pathlib.Path) -> list[pathlib.Path]:
+    """Return the folders of the finished and unfinished runs."""
+    return sorted(path for path in folder.glob("runs/*") if path.is_dir())
+
+
 def finished_runs(folder: pathlib.Path) -> list[str]:
     """Return the ids of the finished runs, oldest first."""
     names = [path.parent.name for path in folder.glob("runs/*/run.json")]
@@ -156,17 +256,31 @@ def read_events(folder: pathlib.Path) -> list[Record]:
 
 
 def write_text(path: pathlib.Path, text: str) -> None:
+    """Write a UTF-8 file so that a reader never sees half of it."""
+    write_bytes(path, text.encode("utf-8"))
+
+
+def write_bytes(path: pathlib.Path, content: bytes) -> None:
     """Write a file so that a reader never sees half of it."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     tmp_path = pathlib.Path(tmp_name)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(text)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(content)
         os.replace(tmp_path, path)
     except BaseException:
         tmp_path.unlink(missing_ok=True)
         raise
+
+
+def free_name(folder: pathlib.Path, day: str) -> pathlib.Path:
+    """Return the first of DAY.md, DAY-2.md, DAY-3.md that is free."""
+    path, number = folder / f"{day}.md", 1
+    while path.exists():
+        number += 1
+        path = folder / f"{day}-{number}.md"
+    return path
 
 
 def write_json(path: pathlib.Path, value: Any) -> None:
@@ -185,11 +299,8 @@ def run_conflict(place: pathlib.Path, key: str | None = None) -> str | None:
     if not place.exists():
         return None
     if (place / "run.json").exists():
-        try:
-            saved = json.loads((place / "run.json").read_text("utf-8-sig"))
-        except (OSError, ValueError):
-            saved = None
-        if isinstance(saved, dict) and key and saved.get("key") == key:
+        saved = read_object(place / "run.json")
+        if saved and key and saved.get("key") == key:
             return None
         return f"run {place.name} is already saved"
     unfinished = place / "unfinished"
@@ -266,6 +377,12 @@ def save_run(
     write_json(place / "run.json", run)
 
 
+def readings_in(notes: str) -> list[str]:
+    """Return the readings in a notes file, without the `# ` of their titles."""
+    parts = notes.strip().removeprefix("# ").split(BETWEEN_READINGS)
+    return [part for part in parts if part]
+
+
 def _run_sort_key(run_id: str) -> tuple[str, int]:
     return (run_id[:10], int(run_id[11:] or 1)) if RUN_ID.fullmatch(run_id) else ("", 0)
 
@@ -291,8 +408,7 @@ def add_reading(
     """
     path = folder / "notes" / f"{file_stem(paper_id)}.md"
     older = path.read_text(encoding="utf-8-sig") if path.exists() else ""
-    readings = older.strip().removeprefix("# ").split(BETWEEN_READINGS)
-    kept = [r for r in readings if r and not is_from(r, run_id)]
+    kept = [r for r in readings_in(older) if not is_from(r, run_id)]
     target = _run_sort_key(run_id)
     index = next(
         (i for i, r in enumerate(kept) if _run_sort_key(_reading_run_id(r)) < target),
@@ -304,6 +420,8 @@ def add_reading(
 
 def is_from(reading: str, run_id: str) -> bool:
     """Return whether a run wrote a reading, by the lines below its title."""
+    if not run_id:
+        return False
     # The title can hold a date too.
     header = "\n".join(reading.split("\n")[1:5])
     return bool(re.search(rf"(?<![\d-]){run_id}(?!-?\d)", header))
@@ -322,14 +440,252 @@ def add_event(folder: pathlib.Path, event: Record) -> None:
     problem = event_problem(event)
     if problem:
         raise ValueError(problem)
+    _append_events(folder, [event])
+
+
+def _append_events(folder: pathlib.Path, events: list[Record]) -> int:
+    """Append the reactions that `feedback.jsonl` lacks, and return their number."""
     path = folder / "feedback.jsonl"
-    if event in parse_jsonl(path)[0]:
-        return
+    known = {json.dumps(event, sort_keys=True) for event in parse_jsonl(path)[0]}
+    lines = []
+    for event in events:
+        name = json.dumps(event, sort_keys=True)
+        if name not in known:
+            known.add(name)
+            line = json.dumps(event, ensure_ascii=False)
+            try:
+                line.encode()
+            except UnicodeEncodeError:  # Half of an emoji.
+                line = json.dumps(event)
+            lines.append(line + "\n")
+    if not lines:
+        return 0
     before = path.read_bytes() if path.exists() else b""
     cut_off = bool(before) and not before.endswith(b"\n")
     with path.open("a", encoding="utf-8", newline="\n") as f:
         f.write("\n" if cut_off else "")
-        f.write(json.dumps(event, ensure_ascii=False) + "\n")
+        f.writelines(lines)
+    return len(lines)
+
+
+# --- Joining ---------------------------------------------------------------
+
+
+def run_key(name: str, run: Record) -> str:
+    """Return what tells a run from the others in any copy of the folder."""
+    if run.get("key"):
+        return str(run["key"])
+    # A run without a key is known by its day and everything that it says.
+    facts = json.dumps({**run, "run": name[:10]}, sort_keys=True)
+    return hashlib.sha256(facts.encode()).hexdigest()[:16]
+
+
+def _run_records(folder: pathlib.Path) -> tuple[dict[str, Record], list[str]]:
+    """Return `run.json` of every sound finished run by id, and the ids of the others."""
+    found = {name: read_object(folder / "runs" / name / "run.json") for name in finished_runs(folder)}
+    runs = {name: run for name, run in found.items() if run is not None}
+    others = [path.name for path in run_folders(folder) if path.name not in runs]
+    return runs, others
+
+
+def join(folder: pathlib.Path, other: pathlib.Path) -> list[str]:
+    """Add the runs, notes and reactions that only another copy holds.
+
+    Nothing in `folder` is replaced, so joining again adds nothing, and an
+    interrupted join can be repeated.
+
+    Args:
+        folder: The memory folder to keep.
+        other: Another memory folder, or a copy of `feedback.jsonl` alone.
+
+    Returns:
+        What was added, what was left out, and what the reader has to decide,
+        one line each.
+
+    Raises:
+        ValueError: If a finished run of `folder` is damaged, because the same
+            run would then be added a second time.
+    """
+    if other.is_file():
+        return _join_events(folder, other, {}, set())
+    mine, _ = _run_records(folder)
+    for name in finished_runs(folder):
+        if name not in mine:
+            raise ValueError(
+                f"{folder / 'runs' / name / 'run.json'} is damaged. Repair it, or move that run away first."
+            )
+    theirs, unsound = _run_records(other)
+    readings, lines = _readings_by_run(other)
+    known = {run_key(name, run): name for name, run in mine.items()}
+    names: dict[str, str] = {}
+    added: list[str] = []
+    note_count = 0
+    for name, run in theirs.items():
+        key = run_key(name, run)
+        if key in known:
+            names[name] = known[key]
+            if _run_content(folder, known[key]) != _run_content(other, name):
+                lines.append(f"Run {known[key]} differs in the two folders, and the one in {folder} was kept.")
+            continue
+        new_name = known[key] = names[name] = _copy_run(folder, other / "runs" / name, key)
+        note_count += _join_readings(folder, readings.pop(name, []), name, new_name, lines)
+        place = folder / "runs" / new_name
+        write_json(place / "run.json", {**run, "run": new_name})  # Last, as in `save_run`.
+        (place / "unfinished").unlink(missing_ok=True)
+        added.append(new_name)
+    for name, found in readings.items():
+        if name not in unsound:
+            note_count += _join_readings(folder, found, name, names.get(name, name), lines)
+    lines += [
+        f"runs/{name} in {other} is damaged or did not finish, so it was left out with its notes and reactions."
+        for name in unsound
+    ]
+    compared = ("profile.md", "learned.md", "config.json")
+    for name in compared:
+        if (other / name).is_file() and _comparable(other / name) != _comparable(folder / name):
+            lines.append(
+                f"{name} differs, and the one in {folder} was kept. Ask the reader "
+                f"what to take over from {other / name}."
+            )
+    lines += [
+        f"{path.name} is only in {other}. Copy it to {folder} if the reader still needs it."
+        for path in sorted(other.iterdir())
+        if path.is_file()
+        and path.name not in (*compared, "feedback.jsonl")
+        and not path.name.startswith(".")
+        and _comparable(path) != _comparable(folder / path.name)
+    ]
+    return [
+        f"{len(added)} runs were added{': ' if added else ''}{', '.join(added)}.",
+        f"{note_count} readings of papers were added.",
+        *_join_events(folder, other / "feedback.jsonl", names, set(unsound)),
+        _join_history(folder, other),
+        *lines,
+    ]
+
+
+def _comparable(path: pathlib.Path) -> str:
+    """Return a file's text for a comparison, or "" without a file."""
+    return path.read_text(encoding="utf-8-sig", errors="replace").strip() if path.is_file() else ""
+
+
+def _run_content(folder: pathlib.Path, name: str) -> list[Any]:
+    """Return what a run says about its papers, to compare two copies of it."""
+    place = folder / "runs" / name
+    return [parse_jsonl(place / "papers.jsonl"), _comparable(place / "briefing.json")]
+
+
+def _copy_run(folder: pathlib.Path, source: pathlib.Path, key: str) -> str:
+    """Copy a run's files except `run.json`, and return the id that it got.
+
+    The file `unfinished` holds the key, so that a repeated join finds the
+    place that an interrupted one has begun.
+    """
+    run_id = source.name
+    if run_conflict(folder / "runs" / run_id, key):
+        run_id = free_run_id(folder, source.name[:10], key)
+    place = folder / "runs" / run_id
+    if place.exists():
+        shutil.rmtree(place)
+    write_text(place / "unfinished", key)
+    for path in sorted(source.iterdir()):
+        if path.is_file() and path.name not in ("run.json", "unfinished"):
+            write_bytes(place / path.name, path.read_bytes())
+    return run_id
+
+
+Reading = tuple[pathlib.Path, str]
+
+
+def _readings_by_run(folder: pathlib.Path) -> tuple[dict[str, list[Reading]], list[str]]:
+    """Return the file and text of every reading by run, and a line for each unusable file."""
+    found: dict[str, list[Reading]] = {}
+    lines = []
+    for path in sorted(folder.glob("notes/*.md")):
+        try:
+            text = path.read_text(encoding="utf-8-sig")
+        except UnicodeDecodeError:
+            lines.append(f"{path} is damaged, so it was left out.")
+            continue
+        if not PAPER_ID.fullmatch(_paper_id(path)):
+            lines.append(f"{path} is not named for a paper, so it was left out.")
+            continue
+        for reading in reversed(readings_in(text)):
+            found.setdefault(_reading_run_id(reading), []).append((path, reading.strip()))
+    return found, lines
+
+
+def _paper_id(notes: pathlib.Path) -> str:
+    """Return the paper that a notes file is named for, as `file_stem` names it."""
+    return notes.stem.replace("_", "/", 1)
+
+
+def _join_readings(
+    folder: pathlib.Path, found: list[Reading], run_id: str, new_id: str, lines: list[str]
+) -> int:
+    """Add readings of one run that `folder` lacks, and return their number.
+
+    Args:
+        folder: The memory folder to keep.
+        found: The file and the text of each reading.
+        run_id: The run that the readings name.
+        new_id: The id of that run in `folder`.
+        lines: Gets a line for each reading that was left out.
+    """
+    count = 0
+    for path, reading in found:
+        if new_id != run_id:
+            title, _, rest = reading.partition("\n")
+            reading = f"{title}\n{rest.replace(run_id, new_id, 1)}"
+        notes = folder / "notes" / path.name
+        try:
+            mine = readings_in(notes.read_text(encoding="utf-8-sig")) if notes.exists() else []
+        except UnicodeDecodeError:
+            lines.append(f"{notes} is damaged, so the notes in {path} were not added.")
+            continue
+        if reading in map(str.strip, mine):
+            continue
+        if any(is_from(r, new_id) for r in mine):
+            lines.append(f"{path} has other notes of run {new_id}, and yours were kept.")
+            continue
+        add_reading(folder, _paper_id(path), f"# {reading}", new_id)
+        count += 1
+    return count
+
+
+def _join_events(
+    folder: pathlib.Path, file: pathlib.Path, names: dict[str, str], unsound: set[str]
+) -> list[str]:
+    """Add the reactions of a file that `folder` lacks, and say what happened.
+
+    Reactions to an unsound run wait for it, because its id can belong to
+    another run in `folder`.
+    """
+    events, broken = parse_jsonl(file)
+    sound = []
+    for event in events:
+        problem = event_problem(event)
+        if problem:
+            broken.append(f"{file.name}, {event.get('at')}: {problem}")
+        elif event["run"] not in unsound:
+            sound.append({**event, "run": names.get(event["run"], event["run"])})
+    return [
+        f"{_append_events(folder, sound)} reactions were added.",
+        *(f"Left out: {problem}" for problem in broken),
+    ]
+
+
+def _join_history(folder: pathlib.Path, other: pathlib.Path) -> str:
+    """Add the earlier profiles that only `other` holds, and say how many."""
+    count = 0
+    here = folder / "profile-history"
+    known = {_comparable(path) for path in here.glob("*.md")}
+    for path in sorted(other.glob("profile-history/*.md")):
+        if _comparable(path) not in known:
+            write_bytes(free_name(here, path.stem[:10]), path.read_bytes())
+            known.add(_comparable(path))
+            count += 1
+    return f"{count} earlier profiles were added."
 
 
 # --- Checking --------------------------------------------------------------
@@ -489,11 +845,11 @@ def check(folder: pathlib.Path) -> list[str]:
         problems.append(f"config.json: {err}")
     problems.extend(
         f"{path.relative_to(folder)}: two programs or computers wrote this "
-        "file at once. Join the copies"
+        "file at once. `join` adds what a copy of feedback.jsonl holds"
         for path in sorted(folder.rglob("*conflicted copy*"))
     )
     noted = {path.stem for path in folder.glob("notes/*.md")}
-    for place in sorted(folder.glob("runs/*/")):
+    for place in run_folders(folder):
         found = check_run(place, noted)
         problems.extend(f"runs/{place.name}: {problem}" for problem in found)
     events, broken = parse_jsonl(folder / "feedback.jsonl")
@@ -656,6 +1012,27 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    place = commands.add_parser(
+        "place",
+        help="Show where the memory folder is, or save its place.",
+        description="Show where the memory folder is. With a folder, save it "
+        "as the place that the skill and the app use on this computer.",
+    )
+    place.add_argument(
+        "folder", nargs="?", type=pathlib.Path, help="the folder to use from now on"
+    )
+    joined = commands.add_parser(
+        "join",
+        help="Add what another copy of the folder holds.",
+        description="Add the runs, notes, and reactions that only another copy "
+        "holds. Nothing in the first folder is replaced.",
+    )
+    joined.add_argument("folder", type=pathlib.Path, help="the memory folder to keep")
+    joined.add_argument(
+        "other",
+        type=pathlib.Path,
+        help="another memory folder, or a copy of its feedback.jsonl",
+    )
     descriptions = {
         "check": "Check a memory folder for format and consistency errors.",
         "find": "Search screened papers by words, dates, and reader reactions.",
@@ -725,6 +1102,64 @@ def print_matches(matches: list[Record], limit: int) -> None:
     print(f"{len(matches)} found, {min(len(matches), limit)} listed.")
 
 
+def show_place(folder: pathlib.Path | None) -> int:
+    """Print where the memory folder is, after saving a new place if one is given."""
+    if folder is not None:
+        try:
+            folder = with_home(folder).absolute()
+        except ValueError:
+            pass  # No memory folder is at such a place either.
+        if not is_memory(folder):
+            print(
+                f"{folder} is not a memory folder of format {FORMAT}, so its place was not saved.",
+                file=sys.stderr,
+            )
+            return 1
+        try:
+            write_text(place_file(), f"{folder}\n")
+        except OSError as err:
+            print(
+                f"{place_file()} cannot be written here ({err.strerror}). Keep the "
+                "place where the next session reads it, as rules/memory.md says.",
+                file=sys.stderr,
+            )
+            return 1
+    try:
+        found, source = find_place()
+    except (OSError, ValueError) as err:
+        print(
+            f"{place_file()} cannot be used ({err}). Ask the reader where the "
+            "memory folder is, and save the place again.",
+            file=sys.stderr,
+        )
+        return 1
+    if found is None:
+        print(source)
+        return 1
+    print(f"{found}\n{source}")
+    if folder is not None and found.resolve() != folder.resolve():
+        print(f"The place {folder} was saved, but the setting above comes first.")
+    if not is_memory(found):
+        if (found / "config.json").exists():
+            print(
+                "Its config.json is damaged or of another format. Show the reader what "
+                "`check` says, and make no new folder before they answer."
+            )
+        else:
+            print(
+                "There is no memory folder at that place now. Ask the reader whether it has "
+                "moved or its drive is missing, and make no new one before they answer."
+            )
+        return 1
+    runs, events = finished_runs(found), read_events(found)
+    newest = f", the newest {runs[-1]}" if runs else ""
+    print(f"{len(runs)} runs{newest}. {len(events)} reactions.")
+    for place in nearby():
+        if place != found.resolve():
+            print(f"Another memory folder is at {place}. `join` adds its contents to this one.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run a command and return its exit status."""
     args = parse_args(argv)
@@ -732,9 +1167,21 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     if isinstance(sys.stderr, io.TextIOWrapper):
         sys.stderr.reconfigure(encoding="utf-8")
+    if args.command == "place":
+        return show_place(args.folder)
     if not args.folder.is_dir():
         print(f"{args.folder} is not a folder", file=sys.stderr)
         return 2
+    if args.command == "join":
+        if not (is_memory(args.folder) and (args.other.is_file() or is_memory(args.other))):
+            print(f"Both have to be memory folders of format {FORMAT}.", file=sys.stderr)
+            return 2
+        try:
+            print("\n".join(join(args.folder, args.other)))
+        except (OSError, ValueError) as err:
+            print(err, file=sys.stderr)
+            return 1
+        return 0
     problems = check(args.folder)
     if args.command == "check":
         print("\n".join(problems) or "The folder is sound.")

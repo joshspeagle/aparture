@@ -386,6 +386,7 @@ describe('frontend hardening fixes', () => {
       if (init?.method === 'POST') saved += 1;
       return jsonReply({
         memory: {
+          dir: '/memory',
           profile: 'p',
           learned: '## Selection\n',
           settings: { categories: ['stat.ME'], fullReads: 10, models: {} },

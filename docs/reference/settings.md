@@ -13,6 +13,7 @@ The Settings page with the settings of the example briefing.
 - **Categories:** Every new paper of these is graded ([how to choose them](/use/profile#categories)).
 - **Papers to read in full, at most:** 12 by default. This number changes the price of a run more than any other setting. A run reads fewer when fewer papers have a Fit of 5 or higher.
 - **Models:** One menu for each step that uses a model ([Models for each step](/reference/models)).
+- **Memory folder:** The place of the folder, for the app and the skill on this computer ([where to keep it](/use/memory#where)).
 - **Page layout:** The page of a briefing can come from your own template. Copy `.claude/skills/aparture/page/template.html` into the memory folder, change the copy, and add its name to `config.json` as `"pageTemplate": "my-page.html"`. The skill makes such a change when you ask for it.
 
 ## Options of one run {#run-options}

@@ -25,7 +25,7 @@ Then ask for "my arXiv briefing". Products that look for skills in `.agents/skil
 - **Call it by name:** Type `/aparture` in Claude Code and Cursor, or `$aparture` in Codex.
 - **Allow it:** Gemini CLI asks you before it uses a skill. GitHub Copilot uses skills in agent mode and in its CLI.
 - **Allow network access:** Some products block it for commands, or ask each time. Codex blocks it by default, and `codex -c 'sandbox_workspace_write.network_access=true'` allows it for one session.
-- **Start in the same folder each time.** The skill looks for your [memory folder](/use/memory) there.
+- **Name your memory folder once.** The skill keeps your [memory folder](/use/memory#where) where you want it, and finds it from any folder that you start in.
 - **Use it from any folder:** Copy `.claude/skills/aparture` into `~/.claude/skills/` for Claude Code, or into `~/.agents/skills/` for the others.
 - **Update it:** Run `git pull` in the repository. If you copied the folder, copy it again.
 
@@ -58,7 +58,7 @@ Then upload it where your app keeps its skills, and allow network access to the 
 - **Gemini app:** Its skills cannot use the internet ([Google's help page](https://support.google.com/gemini/answer/17094296)), so use the Gemini CLI or [Aparture's own app](/start/app).
 - **Other chat apps:** The app has to accept an uploaded skill, run Python, and reach the two arXiv addresses.
 
-Most chats keep no files after they end, so the skill gives you its [memory folder](/use/memory) as a ZIP file when a run is done. If you react to papers after that, ask for a new file. Attach the latest one to your next chat.
+The skill updates your [memory folder](/use/memory) after every run and every review, so the folder needs a place that outlasts the chat. That can be a folder on your computer that the app may open, the files of a project, or a connected drive. [Tell the skill which one to use](/use/memory#cloud) when it asks on the first run.
 
 ## Use it with a local model {#local}
 
@@ -70,7 +70,7 @@ Several coding agents can use a model on your own computer. Ollama describes the
 
 ## Your first briefing {#first-briefing}
 
-1. **Describe your work.** The skill asks what you work on, drafts a profile, and suggests arXiv categories. Correct the draft until it fits.
+1. **Describe your work.** The skill asks what you work on, drafts a profile, suggests arXiv categories, and asks where to keep your memory folder. Correct the draft until it fits.
 2. **Let it run.** It grades every paper of the newest arXiv announcement against your profile, and reads up to 12 papers in full.
 3. **Read the page.** It names the paper to open first, explains each paper that was read, and lists every other paper with the reason it was left out. The [example briefing](/aparture/example-briefing.html){target="_self"} shows such a page. In a terminal, the page is the file `aparture-<date>.html` in the run's folder, such as `aparture-2026-12-24`, where you started the product.
 
@@ -80,6 +80,7 @@ Several coding agents can use a model on your own computer. Ollama describes the
 | --------------------------------------- | ------------------------------------------------------------------------- |
 | "My arXiv briefing"                     | A briefing on everything announced since the last one, up to 30 days back |
 | "Star 6" or "Skip 7, not my topic"      | The reaction is saved, and later runs see it                              |
+| "Close this out"                        | Your reactions are saved, and the skill proposes changes to your profile  |
 | "Why was the Gaia paper left out?"      | The recorded reason                                                       |
 | "Read 8 in full"                        | Paper 8 gets notes and a full entry on the page                           |
 | "What did I star on streams since May?" | The papers, with their dates                                              |

@@ -1,5 +1,5 @@
 // API route for reading and updating the shared memory folder: profile.md,
-// learned.md, config.json settings, profile history, and legacy data import.
+// learned.md, config.json settings, profile history, the folder's place, and legacy data import.
 // Authenticates via password (x-aparture-password header on GET, body on POST).
 
 import { checkAccessPassword } from '../../lib/auth/checkAccessPassword.js';
@@ -13,6 +13,8 @@ import {
   getMemoryDir,
   readConfig,
   readReactions,
+  savePlace,
+  isNamedFolder,
   withFolderLock,
 } from '../../lib/memory/folder.js';
 import { countPastBriefings } from '../../lib/memory/pastBriefings.js';
@@ -58,6 +60,8 @@ async function describe(dir) {
   ]);
   return {
     dir,
+    isFixed: Boolean(process.env.APARTURE_MEMORY_DIR),
+    isNamed: isNamedFolder(dir),
     exists: settings !== null,
     settings: { categories, fullReads, models },
     ...describeModels(models),
@@ -107,6 +111,10 @@ const ACTIONS = {
     const given = Object.entries(change).filter(([, value]) => value !== undefined);
     await saveSettings(dir, Object.fromEntries(given));
   },
+  async place(_dir, { folder }) {
+    need(typeof folder === 'string' && folder.trim(), 'a folder');
+    await savePlace(folder);
+  },
   async copy(dir, input) {
     const { profile, notes, events, categories, unsaved } = input;
     need(
@@ -132,17 +140,20 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Unknown request' });
   }
 
-  const dir = getMemoryDir();
+  let dir;
   try {
+    // A new place is how the reader gets out of one that cannot be used.
+    dir = action === 'place' ? null : getMemoryDir();
     if (isGet && req.query?.profile) {
       return res.status(200).json({ text: await readEarlierProfile(dir, req.query.profile) });
     }
-    const done = isGet ? {} : await withFolderLock(() => ACTIONS[action](dir, input));
-    return res.status(200).json({ memory: await describe(dir), ...done });
+    const work = () => ACTIONS[action](dir, input);
+    const done = isGet ? {} : await (dir ? withFolderLock(work) : work());
+    return res.status(200).json({ memory: await describe(getMemoryDir()), ...done });
   } catch (err) {
     if (err instanceof BadRequestError) return res.status(400).json({ error: err.message });
     if (err instanceof MemoryFolderError) {
-      const fresh = !isGet ? await describe(dir).catch(() => null) : null;
+      const fresh = !isGet && dir ? await describe(dir).catch(() => null) : null;
       return res
         .status(409)
         .json(fresh ? { error: err.message, memory: fresh } : { error: err.message });

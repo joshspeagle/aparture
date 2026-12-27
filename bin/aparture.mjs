@@ -34,7 +34,7 @@ Commands:
             on from there, on another day with --run. It prints the list and
             writes the result to <run dir>/choice.json.
             --run <run dir>     default runs/<today> in the reports folder
-            --memory <dir>      default APARTURE_MEMORY_DIR or aparture-memory
+            --memory <dir>      default APARTURE_MEMORY_DIR, the named folder, or aparture-memory
             --latest            the newest announcement alone
             --limit N           stop before a call that could pass N US dollars
                                 for the whole run (default 5)

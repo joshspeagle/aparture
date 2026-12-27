@@ -16,6 +16,7 @@ import { getColdStoreDir } from '../../../lib/persistence/coldStore.js';
 let dir;
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-'));
+  fs.writeFileSync(path.join(dir, 'config.json'), '{"format": 1}');
 });
 afterEach(() => {
   vi.unstubAllEnvs();

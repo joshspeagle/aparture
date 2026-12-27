@@ -10,6 +10,8 @@ Commands:
     save       Save the finished run in the reader's memory folder.
     react      Save the reactions that the page's button wrote.
     apply      Make the profile edit that the reader accepted.
+    change     Make a change to the profile or the rules agreed in the chat.
+    closeout   Show what the memory folder holds of a run, and what waits.
 
 The memory folder is described in FORMAT.md. `memory.py find` searches it.
 
@@ -34,6 +36,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from email.utils import parsedate_to_datetime
@@ -1070,15 +1073,31 @@ def check_shape(briefing):
 
 
 def edited(before, edit):
-    """Returns a profile or a list of learned rules with a proposed edit made."""
+    """Returns a profile or a list of learned rules with a proposed edit made.
+
+    An empty `replace` removes the text in `find`. The app has the same function in
+    lib/memory/edits.js.
+    """
     file, find, section = edit["file"], edit.get("find"), edit.get("section")
     replace = edit.get("replace")
-    if not isinstance(replace, str) or not replace.strip():
+    if not isinstance(replace, str) or not (replace.strip() or find):
         raise ApartureError("An edit needs non-empty replacement text.")
     if find:
+        # A new text that holds the old one would be added a second time.
+        if replace.strip() and find in replace and replace in before:
+            raise ApartureError(f"{file} has the new text already.")
         if before.count(find) != 1:
             raise ApartureError(f"The text to replace stands in {file} {before.count(find)} times, not once.")
-        return before.replace(find, edit["replace"])
+        if replace.strip():
+            return before.replace(find, replace)
+        start = before.index(find) + len(find) - len(find.lstrip())
+        end = start + len(find.strip())
+        line_start = before.rfind("\n", 0, start) + 1
+        line_end = before.find("\n", end) + 1 or len(before)
+        is_whole = re.fullmatch(r"[ \t]*([-*][ \t]+)?", before[line_start:start])
+        if find.strip() and is_whole and not before[end:line_end].strip():
+            return before[:line_start] + before[line_end:]
+        return before.replace(find, "")
     if f"\n{edit['replace'].strip()}\n" in f"\n{before}\n":
         raise ApartureError(f"{file} has the new text already.")
     if section:
@@ -1614,28 +1633,91 @@ def apply(args):
     edit = load_json(folder / "runs" / run_id / "briefing.json").get("edit")
     if not edit:
         raise ApartureError(f"The briefing of {run_id} proposed no edit.")
+    check_editable(edit)
+    try:
+        make_edit(folder, edit)
+    except ApartureError as error:
+        kind, message = "proposal-stale", f"{error} {edit['file']} has changed since, so the edit was not made."
+    else:
+        kind, message = "proposal-applied", f"Changed {edit['file']}, as the briefing of {run_id} proposed."
+    memory.add_event(folder, {"at": now_utc(), "run": run_id, "source": "chat", "type": kind, "proposal": "p1"})
+    print(message)
+
+
+def check_editable(edit):
+    """Raises ApartureError unless an edit names the profile or the learned rules."""
     if edit.get("file") not in EDITABLE_FILES:
         raise ApartureError(f"The edit has to name its file: {' or '.join(EDITABLE_FILES)}.")
+
+
+def make_edit(folder, edit):
+    """Changes the profile or the learned rules, and keeps a replaced profile."""
     path = folder / edit["file"]
     before = path.read_text(encoding="utf-8-sig")
-    try:
-        after = edited(before, edit)
-    except ApartureError as error:
-        event, message = "proposal-stale", f"{error} {path.name} has changed since, so the edit was not made."
+    after = edited(before, edit)
+    if path.name == "profile.md":
+        keep = memory.free_name(folder / "profile-history", date.today().isoformat())
+        memory.write_text(keep, before)
+    memory.write_text(path, after)
+
+
+def change(args):
+    """Makes one change that the reader agreed to in the chat, or records a no."""
+    folder = read_memory(args.memory)["folder"]
+    edit = load_json(args.file)
+    check_editable(edit)
+    find, replace = edit.get("find"), edit.get("replace")
+    if not isinstance(replace, str) or not (replace.strip() or find):
+        raise ApartureError("The change needs its new text in `replace`, or the text to remove in `find`.")
+    text = replace if replace.strip() else f"Remove: {find}"
+    if args.declined:
+        decision, message = "decline", f"Noted that the reader declined it: {text}"
     else:
-        if path.name == "profile.md":
-            day, number = date.today().isoformat(), 1
-            keep = folder / "profile-history" / f"{day}.md"
-            while keep.exists():
-                number += 1
-                keep = keep.with_name(f"{day}-{number}.md")
-            memory.write_text(keep, before)
-        memory.write_text(path, after)
-        event, message = "proposal-applied", f"Changed {path.name}, as the briefing of {run_id} proposed."
-    memory.add_event(
-        folder, {"at": now_utc(), "run": run_id, "source": "chat", "type": event, "proposal": "p1"}
-    )
+        make_edit(folder, edit)
+        decision, message = "accept", f"Changed {edit['file']}."
+    event = {"at": now_utc(), "run": None, "source": "chat", "type": "proposal-decision", "proposal": "chat"}
+    memory.add_event(folder, {**event, "decision": decision, "text": text})
     print(message)
+
+
+def closeout(args):
+    """Shows what the memory folder holds of a run, and what still waits.
+
+    Raises:
+        ApartureError: If the folder does not hold the run as it is now.
+    """
+    folder, run = read_memory(args.memory)["folder"], Path(args.run)
+    own = load_json(run / "run.json")
+    run_id, place = own["run"], folder / "runs" / own["run"]
+    saved = load_json(place / "run.json") if (place / "run.json").exists() else {}
+    if not own.get("key") or saved.get("key") != own["key"]:
+        raise ApartureError(f"The memory folder does not hold run {run_id}. Save it with `save`.")
+    briefing = load_json(place / "briefing.json")
+    if briefing != {"format": "briefing-2", **load_json(run / "briefing.json")}:
+        raise ApartureError(f"The briefing of {run_id} changed after it was saved. Run `build` and `save` again.")
+    print(f"{folder} holds run {run_id}: {saved['screened']} papers and the briefing.")
+
+    events = [e for e in memory.read_events(folder) if e["run"] == run_id]
+    counts = Counter(e["type"] for e in events)
+    listed = ", ".join(f"{n} {kind}" for kind, n in counts.items())
+    print(f"Reactions to it: {listed or 'none'}.")
+    latest = next((e for e in reversed(events) if e.get("proposal") == "p1"), None)
+    if briefing.get("edit") and latest is None:
+        print(f"The reader has not answered the proposed edit: {briefing['edit']['replace']}")
+    elif latest and latest.get("decision") == "accept":
+        print("The reader accepted the proposed edit, and it is not made yet. Run `apply`.")
+    if briefing.get("question") and not counts["answer"]:
+        print(f"The reader has not answered the question: {briefing['question']['text']}")
+    problems = memory.check(folder)
+    print(f"Problems in the folder: {'; '.join(problems[:5]) or 'none'}.")
+
+    # File times cannot tell what the run changed, because reactions are saved before it starts.
+    print("The files of this run, for a folder that is kept elsewhere too:")
+    notes = sorted((run / "notes").glob("*.md"))
+    paths = [*sorted(place.iterdir()), *(folder / "notes" / path.name for path in notes)]
+    for path in paths:
+        if path.is_file():
+            print(f"  {path.relative_to(folder).as_posix()}")
 
 
 def main():
@@ -1653,14 +1735,16 @@ def main():
         "save": "Save a completed run and its notes into the memory folder.",
         "react": "Append reactions pasted from a briefing page or file.",
         "apply": "Apply the latest accepted profile or rules edit.",
+        "change": "Make a change to the profile or the rules agreed in the chat.",
+        "closeout": "Show what the memory folder holds of a run, and what waits.",
     }
-    actions = (fetch, shortlist, text, related, build, save, react, apply)
+    actions = (fetch, shortlist, text, related, build, save, react, apply, change, closeout)
     for action in actions:
         name = action.__name__
         summary = descriptions[name]
         command = commands.add_parser(name, help=summary, description=summary)
         command.set_defaults(action=action)
-        if name not in ("react", "apply"):
+        if name not in ("react", "apply", "change"):
             command.add_argument("--run", required=True, help="folder for this run")
         if name not in ("shortlist", "text"):
             command.add_argument("--memory", required=True, help="the reader's memory folder")
@@ -1670,6 +1754,9 @@ def main():
             command.add_argument("ids", nargs="+", help="paper numbers")
         if name == "save":
             command.add_argument("--model", required=True, help="the model that wrote the briefing")
+        if name == "change":
+            command.add_argument("file", help="a JSON file with file, find, section and replace")
+            command.add_argument("--declined", action="store_true", help="record that the reader said no")
         if name == "react":
             command.add_argument("file", nargs="?", help="a file with the text, or standard input")
     args = parser.parse_args()

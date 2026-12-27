@@ -138,7 +138,7 @@ def notes_of(folder, paper, run_id):
     """The notes that one run wrote on a paper, and how much of it was read."""
     path = folder / "notes" / f"{memory.file_stem(paper['id'])}.md"
     text = path.read_text(encoding="utf-8-sig") if path.exists() else ""
-    for reading in map(str.strip, text.split(memory.BETWEEN_READINGS)):
+    for reading in map(str.strip, memory.readings_in(text)):
         if memory.is_from(reading, run_id):
             lines = reading.split("\n")
             # The notes start below the line that names the run.

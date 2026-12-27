@@ -22,7 +22,7 @@ Both call the models that you set, so they can cost money. `node bin/aparture.mj
 - **`--limit N`:** The most that the whole run may spend, in US dollars. The default is 5.
 - **`--latest`:** Covers only the newest announcement.
 - **`--run FOLDER`:** The folder of the run. The default is `reports/runs/<today>`.
-- **`--memory FOLDER`:** The memory folder. The default is [`APARTURE_MEMORY_DIR`](/reference/environment#aparture-memory-dir), or `aparture-memory` in the repository.
+- **`--memory FOLDER`:** The memory folder. The default is [`APARTURE_MEMORY_DIR`](/reference/environment#aparture-memory-dir), the folder that you [named](/use/memory#where), or `aparture-memory` in the repository.
 - **`--now TIME`:** Leaves out what arXiv announced after the day of this time, such as `2026-12-22T12:00:00Z`. Papers that were revised since then are missing.
 - **`--spacing-ms N`:** The time between requests to `arxiv.org`, for debugging. The default is 15 seconds.
 

@@ -12,6 +12,7 @@ import {
   MemoryFolderError,
   getMemoryDir,
   readConfig,
+  requireNamedFolder,
   withFolderLock,
 } from '../../lib/memory/folder.js';
 import { saveFromPage } from '../../lib/memory/pageReactions.js';
@@ -23,7 +24,7 @@ export const config = { api: { responseLimit: false } };
 /** What a first run still needs, in the words of the page, or null. */
 async function missingInput() {
   const dir = getMemoryDir();
-  const settings = await readConfig(dir);
+  const settings = await requireNamedFolder(dir);
   if (!(await readEditable(dir, 'profile.md')).trim()) return 'profile';
   return settings?.categories?.length ? null : 'categories';
 }
@@ -42,7 +43,10 @@ function writingModel(settings) {
 const VIEWS = {
   runs: describe,
   choice: async ({ name }) => ({ papers: await readChoice(name) }),
-  briefings: async () => ({ briefings: await listBriefings(getMemoryDir()) }),
+  briefings: async () => {
+    await requireNamedFolder(getMemoryDir());
+    return { briefings: await listBriefings(getMemoryDir()) };
+  },
   page: ({ run }) => pageOfBriefing(getMemoryDir(), run),
   podcast: async ({ run }) => ({
     ...(await podcastInput(getMemoryDir(), run)),

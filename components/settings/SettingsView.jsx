@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useMemory } from '../../hooks/useMemory.js';
 import { getModel } from '../../utils/models.js';
 import { countOf } from '../../lib/countOf.js';
-import Alert from '../ui/Alert.jsx';
 import Button from '../ui/Button.jsx';
 import Card from '../ui/Card.jsx';
 import Input from '../ui/Input.jsx';
@@ -59,10 +58,46 @@ function FullReads({ value, onSave, disabled }) {
   );
 }
 
-function describeFolder({ exists, runs, newestRun, reactions }) {
+function describeFolder({ exists, isNamed, runs, newestRun, reactions }) {
+  if (!exists && isNamed) return 'is missing. Connect its drive, or name its new place below.';
   if (!exists) return 'does not exist yet. Saving your profile or a setting makes it.';
   const newest = newestRun ? `, the newest from ${newestRun},` : '';
   return `holds ${countOf(runs, 'run')}${newest} and ${countOf(reactions, 'reaction')}.`;
+}
+
+/** The place of the memory folder, which the app and the agent skill share. */
+function MemoryPlace({ memory, act, isBusy }) {
+  const [typed, setTyped] = useState(null);
+  const value = typed ?? memory.dir;
+  const folder = value.trim();
+  const use = async () => {
+    if (await act({ action: 'place', folder })) setTyped(null);
+  };
+  return (
+    <>
+      <p style={quietStyle}>
+        {memory.isFixed
+          ? 'APARTURE_MEMORY_DIR in .env.local names this folder. The button tells the agent skill to use it too.'
+          : 'The app and the agent skill on this computer use the folder that you name here. It has to exist already.'}
+      </p>
+      <label style={{ ...textStyle, display: 'block' }}>
+        Place of the folder
+        <Input
+          value={value}
+          onChange={(e) => setTyped(e.target.value)}
+          disabled={isBusy || memory.isFixed}
+          style={{ display: 'block', marginTop: 'var(--aparture-space-1)' }}
+        />
+      </label>
+      <Button
+        onClick={use}
+        disabled={isBusy || !folder || (memory.isNamed && folder === memory.dir)}
+        style={{ margin: 'var(--aparture-space-2) 0 var(--aparture-space-4)' }}
+      >
+        Use this folder in the app and the skill
+      </Button>
+    </>
+  );
 }
 
 /** The settings in the memory folder. Each change is saved at once. */
@@ -71,7 +106,14 @@ export default function SettingsView({ onLogout }) {
   if (!memory) {
     return (
       <div className="config-surface">
-        {error ? <Alert>{error}</Alert> : <p style={quietStyle}>Loading…</p>}
+        <PageAlert>{error}</PageAlert>
+        {error ? (
+          <Card style={cardStyle}>
+            <MemoryPlace memory={{ dir: '' }} act={act} isBusy={isBusy} />
+          </Card>
+        ) : (
+          <p style={quietStyle}>Loading…</p>
+        )}
       </div>
     );
   }
@@ -131,9 +173,9 @@ export default function SettingsView({ onLogout }) {
           <code>{memory.dir}</code> {describeFolder(memory)}
         </p>
         <p style={quietStyle}>
-          The agent skill works from the same folder. Back it up to keep your profile, your
-          reactions and your briefings.
+          Back it up to keep your profile, your reactions and your briefings.
         </p>
+        <MemoryPlace memory={memory} act={act} isBusy={isBusy} />
         <Button onClick={onLogout}>Log out</Button>
       </Card>
     </div>
