@@ -107,10 +107,11 @@ def test_sets():
 
 class Fake:
     def __init__(self, pages):
-        self.pages, self.urls = pages, []
+        self.pages, self.urls, self.calls = pages, [], []
 
-    def get(self, url, wait):
+    def get(self, url, wait, max_bytes=None, allowed_origin=None):
         self.urls.append(url)
+        self.calls.append((url, wait, max_bytes, allowed_origin))
         return self.pages.pop(0)
 
 
@@ -712,14 +713,14 @@ def test_the_whole_loop(tmp_path, capsys, monkeypatch):
     ap.react(r)
     out = capsys.readouterr().out
     assert (
-        "Saved 8 reactions" in out
+        "Saved 7 reactions" in out
         and "Not understood, so save it as a comment by hand: something else" in out
         and "Run `apply`" in out
         and ap.memory.check(a.memory) == []
     )
     kinds = [e["type"] for e in ap.memory.read_events(a.memory)]
     assert sorted(kinds) == sorted(
-        ["star", "dismiss", "comment", "already-knew", "comment", "comment", "proposal-decision", "answer"]
+        ["star", "dismiss", "already-knew", "comment", "comment", "proposal-decision", "answer"]
     )
     ap.react(r)
     assert "Saved 0 reactions" in capsys.readouterr().out

@@ -5,6 +5,12 @@ import Input from '../ui/Input.jsx';
 import { quietStyle } from '../ui/textStyles.js';
 import Wordmark from './Wordmark.jsx';
 
+/**
+ * Password login screen shown before the application shell mounts.
+ *
+ * @param {object} props
+ * @param {(password: string) => Promise<void>} props.login
+ */
 export default function Login({ login }) {
   const [password, setPassword] = useState('');
   const [isChecking, setIsChecking] = useState(false);

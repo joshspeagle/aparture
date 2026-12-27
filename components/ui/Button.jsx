@@ -1,3 +1,14 @@
+/**
+ * Shared button primitive styled with Aparture design tokens.
+ *
+ * @param {object} props
+ * @param {'primary' | 'secondary' | 'ghost' | 'danger'} [props.variant='secondary']
+ * @param {boolean} [props.disabled]
+ * @param {string} [props.className]
+ * @param {import('react').ReactNode} props.children
+ * @param {'button' | 'submit' | 'reset'} [props.type='button']
+ * @param {import('react').CSSProperties} [props.style]
+ */
 export default function Button({
   variant = 'secondary',
   disabled,

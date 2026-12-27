@@ -146,6 +146,7 @@ def remembered(folder):
 
 
 def load_json(path):
+    """Read and parse a UTF-8 JSON file (allowing a BOM), raising ApartureError if missing or invalid."""
     try:
         return json.loads(Path(path).read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
@@ -208,6 +209,7 @@ def unread_dates(day, covered):
 
 
 def save_json(path, value):
+    """Write a JSON value to disk as indented UTF-8 text."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(value, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
@@ -216,21 +218,49 @@ def save_json(path, value):
 # --- Requests to arXiv ------------------------------------------------------
 
 
+def _require_origin(url, allowed_origin, what="URL"):
+    """Raise ApartureError unless `url` matches the (scheme, netloc) `allowed_origin`."""
+    expected = (allowed_origin[0].lower(), allowed_origin[1].lower())
+    parsed = urllib.parse.urlsplit(url)
+    if (parsed.scheme.lower(), parsed.netloc.lower()) != expected:
+        raise ApartureError(f"Refused {what} outside {expected[0]}://{expected[1]}.")
+
+
+class _OriginRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Blocks redirects that leave the allowed (scheme, netloc) origin."""
+
+    def __init__(self, allowed_origin):
+        self.allowed_origin = allowed_origin
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urllib.parse.urljoin(req.full_url, newurl)
+        _require_origin(target, self.allowed_origin, what="redirect")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 class Client:
     """Sends one request at a time, with a pause before each repeat visit."""
 
     def __init__(self):
+        """Initialize the client with no prior request timestamp."""
         self._last = None
 
-    def get(self, url, wait_s):
+    def get(self, url, wait_s, max_bytes=None, allowed_origin=None):
+        """Fetch a URL, optionally capping bytes read and verifying redirect origin."""
+        opener = urllib.request.urlopen
+        if allowed_origin is not None:
+            _require_origin(url, allowed_origin, what="URL")
+            opener = urllib.request.build_opener(_OriginRedirectHandler(allowed_origin)).open
         for attempt in range(RETRIES + 1):
             if self._last is not None:
                 time.sleep(max(0.0, self._last + wait_s - time.monotonic()))
             request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
             pause = 10 * 3**attempt
             try:
-                with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:
-                    return response.read()
+                with opener(request, timeout=TIMEOUT_S) as response:
+                    if allowed_origin is not None:
+                        _require_origin(response.geturl(), allowed_origin, what="redirect")
+                    return response.read(max_bytes + 1) if max_bytes is not None else response.read()
             except urllib.error.HTTPError as error:
                 if error.code == 404:
                     raise
@@ -357,7 +387,7 @@ LETTERS = {"ss": "ß", "o": "ø", "O": "Ø", "l": "ł", "L": "Ł", "ae": "æ", "
 
 
 def plain_accents(value):
-    """Turns TeX accents, such as Schr\\"odinger, into letters."""
+    r"""Turn TeX accents, such as Schr\"odinger, into Unicode letters."""
 
     def accent(match):
         letter = (match.group(2) or match.group(3)).lstrip("\\")
@@ -491,6 +521,7 @@ def harvest(client, categories, start):
 
 
 def fetch(args):
+    """Fetch new arXiv papers into a run folder and attach similar earlier papers."""
     settings = read_memory(args.memory)
     if not settings["categories"]:
         raise ApartureError("config.json has no categories.")
@@ -574,6 +605,7 @@ def author_total(paper):
 
 
 def short_authors(paper):
+    """Format a paper's author list concisely for display on the briefing page."""
     authors, total = paper.get("authors", []), author_total(paper)
     if total <= 3 and total == len(authors):
         return ", ".join(authors)
@@ -616,6 +648,7 @@ def load_grades(run, paper_ids):
 
 
 def shortlist(args):
+    """Print the highest-scoring graded candidates for ranking and full reads."""
     papers = load_day(args.run)["papers"]
     grades = load_grades(args.run, papers)
     best = [i for i in papers if grades[i][0] >= SHORTLIST_MIN_FIT]
@@ -640,12 +673,14 @@ class PaperText(HTMLParser):
     LEFT_OUT = re.compile(r"\bltx_(bibliography|note|page_footer)\b")
 
     def __init__(self):
+        """Initialize HTML parsing buffers and figure tracking state."""
         super().__init__(convert_charrefs=True)
         self.parts, self.figures = [], []
         self._skipped, self._depth = None, 0  # The element that is left out, and its nesting.
         self._open = []  # Figures that are open, innermost last.
 
     def handle_starttag(self, tag, attrs):
+        """Process an opening HTML tag, skipping boilerplate and tracking figures."""
         attrs = {name: value or "" for name, value in attrs}
         if self._skipped:
             self._depth += tag == self._skipped
@@ -667,6 +702,7 @@ class PaperText(HTMLParser):
             self._open[-1]["src"] = attrs.get("src", "")
 
     def handle_endtag(self, tag):
+        """Process a closing HTML tag and finalize completed figure metadata."""
         if self._skipped:
             self._depth -= tag == self._skipped
             if self._depth == 0:
@@ -686,6 +722,7 @@ class PaperText(HTMLParser):
                 self.figures.append(figure)
 
     def handle_data(self, data):
+        """Accumulate visible text data outside skipped elements."""
         if not self._skipped:
             self._emit(data)
 
@@ -695,11 +732,13 @@ class PaperText(HTMLParser):
             self._open[-1]["caption"] += text
 
     def text(self):
+        """Return normalized plain text extracted from the parsed paper HTML."""
         lines = (" ".join(line.split()) for line in "".join(self.parts).split("\n"))
         return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
 def text(args):
+    """Download HTML (or fallback PDF) text and figure metadata for selected papers."""
     folder = Path(args.run, "text")
     folder.mkdir(parents=True, exist_ok=True)
     client = Client()
@@ -726,6 +765,7 @@ def text(args):
 
 
 def save_pdf(client, paper_id, folder):
+    """Download a paper PDF and extract plain text with pdftotext when available."""
     pdf = folder / f"{paper_id}.pdf"
     txt = pdf.with_suffix(".txt")
     pdf.write_bytes(client.get(f"https://arxiv.org/pdf/{paper_id}", PAGE_WAIT_S))
@@ -805,6 +845,7 @@ def contains(source, part):
 
 
 def loose_title(value):
+    """Normalize a title for case- and punctuation-insensitive comparison."""
     value = unicodedata.normalize("NFKD", value).lower()
     return re.sub(r"[^a-z0-9]+", "", re.sub(r"\\[a-z]+", "", value))
 
@@ -1191,6 +1232,7 @@ def check_briefing(briefing, papers, notes, sources, visuals_html, settings):
 
 
 def reuse_allowed(license_url):
+    """Return True when a paper's license URL permits embedding a figure copy."""
     return bool(re.search(r"\bCC\b|creativecommons|public\s*domain", license_url or "", re.IGNORECASE))
 
 
@@ -1200,7 +1242,12 @@ def with_figure(client, paper, record, figures):
     if not wanted:
         return None
     if figures is None:  # The paper was read in a browser, so no file lists its figures.
-        return {**wanted, "href": f"https://arxiv.org/html/{paper['id']}#{wanted['id']}"}
+        return {
+            "id": wanted["id"],
+            "caption": wanted.get("caption", ""),
+            "label": wanted.get("label", "Figure"),
+            "href": f"https://arxiv.org/html/{paper['id']}#{wanted['id']}",
+        }
     found = next((f for f in figures if f["id"] == wanted["id"]), None)
     if found is None:
         raise ApartureError(f"{paper['id']} has no figure {wanted['id']} in its text file.")
@@ -1208,17 +1255,25 @@ def with_figure(client, paper, record, figures):
     # A page gives an image's address as 2612.00001v1/x1.png or as x1.png.
     base = "https://arxiv.org/html/" + ("" if found["src"].startswith(paper["id"]) else f"{paper['id']}/")
     result = {
+        "id": wanted["id"],
         "caption": wanted.get("caption", ""),
         "label": label.group() if label else "Figure",
         "href": f"https://arxiv.org/html/{paper['id']}#{wanted['id']}",
     }
     if reuse_allowed(record.get("license")):
+        image_url = urllib.parse.urljoin(base, found["src"])
         try:
-            image = client.get(urllib.parse.urljoin(base, found["src"]), PAGE_WAIT_S)
+            _require_origin(image_url, ("https", "arxiv.org"), what="figure URL")
+            image = client.get(
+                image_url,
+                PAGE_WAIT_S,
+                max_bytes=MAX_FIGURE_BYTES,
+                allowed_origin=("https", "arxiv.org"),
+            )
         except (ApartureError, urllib.error.HTTPError) as error:
             print(f"{paper['id']}: the figure could not be fetched, so the page links to it ({error}).")
             return result
-        kind = {b"\x89PN": "png", b"\xff\xd8\xff": "jpeg"}.get(image[:3])
+        kind = "png" if image.startswith(b"\x89PNG") else "jpeg" if image.startswith(b"\xff\xd8\xff") else None
         if kind and len(image) <= MAX_FIGURE_BYTES:
             result["data"] = f"data:image/{kind};base64,{base64.b64encode(image).decode()}"
             result["license"] = record["license"]
@@ -1257,6 +1312,7 @@ def name_run(run, folder, day):
 
 
 def build(args):
+    """Validate the briefing JSON, fetch allowed figures, and render the HTML page."""
     run = Path(args.run)
     day = load_day(run)
     papers = day["papers"]
@@ -1448,6 +1504,10 @@ def read_reactions(text):
             if action == "note" and not words:
                 unread.append(line)
                 continue
+            if action == "skip" and words:
+                # The reason belongs to the skip, so that both are taken back together.
+                events.append({"type": PAGE_ACTIONS[action], "id": paper_id, "text": words})
+                continue
             if action in PAGE_ACTIONS:
                 events.append({"type": PAGE_ACTIONS[action], "id": paper_id})
             if action == "read":
@@ -1490,13 +1550,21 @@ def changes(event, saved):
     """
     kind = event["type"]
     if kind in PAGE_ACTIONS.values():
-        standing = {e["type"] for e in memory.standing_reactions(saved).get(event["id"], [])}
+        marks = memory.standing_reactions(saved).get(event["id"], [])
+        standing = {mark["type"] for mark in marks}
         if kind in memory.UNDOES:
             return [event] if memory.UNDOES[kind] in standing else []
-        if kind in standing:
+        # A skip with a new reason replaces the one before. In older folders the reason
+        # is a comment, so the texts of all marks are compared.
+        words = event.get("text")
+        if kind in standing and (not words or any(mark.get("text") == words for mark in marks)):
             return []
         undo = TAKES_BACK.get(kind)
-        return [{**event, "type": undo}, event] if memory.UNDOES.get(undo) in standing else [event]
+        if memory.UNDOES.get(undo) not in standing:
+            return [event]
+        taken_back = {**event, "type": undo}
+        taken_back.pop("text", None)
+        return [taken_back, event]
     about = ("type", "run", "id", "question", "proposal")
     same = [e for e in saved if all(e.get(k) == event.get(k) for k in about)]
     if kind != "comment":  # The latest answer or decision counts.
@@ -1571,14 +1639,26 @@ def apply(args):
 
 
 def main():
+    """Parse CLI arguments and execute the requested aparture subcommand."""
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    descriptions = {
+        "fetch": "Fetch new arXiv papers and attach closest earlier papers.",
+        "shortlist": "List top graded papers from the current run for ranking.",
+        "text": "Download full text (HTML or PDF) for the named paper IDs.",
+        "related": "List earlier papers similar to the named paper IDs.",
+        "build": "Validate briefing.json and build the standalone HTML page.",
+        "save": "Save a completed run and its notes into the memory folder.",
+        "react": "Append reactions pasted from a briefing page or file.",
+        "apply": "Apply the latest accepted profile or rules edit.",
+    }
     actions = (fetch, shortlist, text, related, build, save, react, apply)
     for action in actions:
         name = action.__name__
-        command = commands.add_parser(name)
+        summary = descriptions[name]
+        command = commands.add_parser(name, help=summary, description=summary)
         command.set_defaults(action=action)
         if name not in ("react", "apply"):
             command.add_argument("--run", required=True, help="folder for this run")

@@ -33,7 +33,7 @@ star 3 (2612.00003)
 unstar 5 (2612.00005)
 ```
 
-The words are `star`, `skip`, `knew`, `note` and `read`, and `unstar` and `unskip` to take one back. A star replaces an earlier skip of the same paper, and a skip an earlier star. `react` leaves out what is already saved.
+The words are `star`, `skip`, `knew`, `note` and `read`, and `unstar` and `unskip` to take one back. The words after a `skip` are its reason. Taking back the skip removes the reason too, and a new reason replaces the old one. A star replaces an earlier skip of the same paper, and a skip an earlier star. `react` leaves out what is already saved.
 
 `note 3 (2612.00003): WORDS` keeps what the reader says about a paper in their own words, and `note: WORDS` what they say about the whole briefing. When they answer in the chat what the page asked, write `accept the profile edit: THE EDIT`, `decline the profile edit: THE EDIT` or `answer to "QUESTION": ANSWER`.
 

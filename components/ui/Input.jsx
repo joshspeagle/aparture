@@ -1,3 +1,10 @@
+/**
+ * Styled text input control using Aparture typography and field border tokens.
+ *
+ * @param {object} props
+ * @param {string} [props.className]
+ * @param {import('react').CSSProperties} [props.style]
+ */
 export default function Input({ className, style: overrideStyle, ...rest }) {
   const baseStyle = {
     background: 'var(--aparture-bg)',

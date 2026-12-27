@@ -1,3 +1,6 @@
+// API route that audits a briefing or podcast script against its source papers.
+// Accepts { briefing, papers, ... } with either a client apiKey or password.
+
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';

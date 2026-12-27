@@ -266,10 +266,41 @@ def test_a_reaction_follows_the_latest_one(tmp_path):
     folder = make_memory(tmp_path, covered="2026-12-24")
     assert react(folder, "star 1 (2612.00001)") == ["star"]
     assert react(folder, "star 1 (2612.00001)") == []
-    assert react(folder, "skip 1 (2612.00001): Not my topic") == ["unstar", "dismiss", "comment"]
+    assert react(folder, "skip 1 (2612.00001): Not my topic") == ["unstar", "dismiss"]
     assert react(folder, "unskip 1 (2612.00001)") == ["undismiss"]
     assert react(folder, "star 1 (2612.00001)") == ["star"]
-    assert standing(folder) == ["comment", "star"]
+    assert standing(folder) == ["star"]
+
+
+def test_the_reason_of_a_skip_goes_with_the_skip(tmp_path):
+    folder = make_memory(tmp_path, covered="2026-12-24")
+
+    def shown():
+        [found] = memory.standing_reactions(memory.read_events(folder)).values()
+        return [memory.show_reaction(event).split(" on ")[0] for event in found]
+
+    note = '"Compare with SBI."'
+    react(folder, "note 1 (2612.00001): Compare with SBI.\nskip 1 (2612.00001): Not my topic")
+    assert shown() == [note, 'dismiss: "Not my topic"']
+    assert react(folder, "skip 1 (2612.00001): Not my topic") == []
+    # Another reason replaces the first. The page can send a skip whose reason was given in the chat.
+    assert react(folder, "skip 1 (2612.00001): Too incremental") == ["dismiss"]
+    assert react(folder, "skip 1 (2612.00001)") == []
+    assert shown() == [note, 'dismiss: "Too incremental"']
+    assert react(folder, "star 1 (2612.00001)") == ["undismiss", "star"]
+    assert shown() == [note, "star"]
+    # The same reason counts again after a second skip.
+    assert react(folder, "skip 1 (2612.00001): Not my topic") == ["unstar", "dismiss"]
+    assert shown() == [note, 'dismiss: "Not my topic"']
+    assert "text" not in memory.read_events(folder)[-2]
+
+
+def test_a_reason_that_an_older_folder_holds_is_not_saved_again(tmp_path):
+    folder = make_memory(tmp_path, covered="2026-12-24")
+    old = {"at": STAR["at"], "run": "2026-12-24", "source": "page", "id": "2612.00001"}
+    memory.add_event(folder, {**old, "type": "dismiss"})
+    memory.add_event(folder, {**old, "type": "comment", "text": "Not my topic"})
+    assert react(folder, "skip 1 (2612.00001): Not my topic") == []
 
 
 def test_reactions_are_sorted_by_time_with_and_without_fractions(tmp_path):

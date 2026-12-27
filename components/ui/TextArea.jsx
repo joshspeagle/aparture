@@ -1,3 +1,10 @@
+/**
+ * Styled multiline textarea control using Aparture field tokens.
+ *
+ * @param {object} props
+ * @param {string} [props.className]
+ * @param {import('react').CSSProperties} [props.style]
+ */
 export default function TextArea({ className, style: overrideStyle, ...rest }) {
   const baseStyle = {
     background: 'var(--aparture-bg)',

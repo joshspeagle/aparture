@@ -4,7 +4,7 @@ One folder of plain files that the skill and the web app read and write. Both ke
 
 | Path                        | Holds                                                                                                      | Changed by                           |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| `config.json`               | `format` (1), `categories`, `fullReads`, and settings such as `briefingUrl`                                | The reader, or setup                 |
+| `config.json`               | `format` (1), `categories`, `fullReads`, and settings such as `pageTemplate`                               | The reader, or setup                 |
 | `profile.md`                | What the reader works on, in their words                                                                   | The reader, or an edit they accepted |
 | `learned.md`                | Rules on taste, one bullet each, under `## Selection`, `## Writing` and `## Podcast`. At most 12 a heading | The reader, or an edit they accepted |
 | `runs/<run>/run.json`       | Facts about one run. A run without this file did not finish                                                | Each run                             |
@@ -112,9 +112,9 @@ To learn the reader's taste, use their reactions. An old grade is a model's gues
 
 This is what `aparture.py save` and the web app's `brief` write: the `briefing.json` whose fields `rules/writing.md` explains, with `format` added.
 
-- `headline`, `lede`, `themes` with `title`, `intro` and `papers`, and a paper's `id`, `short`, `pitch` and `text` are always there. The other fields can be missing, empty or `null`.
+- `headline`, `lede`, `themes` with `title`, `intro` and `papers`, and a paper's `id`, `short`, `pitch` and `text` are always there. List fields (`gaps`, `also`, `missed`, `visuals`, `earlier`) can be missing or empty (`[]`). Optional string and object fields (`more`, `for_reader`, `because`, `figure`, `edit`, `question`) can be missing or `null`.
 - The papers of a theme are in reading order. `earlier` lists the earlier papers that the text connects to.
-- `visuals` holds the titles and captions of the figures made for the page. The drawings are not saved, and `[[v-lead]]` in a text marks where one stood.
+- `visuals` holds the titles and captions of the figures made for the page. The drawings are not saved, and `[[v-lead]]` in a text marks where one stood. A page made from the folder shows the title there and says that the drawing is missing.
 - `edit` is the one change that the briefing proposes, and `feedback.jsonl` calls it `p1`. `file` is `profile.md` or `learned.md`. An empty `find` adds `replace` under the heading `section`, or at the end of `profile.md`.
 - Titles, authors and grades are in `papers.jsonl`.
 
@@ -132,7 +132,7 @@ Each line has `at` (when the reader reacted, in UTC, such as `2026-12-26T13:05:0
 {"at": "2026-12-26T13:08:00Z", "run": "2026-12-26", "source": "page", "type": "proposal-decision", "proposal": "p1", "decision": "accept"}
 ```
 
-`unstar`, `dismiss`, `undismiss` and `already-knew` look like `star`. A `proposal-decision` can hold the words of the edit in `text`. `proposal-applied` and `proposal-stale` carry `proposal`. A comment without `id` is about the whole briefing, unless `about` names another subject, as the app's comments can. `from` can be `null` when the filter gave no verdict. Reactions belong to the paper, whichever run showed it. When a star replaces a skip, write `undismiss` first, and `unstar` when a skip replaces a star.
+`unstar`, `dismiss`, `undismiss` and `already-knew` look like `star`. A `dismiss` can hold the reader's reason in `text`. `undismiss` takes back the skip and its reason, and a later `dismiss` of the paper replaces both. A `proposal-decision` can hold the words of the edit in `text`. `proposal-applied` and `proposal-stale` carry `proposal`. A comment without `id` is about the whole briefing, unless `about` names another subject, as the app's comments can. `from` can be `null` when the filter gave no verdict. Reactions belong to the paper, whichever run showed it. When a star replaces a skip, write `undismiss` first, and `unstar` when a skip replaces a star.
 
 ## Rules for programs
 
@@ -147,7 +147,7 @@ Each line has `at` (when the reader reacted, in UTC, such as `2026-12-26T13:05:0
 `memory.py` saves runs and reactions by these rules, checks a folder (`check`), lists the papers to skip (`seen`) and searches everything (`find`):
 
 ```
-python3 memory.py find FOLDER conformal --reaction star --reacted-since 2026-05-01
+python3 scripts/memory.py find FOLDER conformal --reaction star --reacted-since 2026-05-01
 ```
 
 `--since` and `--until` go by the date in the run's id, and `--reacted-since` by the day of the reaction.
