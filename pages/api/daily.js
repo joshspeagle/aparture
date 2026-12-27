@@ -50,10 +50,18 @@ const VIEWS = {
   }),
 };
 
+class BadRequestError extends Error {}
+
 const ACTIONS = {
   async start({ command, name, limit, latestOnly, read }) {
     if (!['choose', 'brief'].includes(command) || !(Number.isFinite(limit) && limit > 0)) {
       throw new RunError('A run needs a spending limit above $0.');
+    }
+    if (
+      read !== undefined &&
+      (!Array.isArray(read) || !read.every((id) => typeof id === 'string'))
+    ) {
+      throw new BadRequestError('The papers to read must be a list of ids.');
     }
     const missing = name ? null : await missingInput();
     if (missing) throw new RunError(`The memory folder holds no ${missing} yet.`);
@@ -65,7 +73,9 @@ const ACTIONS = {
     return describe();
   },
   async read({ name, ids, limit }) {
-    if (!Array.isArray(ids)) throw new RunError('The papers to read are missing.');
+    if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) {
+      throw new BadRequestError('The papers to read are missing.');
+    }
     return ACTIONS.start({ command: 'brief', name, limit, read: ids });
   },
   async react({ text }) {
@@ -91,6 +101,7 @@ export default async function handler(req, res) {
   try {
     return res.status(200).json(await table[key](input));
   } catch (err) {
+    if (err instanceof BadRequestError) return res.status(400).json({ error: err.message });
     if (err instanceof RunError || err instanceof MemoryFolderError) {
       return res.status(409).json({ error: err.message });
     }

@@ -668,7 +668,13 @@ describe('POST /api/send-to-notebook', () => {
     const file = path.join(dir, 'adc.json');
     await fs.writeFile(
       file,
-      JSON.stringify({ type: 'authorized_user', quota_project_id: 'p', refresh_token: 'r' })
+      JSON.stringify({
+        type: 'authorized_user',
+        quota_project_id: 'p',
+        client_id: 'id',
+        client_secret: 'secret',
+        refresh_token: 'r',
+      })
     );
     vi.stubEnv('GOOGLE_APPLICATION_CREDENTIALS', file);
   };

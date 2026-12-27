@@ -3,7 +3,7 @@
 // the reply carries the focus prompt to paste.
 
 import { checkAccessPassword } from '../../lib/auth/checkAccessPassword.js';
-import { localDateStr } from '../../lib/dates.js';
+import { isIsoDate, localDateStr } from '../../lib/dates.js';
 import { sendProviderErrorResponse } from '../../lib/llm/ProviderError.js';
 import { sendRefusalErrorResponse } from '../../lib/llm/RefusalError.js';
 import { resolveRouteAuth } from '../../lib/llm/resolveRouteAuth.js';
@@ -31,9 +31,10 @@ export default async function handler(req, res) {
     podcastDuration,
     podcastNotes,
     notebookLMModel: model,
-    date = localDateStr(),
+    date,
     password,
   } = req.body ?? {};
+  const runDate = date ?? localDateStr();
 
   // This route acts in the Google account signed in on this computer, so it
   // always needs the password; an API key of the caller's own is not enough.
@@ -41,32 +42,45 @@ export default async function handler(req, res) {
   if (!briefing || !Array.isArray(papers) || papers.length === 0) {
     return res.status(400).json({ error: 'briefing and a non-empty papers array are required' });
   }
+  if (!isIsoDate(runDate)) {
+    return res.status(400).json({ error: 'date must be YYYY-MM-DD' });
+  }
   const modelCfg = getModel(model);
   if (!modelCfg) return res.status(400).json({ error: `unknown model: ${model}` });
   const provider = providerKeyForModel(model);
   const auth = resolveRouteAuth({ password, provider });
   if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
 
+  const controller = new AbortController();
+  const onClose = () => {
+    if (!res.writableEnded) controller.abort();
+  };
+  res.on?.('close', onClose);
+
   try {
     // Sign-in problems surface before the discussion guide is paid for.
-    const credentials = await getNotebookCredentials();
+    const credentials = await getNotebookCredentials({ signal: controller.signal });
     const { files, checkError } = await buildBundleFiles({
       briefing,
       papers,
       profile,
       podcastDuration,
       podcastNotes,
-      date,
+      date: runDate,
       provider,
       model: modelCfg.apiId ?? model,
       apiKey: auth.apiKey,
       callMode: auth.callMode,
+      signal: controller.signal,
     });
-    const title = `Aparture briefing, ${date}`;
-    const sources = await fillNotebook(createNotebookClient(credentials), {
-      title,
-      files: Object.fromEntries(Object.entries(files).filter(([name]) => !NOT_SOURCES.has(name))),
-    });
+    const title = `Aparture briefing, ${runDate}`;
+    const sources = await fillNotebook(
+      createNotebookClient({ ...credentials, signal: controller.signal }),
+      {
+        title,
+        files: Object.fromEntries(Object.entries(files).filter(([name]) => !NOT_SOURCES.has(name))),
+      }
+    );
     return res.status(200).json({
       title,
       sources,
@@ -75,6 +89,7 @@ export default async function handler(req, res) {
       notebookOption: podcastLengthInfo(podcastDuration).notebookOption,
     });
   } catch (err) {
+    if (controller.signal.aborted) return undefined;
     if (err instanceof NotebookSetupError) {
       return res.status(400).json({ code: 'NOTEBOOK_SETUP', error: err.message });
     }
@@ -82,5 +97,7 @@ export default async function handler(req, res) {
     if (sendRefusalErrorResponse(res, err)) return undefined;
     if (sendProviderErrorResponse(res, err)) return undefined;
     return res.status(500).json({ error: err.message ?? 'sending to Gemini Notebook failed' });
+  } finally {
+    res.off?.('close', onClose);
   }
 }
