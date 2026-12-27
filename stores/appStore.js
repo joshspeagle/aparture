@@ -20,6 +20,7 @@ export const initialState = () => ({
     done: null, // { briefingId, message }: what the last work came to
     sent: null, // { briefingId, ...result }: the last notebook filled
   },
+  podcastController: null,
 });
 
 export const useAppStore = create((set) => ({

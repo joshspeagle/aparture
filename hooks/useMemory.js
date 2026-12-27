@@ -37,6 +37,12 @@ export function useMemory() {
         return answer;
       } catch (err) {
         setError(err.message);
+        if (err.status === 409) {
+          getJson('/api/memory', password).then(
+            (fresh) => setMemory(fresh.memory),
+            () => {}
+          );
+        }
         return null;
       } finally {
         setIsBusy(false);

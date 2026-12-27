@@ -126,7 +126,12 @@ export default async function handler(req, res) {
     const done = isGet ? {} : await withFolderLock(() => ACTIONS[action](dir, input));
     return res.status(200).json({ memory: await describe(dir), ...done });
   } catch (err) {
-    if (err instanceof MemoryFolderError) return res.status(409).json({ error: err.message });
+    if (err instanceof MemoryFolderError) {
+      const fresh = !isGet ? await describe(dir).catch(() => null) : null;
+      return res
+        .status(409)
+        .json(fresh ? { error: err.message, memory: fresh } : { error: err.message });
+    }
     console.error(`[memory ${action ?? 'GET'}] failed:`, err);
     return res.status(500).json({ error: err.message });
   }

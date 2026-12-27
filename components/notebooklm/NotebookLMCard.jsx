@@ -1,4 +1,5 @@
 import { Download, FileAudio, Loader2, Send } from 'lucide-react';
+import Alert from '../ui/Alert.jsx';
 import Card from '../ui/Card.jsx';
 import Button from '../ui/Button.jsx';
 import Select from '../ui/Select.jsx';
@@ -22,11 +23,8 @@ function PodcastProgress({ podcast }) {
       <p className="podcast-progress" role="status">
         {podcast.busy && <Loader2 className="w-4 h-4 animate-spin" />} {podcast.status}
       </p>
-      {podcast.error && (
-        <p className="podcast-warning" role="alert">
-          {podcast.error}
-        </p>
-      )}
+      <Alert>{podcast.error}</Alert>
+      {podcast.busy && podcast.cancel && <Button onClick={podcast.cancel}>Cancel</Button>}
     </>
   );
 }

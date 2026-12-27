@@ -61,8 +61,9 @@ const themeButtonStyle = (pressed) => ({
   lineHeight: 1,
 });
 
-function ThemeToggle() {
-  const { resolvedTheme, setTheme } = useTheme();
+function ThemeToggle({ themeState }) {
+  const fallback = useTheme();
+  const { resolvedTheme, setTheme } = themeState ?? fallback;
   const isLight = resolvedTheme === 'light';
 
   return (
@@ -104,6 +105,7 @@ export default function Sidebar({
   // has no effect — shell.css only styles it inside the mobile media query.
   mobileOpen = false,
   onMobileClose,
+  themeState,
 }) {
   const navRef = useRef(null);
 
@@ -163,7 +165,7 @@ export default function Sidebar({
           justifyContent: 'flex-end',
         }}
       >
-        <ThemeToggle />
+        <ThemeToggle themeState={themeState} />
       </div>
     </nav>
   );

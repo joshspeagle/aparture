@@ -38,7 +38,9 @@ function FullReads({ value, onSave, disabled }) {
   const [typed, setTyped] = useState(null);
   const leave = () => {
     const number = Math.round(Number(typed));
-    if (typed !== null && number > 0 && number !== value) onSave(number);
+    if (typed !== null && Number.isSafeInteger(number) && number > 0 && number !== value) {
+      onSave(number);
+    }
     setTyped(null);
   };
   return (

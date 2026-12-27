@@ -296,7 +296,9 @@ describe('making an episode', () => {
     });
     await waitFor(() => expect(sent('/api/podcast-script')).toHaveLength(1));
     expect(screen.getByRole('status')).toHaveTextContent('Planning the episode');
-    for (const b of screen.getAllByRole('button')) expect(b).toBeDisabled();
+    for (const b of screen.getAllByRole('button').filter((el) => el.textContent !== 'Cancel')) {
+      expect(b).toBeDisabled();
+    }
     finish(json({ error: 'stopped' }, 400));
     await screen.findByRole('alert');
     expect(sent('/api/podcast-script')).toHaveLength(1);

@@ -22,9 +22,7 @@ export default function App({ Component, pageProps }) {
           never match it. The name goes on :root, because the token that uses it is
           declared there. */}
       <style>{`:root { --font-sans: ${inter.style.fontFamily}; }`}</style>
-      <main>
-        <Component {...pageProps} />
-      </main>
+      <Component {...pageProps} />
     </>
   );
 }

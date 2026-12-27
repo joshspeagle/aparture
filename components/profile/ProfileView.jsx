@@ -25,7 +25,7 @@ function FileEditor({ file, label, saved, rows, disabled, onSave }) {
   const change = (next) => {
     setIsSaved(false);
     // The text that the reader started from, which another program can change meanwhile.
-    setDraft(file, { text: next, before: draft?.before ?? saved });
+    setDraft(file, { ...draft, text: next, before: draft?.before ?? saved, isPicked: false });
   };
   const save = async () => {
     const isDone = await onSave({ file, text, before: draft?.before ?? saved });
@@ -64,17 +64,21 @@ function FileEditor({ file, label, saved, rows, disabled, onSave }) {
 function EarlierProfiles({ history, readEarlier, onPick, isEditing, isBusy }) {
   const [inBrowser] = useState(() => readOldBrowserData()?.profiles ?? []);
   const [picked, setPicked] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
   if (history.length + inBrowser.length === 0) return null;
-  const disabled = isBusy || isEditing; // It would replace what the reader has typed.
+  const disabled = isBusy || isEditing || isLoading; // It would replace what the reader has typed.
 
   const open = async () => {
     setError(null);
+    setIsLoading(true);
     const [kind, name] = [picked.slice(0, 1), picked.slice(1)];
     try {
       onPick(kind === 'f' ? await readEarlier(name) : inBrowser[name].text);
     } catch (err) {
       setError(err.message);
+    } finally {
+      setIsLoading(false);
     }
   };
   return (
@@ -112,7 +116,7 @@ export default function ProfileView() {
   const { memory, error, isBusy, act, readEarlier } = useMemory();
   const draft = useAppStore((s) => s.drafts['profile.md']);
   const setDraft = useAppStore((s) => s.setDraft);
-  const [template, setTemplate] = useState(null);
+  const templateCategories = draft?.templateCategories ?? null;
 
   if (!memory) {
     return (
@@ -122,13 +126,18 @@ export default function ProfileView() {
     );
   }
   // `isPicked` marks a text that the reader has not changed, so that another can replace it.
-  const fill = (text) =>
-    setDraft('profile.md', { text, before: draft?.before ?? memory.profile, isPicked: true });
+  const fill = (text, categories = null) =>
+    setDraft('profile.md', {
+      text,
+      before: draft?.before ?? memory.profile,
+      isPicked: true,
+      ...(categories ? { templateCategories: categories } : {}),
+    });
   const saveProfile = async (body) => {
     if (!(await act({ action: 'save', ...body }))) return false;
     // A template comes with the categories of its field.
-    if (template && memory.settings.categories.length === 0) {
-      await act({ action: 'settings', categories: template.categories });
+    if (templateCategories && memory.settings.categories.length === 0) {
+      await act({ action: 'settings', categories: templateCategories });
     }
     return true; // The profile is saved, whatever became of the categories.
   };
@@ -143,16 +152,11 @@ export default function ProfileView() {
           an earlier version is kept each time you save.
         </p>
         {!memory.profile.trim() && !draft && (
-          <StarterTemplates
-            onPick={(picked) => {
-              setTemplate(picked);
-              fill(picked.profileText);
-            }}
-          />
+          <StarterTemplates onPick={(picked) => fill(picked.profileText, picked.categories)} />
         )}
-        {template && draft && memory.settings.categories.length === 0 && (
+        {templateCategories && draft && memory.settings.categories.length === 0 && (
           <p style={quietStyle}>
-            Saving also sets your arXiv categories to {template.categories.join(', ')}. You can
+            Saving also sets your arXiv categories to {templateCategories.join(', ')}. You can
             change them in Settings.
           </p>
         )}
