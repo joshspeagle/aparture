@@ -1,10 +1,11 @@
 // Getting the texts of papers and having notes written on them.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { openArxivPages } from '../../../lib/daily/arxivPages.js';
 import { readPapers, readsWithin, savePaperTexts } from '../../../lib/daily/read.js';
+import { ensureDomParser } from '../../../lib/headless/runtime.js';
 
 vi.mock('../../../lib/arxiv/pdfText.js', () => ({
   MIN_PDF_TEXT_CHARS: 1000,
@@ -24,6 +25,7 @@ const papers = [1, 2, 3].map((n) => ({
 }));
 
 let folder;
+beforeAll(() => ensureDomParser(), 20_000);
 beforeEach(() => (folder = fs.mkdtempSync(path.join(os.tmpdir(), 'read-'))));
 afterEach(() => {
   fs.rmSync(folder, { recursive: true, force: true });

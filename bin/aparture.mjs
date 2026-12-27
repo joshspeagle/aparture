@@ -73,7 +73,9 @@ async function runToday(command, flags, work) {
     if (flags[name] === '') throw new Error(`${command}: --${name} needs a folder`);
   }
   const limit = Number(flags.limit ?? 5);
-  if (!(limit > 0)) throw new Error(`${command}: --limit is an amount in US dollars, such as 5`);
+  if (!(Number.isFinite(limit) && limit > 0)) {
+    throw new Error(`${command}: --limit is an amount in US dollars, such as 5`);
+  }
   const now = new Date(flags.now ?? Date.now());
   if (Number.isNaN(now.getTime())) {
     throw new Error(`${command}: --now is a time, such as 2026-12-22T12:00:00Z`);
