@@ -4,7 +4,7 @@ This file provides architectural guidance and operational invariants for coding 
 
 Aparture uses a researcher's memory of their own research and reading to find the day's most relevant arXiv papers and write a good briefing about them. Every design decision supports that memory, which is plain text under the user's control, checks of quotes, numbers, and claims before the briefing is shown, and the user's control over their spending and their API keys.
 
-Aparture is a Next.js application and a command line that share one daily run (`lib/daily/`), and an agent skill (`.claude/skills/aparture/`) that follows the same rules with its own scripts. All three keep the profile, the rules, the settings, the reactions, and the past runs in one memory folder. The steps of a run and the design principles are in `docs/concepts/run.md`. Product positioning is in `POSITIONING.md`, where §9 defines the voice rules for all user-facing prose. User documentation is built from `docs/` and published at [joshspeagle.github.io/aparture](https://joshspeagle.github.io/aparture/).
+Aparture is a Next.js application and a command line that share one daily run (`lib/daily/`), and an agent skill (`.claude/skills/aparture/`) that follows the same rules with its own scripts. All three keep the profile, the rules, the settings, the reactions, and the past runs in one memory folder. The steps of a run are in `docs/concepts/run.md`. Product positioning and design principles are in `POSITIONING.md`, where §9 defines the voice rules for all user-facing prose. User documentation is built from `docs/` and published at [joshspeagle.github.io/aparture](https://joshspeagle.github.io/aparture/).
 
 ## Commands and checks
 
@@ -34,7 +34,7 @@ Violating any of the following invariants causes corrupted output, unexpected AP
    - Google's `MAX_TOKENS` finish reason indicates output truncation, whereas only reasons in `GOOGLE_REFUSAL_FINISH_REASONS` count as refusals (checked outside the `expectStructured` branch).
 6. **Accurate model billing:** Every model route opens `openModelRequest(res)` (`lib/llm/modelRequest.js`) and makes its calls and replies through it, so that each reply, errors included, carries `usage` with one entry per billed call. The daily run calls such a route in its own process (`lib/daily/askModel.js`) and saves the entries in the run's `usage.json`. The entries stay apart because the price depends on each call's model and prompt size (`lib/analyzer/costEstimate.js`). The tokens of the plan that `generate-notebooklm.js` and `send-to-notebook.js` write and check are not counted. `podcast-speech.js` finishes a call after the client disconnects, because the audio is kept for the next request, and an episode's tokens and spoken characters are saved with the episode (`textUsage`, `speechUsage`).
 7. **The spending limit holds before a call:** `openModels` in `askModel.js` refuses a call whose highest cost (its prompt plus the `replyTokens` allowance) could pass the run's limit, and counts what the run spent before a stop. A new model call in the run goes through its `ask`, with an allowance that fits the reply.
-8. **One AbortSignal per run:** `withRunLock` (`lib/daily/files.js`) gives a run its `signal`, which fires when the file `stop` appears in the run's folder. Every fetch, wait, and model call takes it (`lib/abort.js`). In the app, `openModelRequest` aborts its `signal` when the client disconnects, so a queued model call does not start and the connection of a running call is closed. The provider may bill that call.
+8. **One AbortSignal per run:** `withRunLock` (`lib/daily/files.js`) gives a run its `signal`, which fires when the file `stop` appears in the run's folder. Every fetch, wait, and sleep takes it (`lib/abort.js`), and queued model calls do not start after `stop`; in-flight daily-run model calls finish so paid replies are saved (`lib/daily/askModel.js`, `lib/daily/runs.js`). In the app, `openModelRequest` aborts its `signal` when the client disconnects, so a queued model call does not start and the connection of a running call is closed. The provider may bill that call.
 9. **Finished steps are never paid for twice:** Every step of a run writes its result into the run's folder before the next one starts, and a run that goes on reads it from there. The memory folder gets the run only after its page is built (`saveRun`), so the next run fetches the papers of an unfinished run again.
 10. **Test-only fixture mode:** Client-supplied fixture mode (`lib/llm/resolveCallModelMode.js`) is honored exclusively when `NODE_ENV === 'test'`. The automated test suite makes zero live LLM calls.
 11. **arXiv request hygiene** (`lib/arxiv/`):
@@ -58,7 +58,6 @@ Violating any of the following invariants causes corrupted output, unexpected AP
 - `bin/aparture.mjs`: The commands `choose` and `brief`.
 - `prompts/`: The templates of the prompts that the app alone uses. The rules in them come from the skill's `rules/` and `podcast/`.
 - `.claude/skills/aparture/` and `tests/skill/`: The agent skill and its Python tests. The skill uses no other code of the repository.
-- `audits/`: Point-in-time audit reports, which describe the code as it was then.
 - `reports/`, `aparture-memory/`, and `temp/`: Gitignored runtime directories resolved relative to `process.cwd()` at the repository root.
 
 ### The daily run
@@ -104,8 +103,8 @@ The browser keeps only the password (`aparture-password`), the theme (`aparture-
 
 ### Authentication pattern
 
-- All LLM routes and `validate-setup` accept either a client-supplied `apiKey` (the Phase 2 desktop path) or `password` (verified against `ACCESS_PASSWORD` and exchanged for the server's environment key). They share `lib/llm/resolveRouteAuth.js`, where `checkRoutePassword` checks the password alone and `resolveRouteAuth` executes the full authentication and fixture-mode resolution ladder. `podcast-script`, `podcast-speech`, and `send-to-notebook` accept only the password, because they save to this computer or act in the user's Google account.
-- The arXiv proxy routes read `password` from the request body. The `daily`, `memory`, and `episodes` routes read `password` from the request body, and on `GET` from the percent-encoded `x-aparture-password` header (`lib/auth/passwordHeader.js`).
+- All LLM routes and `validate-setup` accept either a client-supplied `apiKey` (for direct API-key callers) or `password` (verified against `ACCESS_PASSWORD` and exchanged for the server's environment key). They share `lib/llm/resolveRouteAuth.js`, where `checkRoutePassword` checks the password alone and `resolveRouteAuth` executes the full authentication and fixture-mode resolution ladder. `podcast-script`, `podcast-speech`, and `send-to-notebook` accept only the password, because they save to this computer or act in the user's Google account.
+- The arXiv proxy routes read `password` from the request body. The `daily`, `memory`, and `episodes` routes read `password` from the request body, and on `GET` from the percent-encoded `x-aparture-password` header (`lib/auth/passwordHeader.js`); `named-models` is `GET`-only and reads the same header.
 - `checkAccessPassword` fails closed when `ACCESS_PASSWORD` is unset and compares strings in constant time. It allows ten wrong passwords at once and one more each second, and refuses every password beyond that rate. Keep it synchronous, because a caller that forgets to await a promise would accept any password.
 - `proxy.js` (the Next.js 16 name for middleware) runs before every route under `pages/api/` and applies `lib/auth/requestSource.js`. It answers 403 when `Sec-Fetch-Site` or `Origin` shows a page on another site, and 415 when a POST, PUT, or PATCH body is not `application/json`. Requests without either header, such as scripts, continue to the password check. Next.js buffers each request body for `proxy.js`, so `experimental.proxyClientMaxBodySize` in `next.config.mjs` must be at least the largest `sizeLimit` of any route.
 
@@ -200,10 +199,10 @@ Follow these harmony rules whenever editing a prompt:
 
 - All user-facing prose (documentation, UI strings, and prompts) follows `POSITIONING.md` §9 and the Synergistic Prose Register.
 - Code comments explain why a design choice or invariant holds, omitting temporary plan labels, dates, or references to gitignored scratch files.
-- The term `"Phase 2"` refers exclusively to the planned Electron desktop packaging below (note that `resolveRouteAuth.js` uses `"Phase 1"` and `"Phase 2"` internally for its two authentication steps).
+- Note that `resolveRouteAuth.js` uses `"Phase 1"` and `"Phase 2"` internally for its two authentication steps.
 - The documentation speaks to a user of any provider and any product that reads skills. Put steps that differ side by side, and check each against that product's own documentation. Remarks on what was tested, on a session, or on the writing itself belong in issues and pull requests.
 - Documentation headings never contain em-dashes because VitePress preserves them in URL slugs.
-- `CLAUDE.md` is maintained by hand, and `next.config.mjs` sets `agentRules: false` so `next dev` does not append auto-generated blocks to this file.
+- `CLAUDE.md` is maintained by hand, and `next.config.mjs` sets `agentRules` and `experimental.agentUpgrade` to `false` so `next dev` does not append auto-generated blocks to this file.
 - `docs/superpowers/` is gitignored and local-only; all required architectural and user documentation belongs in `CLAUDE.md` or `docs/`.
 
 ## Docs upkeep
@@ -232,7 +231,3 @@ Follow these harmony rules whenever editing a prompt:
 | `.claude/skills/aparture/*` | the skill's other files that describe the change; `start/skill.md`, `use/memory.md` |
 
 The pictures of the app in `docs/public/shots/` show the Daily briefing, Profile, and Settings pages and the podcast card. Take them again after a visible change (`CONTRIBUTING.md`). Some diagrams take numbers from the example briefing and `utils/models.js` when the site is built, and the words in all of them are written in `docs/.vitepress/theme/figures/`.
-
-## Phase 2
-
-Phase 2 is the planned desktop packaging as an Electron application with runtime state under `~/aparture/` (`reports/` via `APARTURE_REPORTS_DIR`, and the memory folder via `APARTURE_MEMORY_DIR`), API keys stored in the OS keychain and passed via the `apiKey` request field, a first-run setup wizard, a built-in daily scheduler, and native platform installers. This transition is supported by the two folder settings and dual `apiKey`/`password` route authentication.

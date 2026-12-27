@@ -48,7 +48,7 @@ Keep the folder private, because it holds your reading history and your comments
 - **arXiv:** It gets requests for lists and papers, and none of your files.
 - **Podcast services:** They get the files or the script of an [episode that you ask for](/use/podcast).
 
-Aparture has no server of its own and collects no usage data. Next.js, the framework of the app, sends its makers anonymous data about its commands, and `npx next telemetry disable` turns this off. A briefing page loads KaTeX from `cdnjs.cloudflare.com` to draw formulas.
+Aparture has no server of its own and collects no usage data. Next.js, the framework of the app, sends its makers anonymous data about its commands, and `npx next telemetry disable` turns this off. A briefing page loads fonts from `fonts.googleapis.com` (which serves font files from `fonts.gstatic.com`) and KaTeX from `cdnjs.cloudflare.com` to draw formulas.
 
 ## Share it between the skill and the app {#share}
 

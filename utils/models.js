@@ -243,9 +243,8 @@ const MODELS = [
   },
 ];
 
-// The model that each step of a run takes by default, by provider. The writing model
-// also writes the podcast. Checking takes another model than the writer's where the
-// provider has one, because it finds more.
+// Default model assigned to each daily-run step by provider. The writing model
+// also writes the podcast; Anthropic uses a separate checking model.
 const STAGE_MODELS = {
   Google: {
     grading: 'gemini-helium',

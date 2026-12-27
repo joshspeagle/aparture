@@ -69,6 +69,7 @@ class Memory:
     """
 
     def __init__(self, records: Iterable[Mapping]) -> None:
+        """Build an IDF-weighted bag-of-words index over earlier paper records."""
         self.records = list(records)
         bags = [counts(record) for record in self.records]
         seen: collections.Counter = collections.Counter()

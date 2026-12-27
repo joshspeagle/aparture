@@ -21,7 +21,7 @@ The model gets your profile, the briefing, and the notes on its papers for each 
 
 A script then checks that every paper belongs to the briefing and that a voice can read the text. One more call compares every claim with the abstracts and notes, because a listener cannot see a source.
 
-If the check finds no unsupported claim and the length is right, Aparture voices the script at once. Claims that the check could not settle are listed with the transcript. In every other case, including a failed edit or check, the script stays on the card. If no version passes the script's checks, the card shows an error, and you start again. Read it, then click <span class="ui-action">Voice this script</span> or make a new one.
+If the check finds no unsupported claim and the length is right, Aparture voices the script at once. Claims that the check could not settle are listed with the transcript. In every other case, including a failed edit or check, the script stays on the card. Read it, then click <span class="ui-action">Voice this script</span> or make a new one. If no version passes the script's checks, the card shows an error, and you start again.
 
 ## Voices {#voices}
 

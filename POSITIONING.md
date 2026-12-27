@@ -14,8 +14,8 @@ arXiv logged 32,040 new papers in June 2026, setting a monthly submission record
 
 ## 2. User
 
-- **Lead user:** A PhD student or postdoc in a fast-moving subfield who needs high recall on a focused research agenda and monitors daily listings to stay current. Onboarding, starter templates, and the tutorial target this workflow.
-- **Secondary user:** A senior researcher spanning several archives (`cs`, `stat`, `astro-ph`) who needs cross-disciplinary breadth with calibrated selectivity and has limited time for manual triage. The architecture was built for this workflow, and the documentation covers multi-archive monitoring as the advanced path.
+- **Lead user:** A PhD student or postdoc in a fast-moving subfield who needs high recall on a focused research agenda and monitors daily listings to stay current. Onboarding, starter templates, and the quick-start guides target this workflow.
+- **Secondary user:** A senior researcher spanning several archives (`cs`, `stat`, `astro-ph`) who needs cross-disciplinary breadth with calibrated selectivity and has limited time for manual triage. The architecture supports multi-archive monitoring using the same plain-text profile and category selection.
 - **Out of scope for now:** Research groups seeking a shared multi-user digest. Each Aparture instance serves a single researcher.
 
 Both user groups currently rely on a combination of arXiv email alerts, Scholar Inbox, social media, and group chat.
@@ -23,7 +23,7 @@ Both user groups currently rely on a combination of arXiv email alerts, Scholar 
 ## 3. Alternatives, and where each stops short
 
 - **Free ranked feeds** (Scholar Inbox, Semantic Scholar research feeds, alphaXiv): These services rank the day's papers effectively and free of charge at scale, but they return a list of individual papers and learn preferences through black-box embeddings that users cannot inspect or edit directly.
-- **Query tools** (Elicit, Undermind, Consensus): These tools synthesize across papers in response to a specific question for \$10–45/month, treating ongoing monitoring as a secondary feature rather than watching a field continuously.
+- **Query tools** (Elicit, Undermind, Consensus): These tools synthesize across papers in response to a specific question for \$10–45/month, treating ongoing monitoring as a secondary feature.
 - **DIY digest scripts** (zotero-arxiv-daily at ~5.7k stars, ChatPaper, ArxivDigest): These free, self-hosted, bring-your-own-key scripts generate independent per-paper summaries without cross-paper synthesis, citation verification, or an iterative feedback loop.
 - **Platform assistants** (ChatGPT Pulse, Gemini scheduled actions): These general-purpose assistants deliver proactive morning briefings, but their sourcing is opaque, citations are unverified, runs are non-reproducible, and arXiv integration is shallow.
 
@@ -34,7 +34,7 @@ A July 2026 market review identified the core differentiators that separate Apar
 **Confirmed differentiators:**
 
 1. **One editorial briefing per run over a personalized paper set.** Existing ranked feeds output individual items, query tools synthesize per question, and Paper Digest's daily review aggregates by general impact score. Aparture writes a single thematic argument driven by the reader's written profile.
-2. **Validation before display.** Every cited arXiv ID is checked against the input set, and per-paper factual claims are audited against the papers' notes and abstracts before the briefing is shown. Hallucinated citations remain a central failure mode across LLM tooling (with 15–20% fabrication rates reported on citation tasks even for frontier models), so deterministic and model-backed verification is essential.
+2. **Validation before display.** Every cited arXiv ID is checked against the input set, and per-paper factual claims are audited against the papers' notes and abstracts before the briefing is shown. Citation fabrication remains a recurring failure mode across LLM tooling, so deterministic and model-backed verification sits in the critical path.
 3. **Legible personalization that evolves.** The research profile is a plain-text document written by the user, and feedback turns into concrete proposed edits that the user reviews and approves. Because the profile accumulates learned preferences in human-readable prose, the user can read, edit, and carry that memory forward across models and sessions.
 
 **Baseline capabilities (table stakes):** Personalized daily ranking (Scholar Inbox and peers), plain-English criteria driving LLM scoring (introduced in open-source scripts in 2023 and used by Elicit and Undermind), full-PDF LLM reading, per-paper summaries, and self-hosted bring-your-own-key digests.
@@ -69,9 +69,9 @@ Aparture does not aim to provide hosted multi-user accounts, reference managemen
 
 ## 8. Risks
 
-- **Uncertain willingness to pay for daily triage:** Researchers pay for literature search and systematic review automation, while daily monitoring is typically free. Aparture addresses this by running as a free, self-hosted, bring-your-own-key application, though the initial setup effort still competes with instant web signups such as Scholar Inbox.
+- **Uncertain willingness to pay for daily triage:** Researchers pay for literature search and systematic review automation, while daily monitoring is typically free. Aparture addresses this by running as a free agent skill under an existing AI subscription, or as a free self-hosted app with provider API keys or local models, though initial setup still competes with instant web signups such as Scholar Inbox.
 - **Trust fragility:** A single fabricated briefing can end a user's reliance on the tool permanently, which is why citation and claim validation sits in the critical path before display.
-- **Cumulative PDF token costs:** Daily full-PDF analysis can exceed the monthly price of a commercial subscription if left unbounded. Frugal default models, cross-run deduplication, a cap on full reads, and a spending limit for each run keep the cost predictable.
+- **Cumulative full-text token costs:** Daily full-text reading (from arXiv HTML with PDF fallback) can exceed the monthly price of a commercial subscription if left unbounded. Cross-run deduplication, optional lower-cost or local models per step, a cap on full reads, and a spending limit for each run keep the cost predictable.
 - **Low proprietary moat:** Free incumbents can add synthesis layers, and platform assistants already ship scheduled briefings. Aparture's durable advantage lies in verified citations, inspectable plain-text personalization, and a reproducible local pipeline.
 - **Model lifecycle churn:** Provider model deprecations break daily tools unless the model registry stays current (an internal audit caught a retired model ID returning 404 responses).
 

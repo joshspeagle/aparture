@@ -1,3 +1,7 @@
+// API route for listing daily runs and briefings, reading a briefing page or
+// podcast input, starting or stopping runs, and saving page reactions.
+// Authenticates via password (x-aparture-password header on GET, body on POST).
+
 import { checkAccessPassword } from '../../lib/auth/checkAccessPassword.js';
 import { decodePasswordHeader } from '../../lib/auth/passwordHeader.js';
 import { chooseModels } from '../../lib/daily/askModel.js';

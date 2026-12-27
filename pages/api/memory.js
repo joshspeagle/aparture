@@ -1,3 +1,7 @@
+// API route for reading and updating the shared memory folder: profile.md,
+// learned.md, config.json settings, profile history, and legacy data import.
+// Authenticates via password (x-aparture-password header on GET, body on POST).
+
 import { checkAccessPassword } from '../../lib/auth/checkAccessPassword.js';
 import { decodePasswordHeader } from '../../lib/auth/passwordHeader.js';
 import { chooseModels } from '../../lib/daily/askModel.js';

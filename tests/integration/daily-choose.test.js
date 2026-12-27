@@ -207,4 +207,16 @@ describe('aparture choose', () => {
     expect(code).toBe(1);
     expect(stderr).toContain('--limit is an amount');
   }, 30_000);
+
+  it.each([
+    ['a mistyped flag', ['--limt', '2'], "Unknown option '--limt'"],
+    ['a flag of the other command', ['--spacing-ms', '5'], "Unknown option '--spacing-ms'"],
+    ['a flag without its value', ['--limit'], "'--limit <value>' argument missing"],
+    ['a stray word', ['2'], "Unexpected argument '2'"],
+  ])('does not start with %s', async (_, flags, message) => {
+    const { code, stderr } = await choose(...flags);
+    expect(code).toBe(2);
+    expect(stderr).toContain(message);
+    expect(fs.existsSync(path.join(dir, 'run'))).toBe(false);
+  });
 });
