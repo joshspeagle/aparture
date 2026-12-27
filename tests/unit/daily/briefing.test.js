@@ -1,6 +1,7 @@
 // What code settles, refuses and repairs in a briefing. The checks of quotes and
 // numbers themselves are compared with the skill's in tests/skill/test_app_checks.py.
 import { describe, expect, it, vi } from 'vitest';
+import { JSDOM } from 'jsdom';
 import {
   BRIEFING_SCHEMA,
   createChecker,
@@ -11,6 +12,7 @@ import {
   withChanges,
 } from '../../../lib/daily/briefing.js';
 import { buildPage, fillTemplate } from '../../../lib/daily/page.js';
+import { buildSavedPage } from '../../../lib/daily/savedPage.js';
 import { openWriter } from '../../../lib/daily/write.js';
 
 const SENTENCE = 'We measure a value of 72.7 for the 78 galaxies in our whole sample.';
@@ -446,6 +448,7 @@ describe('the page', () => {
     const closed = await build('http://arxiv.org/licenses/nonexclusive-distrib/1.0/', PNG);
     expect(closed.get).not.toHaveBeenCalled();
     expect(first(closed.data).figure).toEqual({
+      id: 'S1.F1',
       caption: 'c',
       label: 'Figure 1',
       href: `https://arxiv.org/html/${A}#S1.F1`,
@@ -468,5 +471,94 @@ describe('the page', () => {
 
   it('refuses a template without its markers', () => {
     expect(() => fillTemplate('<html></html>', {})).toThrow('lost its markers');
+  });
+
+  it('renders embedded CC images and linked non-CC figures in JSDOM', async () => {
+    const render = async (license, image) => {
+      const papers = new Map(material.papers);
+      papers.set(A, { ...papers.get(A), license });
+      const html = await buildPage(
+        tidy([paper(A, { text: 'Text.\n\n[[S1.F1]]', figure: { id: 'S1.F1', caption: 'c' } })]),
+        {
+          run: '2026-12-24',
+          day: { from: '2026-12-24', through: '2026-12-24', categories: ['stat.ME'] },
+          grades: new Map([[A, { fit: 8, strength: 6, reason: 'Core topic' }]]),
+          material: { ...material, papers },
+          get: vi.fn(async () => image),
+          log: () => {},
+        }
+      );
+      const { window } = new JSDOM(html, {
+        runScripts: 'dangerously',
+        url: 'https://example.test/',
+      });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return window.document;
+    };
+
+    const openDoc = await render('http://creativecommons.org/licenses/by/4.0/', PNG);
+    const openImg = openDoc.querySelector('figure.viz img');
+    expect(openImg?.getAttribute('src')).toMatch(/^data:image\/png;base64,/);
+
+    const closedDoc = await render('http://arxiv.org/licenses/nonexclusive-distrib/1.0/', PNG);
+    expect(closedDoc.querySelector('figure.viz img')).toBeNull();
+    expect(closedDoc.querySelector('figure.viz figcaption a')?.getAttribute('href')).toBe(
+      `https://arxiv.org/html/${A}#S1.F1`
+    );
+  });
+
+  it('strips untrusted figure data in saved briefing pages', async () => {
+    const html = await buildSavedPage({
+      run: { run: '2026-12-24', categories: ['stat.ME'], screened: 1 },
+      papers: new Map([
+        [
+          A,
+          {
+            id: A,
+            title: `Title of ${A}`,
+            authors: ['A. Author'],
+            read: true,
+            grades: { scale: 'fit-strength', fit: 8, strength: 6 },
+            reason: 'Core topic',
+          },
+        ],
+      ]),
+      readings: new Map([[A, { read: 'full', text: 'Notes.' }]]),
+      briefing: {
+        headline: 'H',
+        lede: 'L',
+        themes: [
+          {
+            title: 'T',
+            intro: 'I',
+            papers: [
+              {
+                id: A,
+                short: 'S',
+                pitch: 'P',
+                text: 'Text.\n\n[[S1.F1]]',
+                figure: {
+                  id: 'S1.F1',
+                  caption: 'Cap',
+                  label: 'Figure 1',
+                  data: 'https://evil.example/track.png',
+                  license: 'spoofed',
+                },
+              },
+            ],
+          },
+        ],
+        also: [],
+        missed: [],
+      },
+    });
+    const json = html.split('/* APARTURE-DATA-START */')[1].split('/* APARTURE-DATA-END */')[0];
+    const data = JSON.parse(json);
+    expect(first(data).figure).toEqual({
+      id: 'S1.F1',
+      caption: 'Cap',
+      label: 'Figure 1',
+      href: `https://arxiv.org/html/${A}#S1.F1`,
+    });
   });
 });

@@ -216,21 +216,48 @@ def save_json(path, value):
 # --- Requests to arXiv ------------------------------------------------------
 
 
+def _require_origin(url, allowed_origin, what="URL"):
+    """Raise ApartureError unless `url` matches the (scheme, netloc) `allowed_origin`."""
+    expected = (allowed_origin[0].lower(), allowed_origin[1].lower())
+    parsed = urllib.parse.urlsplit(url)
+    if (parsed.scheme.lower(), parsed.netloc.lower()) != expected:
+        raise ApartureError(f"Refused {what} outside {expected[0]}://{expected[1]}.")
+
+
+class _OriginRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Blocks redirects that leave the allowed (scheme, netloc) origin."""
+
+    def __init__(self, allowed_origin):
+        self.allowed_origin = allowed_origin
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urllib.parse.urljoin(req.full_url, newurl)
+        _require_origin(target, self.allowed_origin, what="redirect")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 class Client:
     """Sends one request at a time, with a pause before each repeat visit."""
 
     def __init__(self):
         self._last = None
 
-    def get(self, url, wait_s):
+    def get(self, url, wait_s, max_bytes=None, allowed_origin=None):
+        """Fetch a URL, optionally capping bytes read and verifying redirect origin."""
+        opener = urllib.request.urlopen
+        if allowed_origin is not None:
+            _require_origin(url, allowed_origin, what="URL")
+            opener = urllib.request.build_opener(_OriginRedirectHandler(allowed_origin)).open
         for attempt in range(RETRIES + 1):
             if self._last is not None:
                 time.sleep(max(0.0, self._last + wait_s - time.monotonic()))
             request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
             pause = 10 * 3**attempt
             try:
-                with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:
-                    return response.read()
+                with opener(request, timeout=TIMEOUT_S) as response:
+                    if allowed_origin is not None:
+                        _require_origin(response.geturl(), allowed_origin, what="redirect")
+                    return response.read(max_bytes + 1) if max_bytes is not None else response.read()
             except urllib.error.HTTPError as error:
                 if error.code == 404:
                     raise
@@ -1153,7 +1180,12 @@ def with_figure(client, paper, record, figures):
     if not wanted:
         return None
     if figures is None:  # The paper was read in a browser, so no file lists its figures.
-        return {**wanted, "href": f"https://arxiv.org/html/{paper['id']}#{wanted['id']}"}
+        return {
+            "id": wanted["id"],
+            "caption": wanted.get("caption", ""),
+            "label": wanted.get("label", "Figure"),
+            "href": f"https://arxiv.org/html/{paper['id']}#{wanted['id']}",
+        }
     found = next((f for f in figures if f["id"] == wanted["id"]), None)
     if found is None:
         raise ApartureError(f"{paper['id']} has no figure {wanted['id']} in its text file.")
@@ -1161,17 +1193,25 @@ def with_figure(client, paper, record, figures):
     # A page gives an image's address as 2612.00001v1/x1.png or as x1.png.
     base = "https://arxiv.org/html/" + ("" if found["src"].startswith(paper["id"]) else f"{paper['id']}/")
     result = {
+        "id": wanted["id"],
         "caption": wanted.get("caption", ""),
         "label": label.group() if label else "Figure",
         "href": f"https://arxiv.org/html/{paper['id']}#{wanted['id']}",
     }
     if reuse_allowed(record.get("license")):
+        image_url = urllib.parse.urljoin(base, found["src"])
         try:
-            image = client.get(urllib.parse.urljoin(base, found["src"]), PAGE_WAIT_S)
+            _require_origin(image_url, ("https", "arxiv.org"), what="figure URL")
+            image = client.get(
+                image_url,
+                PAGE_WAIT_S,
+                max_bytes=MAX_FIGURE_BYTES,
+                allowed_origin=("https", "arxiv.org"),
+            )
         except (ApartureError, urllib.error.HTTPError) as error:
             print(f"{paper['id']}: the figure could not be fetched, so the page links to it ({error}).")
             return result
-        kind = {b"\x89PN": "png", b"\xff\xd8\xff": "jpeg"}.get(image[:3])
+        kind = "png" if image.startswith(b"\x89PNG") else "jpeg" if image.startswith(b"\xff\xd8\xff") else None
         if kind and len(image) <= MAX_FIGURE_BYTES:
             result["data"] = f"data:image/{kind};base64,{base64.b64encode(image).decode()}"
             result["license"] = record["license"]

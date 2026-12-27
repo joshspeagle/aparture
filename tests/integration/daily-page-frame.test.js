@@ -22,6 +22,7 @@ const DATA = {
   lede: 'Opening.',
   themes: [],
   also: [line('2612.00001'), line('2612.00002'), line('2612.00003')],
+  question: null,
 };
 
 /** Opens the page in a frame, and collects what it tells the app. */
@@ -105,4 +106,69 @@ it('listens to nobody but the app around it', async () => {
   const { tell, find } = await openPage();
   await tell({ state: { '2612.00001': { star: '' } } }, null);
   expect(find('#send').hidden).toBe(true);
+});
+
+it('drops stale question answers when D.question is null and clears tray after unstar save', async () => {
+  const { heard, tell, find, settle } = await openPage();
+  await tell({
+    state: { question: { say: 'Yes' }, edit: { say: 'accept' } },
+  });
+  expect(find('.tray').hidden).toBe(true);
+
+  const star = find('[data-id="2612.00001"] [data-act="star"]');
+  star.click();
+  find('#send').click();
+  await settle();
+  await tell({ saved: true, words: 'Saved 1.' });
+  star.click();
+  find('#send').click();
+  await settle();
+  expect(heard.at(-1).text).toContain('unstar 1 (2612.00001)');
+  await tell({ saved: true, words: 'Saved.' });
+  expect(find('.tray').hidden).toBe(true);
+  expect(find('#said').textContent).toBe('Saved.');
+});
+
+it('keeps copy text before clearing tray and reveals tray for manual copy', async () => {
+  const data = {
+    ...DATA,
+    also: [{ ...line('2612.00001'), title: 'Contains /* APARTURE-DATA-END */ marker' }],
+  };
+  const { window } = new JSDOM(fillTemplate(TEMPLATE, data), {
+    runScripts: 'dangerously',
+    url: 'https://example.test/',
+  });
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  await settle();
+  expect(window.document.body.textContent).toContain('Contains /* APARTURE-DATA-END */ marker');
+
+  const copied = [];
+  Object.defineProperty(window.navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: (t) => (copied.push(t), Promise.resolve()) },
+  });
+  const star = window.document.querySelector('[data-id="2612.00001"] [data-act="star"]');
+  star.click();
+  window.document.querySelector('#copy').click();
+  await settle();
+  star.click();
+  window.document.querySelector('#copy').click();
+  await settle();
+  expect(copied[1]).toContain('unstar 1 (2612.00001)');
+  expect(window.document.querySelector('.tray').hidden).toBe(true);
+
+  // Manual copy fallback keeps tray visible when clipboard write rejects.
+  Object.defineProperty(window.navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: () => Promise.reject(new Error('denied')) },
+  });
+  star.click();
+  window.document.querySelector('#copy').click();
+  await settle();
+  star.click();
+  window.document.querySelector('#copy').click();
+  await settle();
+  expect(window.document.querySelector('.tray').hidden).toBe(false);
+  expect(window.document.querySelector('#text').hidden).toBe(false);
+  expect(window.document.querySelector('#text').value).toContain('unstar 1 (2612.00001)');
 });

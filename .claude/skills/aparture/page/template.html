@@ -319,7 +319,12 @@ addEventListener('error', (e) => {
   if (e.message && !p.querySelector('h1')) p.textContent = `This page could not be drawn: ${e.message}`;
 });
 {
-const D = JSON.parse(document.getElementById('data').textContent.replace(/\/\* APARTURE-DATA-(START|END) \*\//g, ''));
+const D = JSON.parse(
+  document
+    .getElementById('data')
+    .textContent.replace(/^\s*\/\* APARTURE-DATA-START \*\//, '')
+    .replace(/\/\* APARTURE-DATA-END \*\/\s*$/, '')
+);
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const abs = (id) => `https://arxiv.org/abs/${encodeURI(id)}`;
@@ -331,7 +336,7 @@ const ASIDE = { '{': '\uE000', '}': '\uE001', _: '\uE002' };
 const texBody = (t) => t
   .replace(/\\([{}_%#&])/g, (m, c) => ASIDE[c] ?? c)
   .replace(/\\(boldsymbol|bar|tilde|hat|Big|big|left|right)(?![a-zA-Z])/g, '').replace(/\\!/g, '').replace(/\\\|/g, '‖').replace(/\\q?quad/g, '  ')
-  .replace(/\\[td]?frac\s*(?:\{((?:[^{}]|\{[^{}]*\})*)\}|(\w))\s*(?:\{((?:[^{}]|\{[^{}]*\})*)\}|(\w))/g, (m, ...g) => { const [a, b] = [g[0] ?? g[1], g[2] ?? g[3]].map((x) => /^[^ ]$|^\\w+$/.test(x) ? x : `(${x})`); return `${a}/${b}`; })
+  .replace(/\\[td]?frac\s*(?:\{((?:[^{}]|\{[^{}]*\})*)\}|(\w))\s*(?:\{((?:[^{}]|\{[^{}]*\})*)\}|(\w))/g, (m, ...g) => { const [a, b] = [g[0] ?? g[1], g[2] ?? g[3]].map((x) => /^[^ ]$|^\w+$/.test(x) ? x : `(${x})`); return `${a}/${b}`; })
   .replace(/\\(?:mathrm|mathbf|mathcal|mathit|mathbb|textrm|text|textit|texttt|rm|operatorname)\s*\{([^{}]*)\}/g, '$1')
   .replace(/\\([a-zA-Z]+)/g, (m, w) => SYM[w] ?? (['rm', 'bf', 'it', 'mathcal', 'mathbb', 'mathbf'].includes(w) ? '' : ` ${w} `))
   .replace(/\\[,;:! ]/g, ' ').replace(/~/g, ' ')
@@ -347,12 +352,24 @@ const order = [...main, ...also, ...missed];
 const numberOf = new Map(order.map((p, i) => [p.id, i + 1]));
 
 // A small part of Markdown: paragraphs, lists, tables, quotes, small headings, bold, italic, links and math.
-const inline = (s) => String(s ?? '').split(/(\$[^$\n]+\$)/).map((part) => {
-  if (/^\$[^$\n]+\$$/.test(part)) return tex(part.slice(1, -1));
-  return esc(part.replace(/(^|[\s(\[])"/g, '$1\u201c').replace(/"/g, '\u201d').replace(/(^|[\s(\[])'/g, '$1\u2018').replace(/'/g, '\u2019'))
-    .replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+|[\w.\/-]+)\)/g, (m, t, to) => numberOf.has(to) ? `<a href="#p-${to}">${t}</a>` : `<a href="${/^https/.test(to) ? to : abs(to)}" target="_blank" rel="noopener">${t}</a>`)
-    .replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*\s][^*]*)\*/g, '<em>$1</em>');
-}).join('');
+const inline = (s) => {
+  const formatText = (raw) => raw.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*\s][^*]*)\*/g, '<em>$1</em>');
+  return String(s ?? '').split(/(\$[^$\n]+\$)/).map((part) => {
+    if (/^\$[^$\n]+\$$/.test(part)) return tex(part.slice(1, -1));
+    const escaped = esc(part.replace(/(^|[\s(\[])"/g, '$1\u201c').replace(/"/g, '\u201d').replace(/(^|[\s(\[])'/g, '$1\u2018').replace(/'/g, '\u2019'));
+    const out = [];
+    let last = 0;
+    for (const m of escaped.matchAll(/\[([^\]]+)\]\((https:\/\/[^)\s]+|[\w.\/-]+)\)/g)) {
+      out.push(formatText(escaped.slice(last, m.index)));
+      const [, t, to] = m;
+      const label = formatText(t);
+      out.push(numberOf.has(to) ? `<a href="#p-${to}">${label}</a>` : `<a href="${/^https/.test(to) ? to : abs(to)}" target="_blank" rel="noopener">${label}</a>`);
+      last = m.index + m[0].length;
+    }
+    out.push(formatText(escaped.slice(last)));
+    return out.join('');
+  }).join('');
+};
 const row = (line, tag) => `<tr>${line.replace(/^\||\|$/g, '').split('|').map((c) => `<${tag}>${inline(c.trim())}</${tag}>`).join('')}</tr>`;
 const text = (s, place = () => '') => String(s ?? '').trim().split(/\n\s*\n/).filter(Boolean).map((b) => {
   b = b.trim(); const lines = b.split('\n'), mark = b.match(/^\[\[([\w.-]+)\]\]$/);
@@ -433,8 +450,11 @@ let S = {};
 try { S = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch {}
 // An answer counts for the question that was on the page when it was given.
 const asked = { edit: D.edit && `${D.edit.find ? `replace "${D.edit.find}" with` : 'add'} "${D.edit.replace}"`, question: D.question && `${D.question.text} (${D.question.options.join(' / ')})` };
-for (const k of ['edit', 'question']) if (!S[k]?.say || S[k].to !== asked[k]) delete S[k];
-for (const p of order) if (p.read === 'full' && S[p.id]) delete S[p.id].read;
+const pruneState = () => {
+  for (const k of ['edit', 'question']) if (!asked[k] || !S[k]?.say || S[k].to !== asked[k]) delete S[k];
+  for (const p of order) if (p.read === 'full' && S[p.id]) delete S[p.id].read;
+};
+pruneState();
 // S.sent holds the stars and skips that went to the chat, so that taking one back is sent too.
 const words = () => {
   const lines = [];
@@ -444,14 +464,18 @@ const words = () => {
     if (was && !('star' in mine || 'skip' in mine)) lines.push(`un${was} ${numberOf.get(p.id)} (${p.id})`);
   }
   if (S.edit) lines.push(`${S.edit.say} the profile edit: ${S.edit.to}`);
-  if (S.question) lines.push(`answer to "${D.question.text}": ${S.question.say}`);
+  if (S.question && D.question) lines.push(`answer to "${D.question.text}": ${S.question.say}`);
   return lines.map((line) => line.replace(/\s*\n\s*/g, ' '));
 };
 const message = () => `My reactions to the aparture briefing of ${D.date}${D.run ? `, run ${D.run}` : ''}:\n${words().join('\n')}`;
 let keep = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 // The reader can change S while a message is on its way, so sent is what S held then.
 const markSent = (sent = S) => {
-  for (const p of order) for (const act of ['star', 'skip']) if (act in (sent[p.id] ?? {})) (S.sent ??= {})[p.id] = act;
+  for (const p of order) {
+    const active = ['star', 'skip'].find((act) => act in (sent[p.id] ?? {}));
+    if (active) (S.sent ??= {})[p.id] = active;
+    else if (S.sent) delete S.sent[p.id];
+  }
   keep();
 };
 const paint = (isEdit = true) => {
@@ -486,16 +510,18 @@ document.addEventListener('click', (e) => {
   } else if (ask) { const k = ask.dataset.ask; if (S[k]?.say === b.dataset.say) delete S[k]; else S[k] = { say: b.dataset.say, to: asked[k] }; paint(); }
 });
 $('#copy').addEventListener('click', () => {
+  const text = message();
   markSent();
-  const byHand = () => { const t = $('#text'); t.hidden = false; t.focus(); t.select(); $('#said').textContent = 'Copy the text below and paste it into the chat.'; };
-  try { navigator.clipboard.writeText(message()).then(() => { $('#said').textContent = 'Copied. Paste it into the chat.'; }, byHand); } catch { byHand(); }
+  paint(false);
+  const byHand = () => { const t = $('#text'); $('.tray').hidden = false; t.value = text; t.hidden = false; t.focus(); t.select(); $('#said').textContent = 'Copy the text below and paste it into the chat.'; };
+  try { navigator.clipboard.writeText(text).then(() => { $('#said').textContent = 'Copied. Paste it into the chat.'; }, byHand); } catch { byHand(); }
 });
 // In the web app, the page is in a frame without storage of its own. The app keeps S for it and saves the reactions.
 let inApp = false, saving;
 addEventListener('message', (e) => {
   if (parent === self || e.source !== parent || e.data?.aparture !== 'app') return;
-  if ('saved' in e.data) { if (e.data.saved) markSent(saving); $('#said').textContent = e.data.words; return; }
-  if (e.data.state) S = e.data.state;
+  if ('saved' in e.data) { if (e.data.saved) { markSent(saving); paint(false); } $('#said').textContent = e.data.words; return; }
+  if (e.data.state) { S = e.data.state; pruneState(); }
   if (inApp) { paint(false); return; } // Another tab changed S. Sending it back could undo a newer change there.
   inApp = true;
   keep = () => parent.postMessage({ aparture: 'state', state: S }, '*');
@@ -515,7 +541,7 @@ Promise.resolve(globalThis.claude?.use?.('room')).then(async (room) => {
   if ((await room?.canSendToClaudeSession?.()) !== 'available') return;
   const send = $('#send'), deliver = 'userActivation' in MessageEvent.prototype ? 'send' : 'stage';
   send.hidden = false;
-  send.onclick = () => { $('#said').textContent = ''; const sent = JSON.parse(JSON.stringify(S)); room.sendToClaudeSession({ text: message() }, { deliver }).then(() => { markSent(sent); $('#said').textContent = 'Check the chat.'; }, () => { $('#said').textContent = 'This may not have reached Claude. Copy it instead.'; }); };
+  send.onclick = () => { $('#said').textContent = ''; const sent = JSON.parse(JSON.stringify(S)); room.sendToClaudeSession({ text: message() }, { deliver }).then(() => { markSent(sent); paint(false); $('#said').textContent = 'Check the chat.'; }, () => { $('#said').textContent = 'This may not have reached Claude. Copy it instead.'; }); };
 }).catch(() => {});
 paint();
 }
