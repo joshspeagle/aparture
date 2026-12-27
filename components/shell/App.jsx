@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import { useSession } from '../../hooks/useSession.js';
+import { useTheme } from '../../hooks/useTheme.js';
 import DailyView from '../daily/DailyView.jsx';
 import ProfileView from '../profile/ProfileView.jsx';
 import SettingsView from '../settings/SettingsView.jsx';
@@ -12,6 +13,7 @@ import ViewErrorBoundary from './ViewErrorBoundary.jsx';
 
 export default function App() {
   const { password, isReady, login, logout } = useSession();
+  const themeState = useTheme();
   const [view, setView] = useState('daily');
   // The drawer of small screens. On larger ones its classes do nothing (shell.css).
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -32,6 +34,7 @@ export default function App() {
         onSelectView={openView}
         mobileOpen={isMenuOpen}
         onMobileClose={closeMenu}
+        themeState={themeState}
       />
       <main className="shell-main">
         <ViewErrorBoundary view={view}>

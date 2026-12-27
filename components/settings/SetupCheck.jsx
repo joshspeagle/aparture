@@ -11,30 +11,33 @@ export default function SetupCheck({ models }) {
   const password = useAppStore((s) => s.password);
   const [isChecking, setIsChecking] = useState(false);
   const [answer, setAnswer] = useState({});
+  const uniqueModels = [...new Set(Object.values(models).filter(Boolean))];
+  const modelsKey = [...uniqueModels].sort().join('\0');
+  const current = answer.key === modelsKey ? answer : {};
 
   const check = async () => {
     setIsChecking(true);
     // Steps with the same model get the same answer.
-    const slots = [...new Set(Object.values(models))].map((model) => ({ slot: model, model }));
+    const slots = uniqueModels.map((model) => ({ slot: model, model }));
     const next = await postJson('/api/validate-setup', password, { slots }).catch((err) => ({
       error: err.message,
     }));
-    setAnswer(next);
+    setAnswer({ key: modelsKey, ...next });
     setIsChecking(false);
   };
   return (
     <div>
-      <Button onClick={check} disabled={isChecking || Object.keys(models).length === 0}>
+      <Button onClick={check} disabled={isChecking || uniqueModels.length === 0}>
         {isChecking ? 'Checking…' : 'Check the keys and models, free'}
       </Button>
       <ul role="status" style={{ ...textStyle, listStyle: 'none', padding: 0 }}>
-        {answer.results?.map(({ model, ok, message }) => (
+        {current.results?.map(({ model, ok, message }) => (
           <li key={model} style={{ marginTop: 'var(--aparture-space-2)' }}>
             {ok ? '✓' : '✗'} {getModel(model)?.name ?? model}: {message}
           </li>
         ))}
       </ul>
-      <Alert>{answer.error}</Alert>
+      <Alert>{current.error}</Alert>
     </div>
   );
 }

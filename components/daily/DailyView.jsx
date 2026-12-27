@@ -64,7 +64,7 @@ function PaperChoice({ run, view, onRead, disabled }) {
   );
 }
 
-function CurrentRun({ run, view, onAct, onRead, isBusy }) {
+function CurrentRun({ run, view, onAct, onRead, isBusy, canStart }) {
   return (
     <Card style={cardStyle}>
       <p style={textStyle} role="status">
@@ -96,14 +96,14 @@ function CurrentRun({ run, view, onAct, onRead, isBusy }) {
         <Button
           variant="primary"
           onClick={() => onAct('start')}
-          disabled={isBusy}
+          disabled={isBusy || !canStart}
           style={{ marginTop: 'var(--aparture-space-3)' }}
         >
           Go on with this run
         </Button>
       )}
       {run.state === 'chosen' && (
-        <PaperChoice run={run} view={view} onRead={onRead} disabled={isBusy} />
+        <PaperChoice run={run} view={view} onRead={onRead} disabled={isBusy || !canStart} />
       )}
     </Card>
   );
@@ -162,27 +162,33 @@ function Missing({ what, onOpen }) {
 
 /** Starts a run of `aparture brief`, follows it, and shows every briefing in the memory folder. */
 export default function DailyView({ onOpenView }) {
-  const { runs, missing, error, act, view } = useDailyRuns();
+  const { runs, missing, error, clearError, act, view } = useDailyRuns();
   const [limit, setLimit] = useState(DEFAULT_LIMIT);
   const [latestOnly, setLatestOnly] = useState(false);
   const [wantsChoice, setWantsChoice] = useState(false);
-  const [isBusy, setIsBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState(null);
   const [open, setOpen] = useState(null);
-  // The list changes when a run finishes.
+  const isBusy = busyAction !== null;
+  const parsedLimit = Number(limit);
+  const canStart = Number.isFinite(parsedLimit) && parsedLimit > 0;
+  // The list loads once runs are read, and again only when a run finishes.
   const { briefings, error: listError } = useBriefings(
     view,
-    runs?.filter(({ state }) => state === 'finished').length
+    runs ? runs.filter(({ state }) => state === 'finished').length : null
   );
 
   if (open) {
-    const back = () => setOpen(null);
+    const back = () => {
+      clearError();
+      setOpen(null);
+    };
     return <DailyPage key={open} run={open} view={view} act={act} error={error} onBack={back} />;
   }
 
   const send = async (body) => {
-    setIsBusy(true);
-    await act({ limit: Number(limit), ...body });
-    setIsBusy(false);
+    setBusyAction(body.action);
+    await act({ limit: parsedLimit, ...body });
+    setBusyAction(null);
   };
   const active = runs?.find(isActive);
   // A finished run has covered the papers of the runs before it.
@@ -233,9 +239,9 @@ export default function DailyView({ onOpenView }) {
           onClick={() =>
             send({ action: 'start', command: wantsChoice ? 'choose' : 'brief', latestOnly })
           }
-          disabled={!runs || missing || active || isBusy || !(Number(limit) > 0)}
+          disabled={!runs || missing || active || isBusy || !canStart}
         >
-          {isBusy ? 'Starting…' : 'Start a run'}
+          {busyAction === 'start' ? 'Starting…' : 'Start a run'}
         </Button>
         <Alert>{error ?? listError}</Alert>
       </Card>
@@ -246,6 +252,7 @@ export default function DailyView({ onOpenView }) {
           run={run}
           view={view}
           isBusy={isBusy || Boolean(active && active !== run)}
+          canStart={canStart}
           onAct={(action) =>
             send({
               action,
@@ -258,7 +265,15 @@ export default function DailyView({ onOpenView }) {
         />
       ))}
 
-      {briefings.length > 0 && <Briefings briefings={briefings} onOpen={setOpen} />}
+      {briefings.length > 0 && (
+        <Briefings
+          briefings={briefings}
+          onOpen={(run) => {
+            clearError();
+            setOpen(run);
+          }}
+        />
+      )}
     </div>
   );
 }

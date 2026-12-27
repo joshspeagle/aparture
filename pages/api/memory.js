@@ -90,7 +90,7 @@ const ACTIONS = {
       need(isTexts(categories), 'categories');
       if (categories.length > 0) checkCategories(categories);
     }
-    if (fullReads !== undefined) need(Number.isInteger(fullReads) && fullReads > 0, 'a number');
+    if (fullReads !== undefined) need(Number.isSafeInteger(fullReads) && fullReads > 0, 'a number');
     if (models !== undefined) {
       if (
         !models ||
@@ -141,7 +141,12 @@ export default async function handler(req, res) {
     return res.status(200).json({ memory: await describe(dir), ...done });
   } catch (err) {
     if (err instanceof BadRequestError) return res.status(400).json({ error: err.message });
-    if (err instanceof MemoryFolderError) return res.status(409).json({ error: err.message });
+    if (err instanceof MemoryFolderError) {
+      const fresh = !isGet ? await describe(dir).catch(() => null) : null;
+      return res
+        .status(409)
+        .json(fresh ? { error: err.message, memory: fresh } : { error: err.message });
+    }
     console.error(`[memory ${action ?? 'GET'}] failed:`, err);
     return res.status(500).json({ error: err.message });
   }

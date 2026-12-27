@@ -91,7 +91,10 @@ describe('contrast (WCAG AA)', () => {
 
   it('dims no text with opacity', () => {
     const dimmed = sources.flatMap(([file, source]) =>
-      [...source.matchAll(/opacity: (0?\.\d+)/g)].map(([, value]) => [file, Number(value)])
+      [...source.matchAll(/opacity:\s*([^,}]+)/g)]
+        .map(([, expr]) => expr.trim())
+        .filter((expr) => !/^disabled\s*\?\s*0?\.5\s*:\s*1$/.test(expr) && /0?\.\d+/.test(expr))
+        .map((expr) => [file, expr])
     );
     expect(dimmed).toEqual([]);
   });

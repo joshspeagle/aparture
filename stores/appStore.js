@@ -9,7 +9,7 @@ export const initialState = () => ({
   isReady: false,
   /** Ids of the models named in .env.local, for the menus. */
   namedModels: [],
-  /** What the reader has typed and not saved yet, by file: `{ text, before, isPicked }`. */
+  /** What the reader has typed and not saved yet, by file: `{ text, before, isPicked, templateCategories? }`. */
   drafts: {},
   // Here and not in the card, so that leaving a briefing while its episode is being
   // made keeps the progress, and can't start a second one.
@@ -20,6 +20,7 @@ export const initialState = () => ({
     done: null, // { briefingId, message }: what the last work came to
     sent: null, // { briefingId, ...result }: the last notebook filled
   },
+  podcastController: null,
 });
 
 export const useAppStore = create((set) => ({

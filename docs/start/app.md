@@ -9,7 +9,7 @@ next:
 
 The app runs on your own computer and opens in your browser. It works with a model provider that you pay for each run, or with a [local model](/start/own-server). If you already use an AI product that accepts skills, [the skill](/start/skill) needs less setup and no API key.
 
-You need Git, about 1 GB of disk space, and Node.js 22 or later.
+You need Git, about 1 GB of disk space, and Node.js 22.22.2+ (or 24.15.0+, or 26+).
 
 ## 1. Install Node.js
 

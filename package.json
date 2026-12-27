@@ -2,7 +2,7 @@
   "name": "aparture",
   "version": "2.0.0",
   "engines": {
-    "node": ">=22"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "scripts": {
     "dev": "next dev -H 127.0.0.1",
@@ -21,11 +21,11 @@
     "prepare": "husky"
   },
   "lint-staged": {
-    "*.{js,jsx}": [
+    "*.{js,jsx,mjs}": [
       "eslint --fix",
       "prettier --write"
     ],
-    "*.{json,md}": [
+    "*.{json,md,css,vue,yml}": [
       "prettier --write"
     ]
   },
@@ -41,6 +41,7 @@
     "zustand": "^5.1.1"
   },
   "devDependencies": {
+    "@eslint/js": "^9.37.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",

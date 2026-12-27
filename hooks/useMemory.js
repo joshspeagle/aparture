@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getJson, postJson } from '../lib/requestJson.js';
 import { useAppStore } from '../stores/appStore.js';
 
@@ -15,8 +15,11 @@ export function useMemory() {
   const [memory, setMemory] = useState(null);
   const [error, setError] = useState(null);
   const [isBusy, setIsBusy] = useState(false);
+  const mountedRef = useRef(true);
+  const versionRef = useRef(0);
 
   useEffect(() => {
+    mountedRef.current = true;
     let isOver = false;
     getJson('/api/memory', password).then(
       (body) => !isOver && setMemory(body.memory),
@@ -24,22 +27,36 @@ export function useMemory() {
     );
     return () => {
       isOver = true;
+      mountedRef.current = false;
     };
   }, [password]);
 
   const act = useCallback(
     async (body) => {
+      const version = ++versionRef.current;
       setIsBusy(true);
       setError(null);
       try {
         const answer = await postJson('/api/memory', password, body);
-        setMemory(answer.memory);
+        if (mountedRef.current && version === versionRef.current) setMemory(answer.memory);
         return answer;
       } catch (err) {
-        setError(err.message);
+        if (mountedRef.current) setError(err.message);
+        if (err.status === 409) {
+          if (err.body?.memory) {
+            if (mountedRef.current && version === versionRef.current) setMemory(err.body.memory);
+          } else {
+            getJson('/api/memory', password).then(
+              (fresh) => {
+                if (mountedRef.current && version === versionRef.current) setMemory(fresh.memory);
+              },
+              () => {}
+            );
+          }
+        }
         return null;
       } finally {
-        setIsBusy(false);
+        if (mountedRef.current) setIsBusy(false);
       }
     },
     [password]

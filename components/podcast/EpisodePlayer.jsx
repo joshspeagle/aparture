@@ -5,6 +5,7 @@ import { episodeCost } from '../../lib/podcast/cost.js';
 import { loadEpisodeAudio } from '../../lib/podcast/episodeClient.js';
 import { useAppStore } from '../../stores/appStore.js';
 import { OWN_SERVICE_ID } from '../../utils/speechModels.js';
+import Alert from '../ui/Alert.jsx';
 import ScriptText from './ScriptText.jsx';
 
 const clock = (seconds) =>
@@ -46,7 +47,7 @@ function Player({ episode }) {
   const playFrom = (seconds) => {
     if (!player.current) return;
     player.current.currentTime = seconds;
-    player.current.play();
+    player.current.play()?.catch?.(() => {});
   };
 
   const cost = episodeCost(episode);
@@ -59,7 +60,7 @@ function Player({ episode }) {
           ` · about ${formatUsd(cost)}${episode.speechModel === OWN_SERVICE_ID ? ' for the script' : ''}`}{' '}
         · AI-generated voices
       </p>
-      {failed && <p role="alert">The recording could not be loaded.</p>}
+      {failed && <Alert>The recording could not be loaded.</Alert>}
       {url && (
         <>
           {/* The transcript below is the text alternative. */}
@@ -74,8 +75,8 @@ function Player({ episode }) {
         </>
       )}
       <ol className="podcast-chapters">
-        {episode.chapters.map((chapter) => (
-          <li key={chapter.start}>
+        {episode.chapters.map((chapter, i) => (
+          <li key={`${chapter.start}-${i}`}>
             <button
               type="button"
               disabled={!url}

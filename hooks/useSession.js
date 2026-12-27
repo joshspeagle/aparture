@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react';
 import { safeSetItem } from '../lib/persistence/safeStorage.js';
 import { getJson } from '../lib/requestJson.js';
-import { useAppStore } from '../stores/appStore.js';
+import { initialState, useAppStore } from '../stores/appStore.js';
 
 const PASSWORD_KEY = 'aparture-password';
 const OLD_STATE_KEY = 'arxivAnalyzerState'; // The app before 2026-12 kept it in there.
@@ -19,8 +19,9 @@ const readSaved = () => window.localStorage.getItem(PASSWORD_KEY) ?? readOldStat
 function save(password) {
   const { password: old, ...state } = readOldState();
   // Without room for it, the reader logs in again on the next visit.
-  if (safeSetItem(PASSWORD_KEY, password) && old)
-    window.localStorage.setItem(OLD_STATE_KEY, JSON.stringify(state));
+  if (safeSetItem(PASSWORD_KEY, password) && old) {
+    safeSetItem(OLD_STATE_KEY, JSON.stringify(state));
+  }
 }
 
 /**
@@ -43,7 +44,8 @@ export function useSession() {
 
   const logout = useCallback(() => {
     window.localStorage.removeItem(PASSWORD_KEY);
-    useAppStore.setState({ password: '' });
+    useAppStore.getState().podcastController?.abort();
+    useAppStore.setState({ ...initialState(), isReady: true });
   }, []);
 
   useEffect(() => {

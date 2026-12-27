@@ -30,13 +30,20 @@ const describeSaved = ({ added, notNew, unread, edit }) =>
 function Comment({ run, act }) {
   const [text, setText] = useState('');
   const [isSaved, setIsSaved] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const save = async (event) => {
     event.preventDefault();
+    if (isSaving) return;
+    setIsSaving(true);
     const words = text.replace(/\s+/g, ' ').trim();
     const start = `My reactions to the aparture briefing of ${run.slice(0, 10)}, run ${run}:`;
-    if (!(await act({ action: 'react', text: `${start}\nnote: ${words}` }))) return;
-    setText('');
-    setIsSaved(true);
+    try {
+      if (!(await act({ action: 'react', text: `${start}\nnote: ${words}` }))) return;
+      setText('');
+      setIsSaved(true);
+    } finally {
+      setIsSaving(false);
+    }
   };
   return (
     <form onSubmit={save} style={{ display: 'flex', gap: 'var(--aparture-space-2)', flex: 1 }}>
@@ -44,12 +51,13 @@ function Comment({ run, act }) {
         aria-label="Comment on this briefing"
         placeholder="Comment on this briefing"
         value={text}
+        disabled={isSaving}
         onChange={(e) => {
           setText(e.target.value);
           setIsSaved(false);
         }}
       />
-      <Button type="submit" disabled={!text.trim()}>
+      <Button type="submit" disabled={isSaving || !text.trim()}>
         Save
       </Button>
       <span role="status" style={{ ...quietStyle, margin: 0, alignSelf: 'center' }}>
@@ -72,6 +80,7 @@ function Podcast({ run, view }) {
 export default function DailyPage({ run, view, act, error, onBack }) {
   const frame = useRef(null);
   const hasSpoken = useRef(false);
+  const silentTimer = useRef(null);
   const [isSilent, setIsSilent] = useState(false);
   const [isKept, setIsKept] = useState(true);
   const [store] = useState(() => storeOf(run, setIsKept));
@@ -82,13 +91,15 @@ export default function DailyPage({ run, view, act, error, onBack }) {
   const { body, error: loadError } = useRunView(view, 'page', run);
 
   const tell = useCallback(
-    (message) => frame.current?.contentWindow.postMessage({ aparture: 'app', ...message }, '*'),
+    (message) => frame.current?.contentWindow?.postMessage({ aparture: 'app', ...message }, '*'),
     []
   );
 
   // Another tab with the same page changed it.
   useEffect(() => {
-    if (state === shown.current || fromFrame.has(state)) return;
+    if (state === shown.current || (state && typeof state === 'object' && fromFrame.has(state))) {
+      return;
+    }
     shown.current = state;
     tell({ state });
   }, [state, tell, fromFrame]);
@@ -96,20 +107,27 @@ export default function DailyPage({ run, view, act, error, onBack }) {
   useEffect(() => {
     const receive = async ({ source, data }) => {
       if (!frame.current || source !== frame.current.contentWindow) return;
+      if (!['page', 'state', 'reactions'].includes(data?.aparture)) return;
+      if (data.aparture === 'state' && (!data.state || typeof data.state !== 'object')) return;
       hasSpoken.current = true;
-      if (data?.aparture === 'page') tell({ state: shown.current });
-      if (data?.aparture === 'state') {
+      clearTimeout(silentTimer.current);
+      setIsSilent(false);
+      if (data.aparture === 'page') tell({ state: shown.current });
+      if (data.aparture === 'state') {
         shown.current = data.state;
         fromFrame.add(data.state);
         setState(() => data.state);
       }
-      if (data?.aparture === 'reactions') {
+      if (data.aparture === 'reactions') {
         const saved = await act({ action: 'react', text: data.text });
         tell({ saved: Boolean(saved), words: saved ? describeSaved(saved) : 'Not saved.' });
       }
     };
     window.addEventListener('message', receive);
-    return () => window.removeEventListener('message', receive);
+    return () => {
+      window.removeEventListener('message', receive);
+      clearTimeout(silentTimer.current);
+    };
   }, [act, tell, setState, fromFrame]);
 
   return (
@@ -156,7 +174,10 @@ export default function DailyPage({ run, view, act, error, onBack }) {
           ref={frame}
           title={`Briefing of ${run}`}
           srcDoc={body.html}
-          onLoad={() => setTimeout(() => setIsSilent(!hasSpoken.current), SILENT_MS)}
+          onLoad={() => {
+            clearTimeout(silentTimer.current);
+            silentTimer.current = setTimeout(() => setIsSilent(!hasSpoken.current), SILENT_MS);
+          }}
           sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
           style={{
             // Hidden and not taken out, because a new frame would start at the top again.

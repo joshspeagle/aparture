@@ -110,6 +110,30 @@ jobs:
           cd docs
           npm ci
 
+      - name: Audit docs dependencies (fail on fixable high/critical)
+        run: |
+          cd docs
+          node -e "
+            const { execFileSync } = require('node:child_process');
+            let raw;
+            try { raw = execFileSync('npm', ['audit', '--json'], { encoding: 'utf8' }); }
+            catch (err) { raw = err.stdout || ''; }
+            const report = JSON.parse(raw);
+            if (report.error) {
+              console.error('docs npm audit failed:', report.error);
+              process.exit(1);
+            }
+            const isSemverFixable = (fix) =>
+              fix === true || (fix && typeof fix === 'object' && !fix.isSemVerMajor);
+            const fixable = Object.entries(report.vulnerabilities || {}).filter(
+              ([, v]) => (v.severity === 'high' || v.severity === 'critical') && isSemverFixable(v.fixAvailable)
+            );
+            if (fixable.length > 0) {
+              console.error('Fixable high/critical docs vulnerabilities:', fixable.map(([k, v]) => k + ':' + v.severity));
+              process.exit(1);
+            }
+          "
+
       - name: Build docs
         run: |
           cd docs

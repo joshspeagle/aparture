@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ARXIV_CATEGORIES, getCategoryDisplayName } from '../../utils/arxivCategories.js';
 import Button from '../ui/Button.jsx';
 
@@ -8,18 +8,32 @@ export default function CategoriesPicker({ value, onChange, disabled }) {
   const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
   const [expandedCategory, setExpandedCategory] = useState(null);
   const dropdownRef = useRef(null);
+  const toggleRef = useRef(null);
+
+  const close = useCallback((restoreFocus = false) => {
+    setShowCategoryDropdown(false);
+    setExpandedCategory(null);
+    if (restoreFocus) toggleRef.current?.focus();
+  }, []);
 
   useEffect(() => {
     if (!showCategoryDropdown) return undefined;
     const handleClickOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setShowCategoryDropdown(false);
-        setExpandedCategory(null);
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) close(false);
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        close(true);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [showCategoryDropdown]);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showCategoryDropdown, close]);
 
   const add = (codes) => onChange([...new Set([...value, ...codes])]);
   const remove = (code) => onChange(value.filter((other) => other !== code));
@@ -56,6 +70,7 @@ export default function CategoriesPicker({ value, onChange, disabled }) {
               >
                 {category}
                 <button
+                  type="button"
                   onClick={() => remove(category)}
                   style={{
                     background: 'none',
@@ -90,6 +105,8 @@ export default function CategoriesPicker({ value, onChange, disabled }) {
 
       <div style={{ position: 'relative' }} ref={dropdownRef}>
         <Button
+          ref={toggleRef}
+          aria-expanded={showCategoryDropdown}
           onClick={() => setShowCategoryDropdown(!showCategoryDropdown)}
           disabled={disabled}
           style={{
@@ -139,6 +156,8 @@ export default function CategoriesPicker({ value, onChange, disabled }) {
                   }}
                 >
                   <button
+                    type="button"
+                    aria-expanded={expandedCategory === mainCategory}
                     onClick={() =>
                       setExpandedCategory(expandedCategory === mainCategory ? null : mainCategory)
                     }
@@ -195,10 +214,11 @@ export default function CategoriesPicker({ value, onChange, disabled }) {
                   <div style={{ background: 'var(--aparture-bg)' }}>
                     {Object.entries(data.subcategories).map(([_subKey, subData]) => (
                       <button
+                        type="button"
                         key={subData.code}
                         onClick={() => {
                           add([subData.code]);
-                          setShowCategoryDropdown(false);
+                          close(true);
                         }}
                         style={{
                           width: '100%',
@@ -212,8 +232,9 @@ export default function CategoriesPicker({ value, onChange, disabled }) {
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
-                          color: 'var(--aparture-ink)',
-                          opacity: value.includes(subData.code) ? 0.5 : 1,
+                          color: value.includes(subData.code)
+                            ? 'var(--aparture-mute)'
+                            : 'var(--aparture-ink)',
                         }}
                         disabled={disabled || value.includes(subData.code)}
                       >

@@ -4,12 +4,15 @@
 // Applies data-theme attribute to <html> for CSS token switching.
 
 import { useState, useEffect, useCallback } from 'react';
+import { safeSetItem } from '../lib/persistence/safeStorage.js';
 
 const THEME_KEY = 'aparture-theme';
+const VALID_THEMES = new Set(['light', 'dark', 'auto']);
 
 function getStoredTheme() {
   if (typeof window === 'undefined') return 'auto';
-  return window.localStorage.getItem(THEME_KEY) || 'auto';
+  const raw = window.localStorage.getItem(THEME_KEY);
+  return VALID_THEMES.has(raw) ? raw : 'auto';
 }
 
 function getSystemPreference() {
@@ -28,9 +31,10 @@ export function useTheme() {
   const resolvedTheme = theme === 'auto' ? systemPreference : theme;
 
   const setTheme = useCallback((newTheme) => {
-    setThemeState(newTheme);
+    const valid = VALID_THEMES.has(newTheme) ? newTheme : 'auto';
+    setThemeState(valid);
     if (typeof window !== 'undefined') {
-      window.localStorage.setItem(THEME_KEY, newTheme);
+      safeSetItem(THEME_KEY, valid);
     }
   }, []);
 
