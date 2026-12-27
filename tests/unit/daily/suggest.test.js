@@ -125,6 +125,15 @@ describe('when the model is asked', () => {
 describe('what becomes of the reply', () => {
   beforeEach(() => react(...ENOUGH));
 
+  it('does not repeat a change that the reader declined in the skill’s chat', async () => {
+    const at = '2026-12-21T12:00:00Z';
+    const said = { type: 'proposal-decision', proposal: 'chat', decision: 'decline' };
+    react(...ENOUGH, { at, run: null, source: 'chat', ...said, text: RULE.replace });
+    replyWith(RULE, QUESTION);
+    expect(await suggest()).toEqual({ edit: null, question: QUESTION });
+    expect(ask.mock.calls[0][0].prompt).toContain('- 2026-12-21, decline: - No surveys');
+  });
+
   it('gives a rule its form, and leaves out a question beside it', async () => {
     replyWith({ ...RULE, section: ' selection', replace: 'No surveys,\nplease' }, QUESTION);
     expect(await suggest()).toEqual({

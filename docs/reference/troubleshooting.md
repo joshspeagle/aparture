@@ -78,6 +78,7 @@ A stopped run keeps its work. Solve the problem and click <span class="ui-action
 | `Your browser's storage is full`            | Click <span class="ui-action">Save</span> on the page before you leave it.                                                                                                                     |
 | Mathematics looks plain                     | The page loads KaTeX from the internet to draw formulas, and shows simple text without it.                                                                                                     |
 | `… has changed since you opened it`         | Another program, such as the skill, changed your profile or rules. Copy your text, reload the page, and make the change again.                                                                 |
+| `The memory folder … is missing`            | The folder that you named has moved, or its drive is not connected. Connect it, or [name the new place](/use/memory#where).                                                                    |
 | `… holds other files and no config.json`    | [`APARTURE_MEMORY_DIR`](/reference/environment#aparture-memory-dir) names a folder that is not a memory folder.                                                                                |
 | `… was made by another version of Aparture` | The folder has another format, such as an old [`aparture-state`](#earlier-version). Use a new folder.                                                                                          |
 
@@ -95,10 +96,11 @@ A stopped run keeps its work. Solve the problem and click <span class="ui-action
 
 ## The skill
 
-| Symptom                        | What to do                                                                                                                                                       |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The scripts cannot reach arXiv | Allow `arxiv.org` and `oaipmh.arxiv.org` in the product's network settings. Without them, the skill can read arXiv's pages in a browser that the model controls. |
-| It asks what you work on again | It did not find your memory folder. Start it in the folder that holds `aparture-memory`, or attach the ZIP file of the folder to the chat.                       |
+| Symptom                                              | What to do                                                                                                                                                       |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The scripts cannot reach arXiv                       | Allow `arxiv.org` and `oaipmh.arxiv.org` in the product's network settings. Without them, the skill can read arXiv's pages in a browser that the model controls. |
+| It asks what you work on again                       | It did not find your memory folder. [Tell it where the folder is](/use/memory#where), and it remembers the place on this computer.                               |
+| It cannot write the memory folder, or asks each time | The product lets the agent write only in certain folders, such as the one where you started it. [Allow the memory folder](/use/memory#allow).                    |
 
 ## Moving from a version before December 2026 {#earlier-version}
 

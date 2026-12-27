@@ -34,11 +34,32 @@ The skill can search every paper that was ever screened. Ask in the chat, for ex
 
 ## Where to keep it {#where}
 
-- **App and command line:** `aparture-memory` in the repository, or the folder that [`APARTURE_MEMORY_DIR`](/reference/environment#aparture-memory-dir) names. Settings shows the place at the bottom of the page.
-- **Skill in a terminal or an editor:** `aparture-memory` in the folder that you work in.
-- **Skill in a chat that keeps no files:** a ZIP file that the skill gives you, and that you attach to your [next chat](/start/skill#chat).
+You name the place once, and the skill, the app, and the command line on that computer use it from then on. Every run and every reaction changes the files there.
 
-Keep the folder outside the skill's own folder, because an update replaces the skill. A copy of the folder is a full backup.
+- **In the skill:** Say where the folder is, for example "My memory folder is `~/notes/aparture-memory`". On your first run, the skill asks where to make it.
+- **In the app:** Open <span class="ui-action">Settings</span>, write the path under **Memory folder**, and click <span class="ui-action">Use this folder in the app and the skill</span>.
+
+Until you name one, the app uses `aparture-memory` in the repository, and the skill looks for a folder of that name in and above the folder that you work in. To move the folder, move it first and then name its new place.
+
+The place is saved in the file `.aparture/memory-folder` in your home folder. If `.env.local` sets [`APARTURE_MEMORY_DIR`](/reference/environment#aparture-memory-dir), the app uses that folder.
+
+An ordinary folder outside the skill is the safest place, because an update can replace the skill's own folder. A copy of the folder is a full backup.
+
+### Allow a folder outside your working folder {#allow}
+
+Some products limit an agent to the folder that you start it in. If yours refuses to write the memory folder, or asks each time, allow it once. The file `.aparture/memory-folder` in your home folder needs the same permission when you name the place through the skill.
+
+| Product            | How to allow the folder                                                                                                                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Antigravity        | <span class="ui-action">Settings > Permissions > Tool permissions > File access rules</span>, for reads and writes ([Antigravity's documentation](https://antigravity.google/docs/permissions/)) |
+| Claude Code        | `/add-dir`, or `additionalDirectories` in its settings ([Claude Code's documentation](https://code.claude.com/docs/en/permissions))                                                              |
+| Codex              | `writable_roots` under `[sandbox_workspace_write]` in its configuration ([OpenAI's documentation](https://learn.chatgpt.com/docs/sandboxing))                                                    |
+| Gemini CLI         | `context.includeDirectories` in its settings ([Gemini CLI's documentation](https://geminicli.com/docs/reference/configuration/))                                                                 |
+| GitHub Copilot CLI | `--add-dir` ([GitHub's documentation](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference))                                                            |
+
+### In a chat or a cloud session {#cloud}
+
+A cloud session often starts on a new computer, so the folder needs a place that lasts: the files of a project, a repository that the session saves to, or a connected drive such as Dropbox, Google Drive, or OneDrive. Tell the skill once which one to use, and write it into the project's instructions or into the text of your scheduled task. With a drive, the skill works on a copy and puts the changed files back, so the drive's connection has to be allowed to create and replace files.
 
 ## What leaves your computer {#privacy}
 
@@ -52,4 +73,12 @@ Aparture has no server of its own and collects no usage data. Next.js, the frame
 
 ## Share it between the skill and the app {#share}
 
-Set `APARTURE_MEMORY_DIR` in `.env.local` to the `aparture-memory` folder that the skill uses, or start the skill in the repository, where the app's folder is. Both then work from one profile and skip the papers that the other one screened. If one of them changes your profile while you type in the app, saving stops with a message, and your text stays in the editor.
+On one computer, the skill and the app use the same folder as soon as you [name it](#where) in either of them. Both then work from one profile, skip the papers that the other one screened, and show each other's briefings and reactions. If one of them changes your profile while you type in the app, saving stops with a message, and your text stays in the editor.
+
+If you already have two folders, ask the skill to join them, or run this command in the repository:
+
+```bash
+python3 .claude/skills/aparture/scripts/memory.py join KEEP OTHER
+```
+
+`KEEP` gets the runs, notes, reactions, and earlier profiles that only `OTHER` holds, and `OTHER` stays as it is. The command names everything that differs or was left out, such as two versions of the profile, so that you can choose. To use one folder on several computers, keep it in a synced folder, and name its place on each of them. When two computers change a file at once, some services save a second copy of it. `join` also takes such a copy of `feedback.jsonl` in place of `OTHER`.

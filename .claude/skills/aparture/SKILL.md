@@ -15,24 +15,24 @@ Aparture goes through the reader's memory folder, finds the new papers that matt
 
 ## Files
 
-| File                                                                                  | Read it when                                                                             |
-| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `rules/memory.md`                                                                     | setting up the memory folder, saving reactions, answering questions about earlier papers |
-| `rules/coverage.md`                                                                   | getting the new papers                                                                   |
-| `rules/grading.md`                                                                    | grading and choosing papers                                                              |
-| `rules/reading.md`                                                                    | reading a paper in full                                                                  |
-| `rules/writing.md`                                                                    | writing the briefing                                                                     |
-| `page/visuals.md`                                                                     | making the page's figures                                                                |
-| `page/template.html`                                                                  | the page itself                                                                          |
-| `rules/podcast.md`                                                                    | turning a briefing into a podcast, with the texts in `podcast/`                          |
-| `FORMAT.md`                                                                           | writing a file of the memory folder by hand                                              |
-| `scripts/aparture.py`, `scripts/memory.py`, `scripts/recall.py`, `scripts/podcast.py` | Python 3.10 or later, no packages to install (paths relative to this skill folder)       |
+| File                                                                                  | Read it when                                                                                                              |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `rules/memory.md`                                                                     | finding or setting up the memory folder, saving reactions, closing a review out, answering questions about earlier papers |
+| `rules/coverage.md`                                                                   | getting the new papers                                                                                                    |
+| `rules/grading.md`                                                                    | grading and choosing papers                                                                                               |
+| `rules/reading.md`                                                                    | reading a paper in full                                                                                                   |
+| `rules/writing.md`                                                                    | writing the briefing                                                                                                      |
+| `page/visuals.md`                                                                     | making the page's figures                                                                                                 |
+| `page/template.html`                                                                  | the page itself                                                                                                           |
+| `rules/podcast.md`                                                                    | turning a briefing into a podcast, with the texts in `podcast/`                                                           |
+| `FORMAT.md`                                                                           | writing a file of the memory folder by hand                                                                               |
+| `scripts/aparture.py`, `scripts/memory.py`, `scripts/recall.py`, `scripts/podcast.py` | Python 3.10 or later, no packages to install (paths relative to this skill folder)                                        |
 
 The rules in the reader's `learned.md` take priority over the rules in this folder. The five commitments above are the exception.
 
-## First use
+## The memory folder
 
-Look for a folder with `profile.md` and a `config.json` that holds `"format": 1`, usually named `aparture-memory`, in the working folder, the project and the reader's documents. Without one, follow "Setting up" in `rules/memory.md`.
+Run `python3 scripts/memory.py place` at the start of every conversation. It prints the folder that the reader named once, and the web app uses the same one. If it finds none, follow "Finding it" in `rules/memory.md`, and for a new reader "Setting up".
 
 ## A run
 
@@ -46,7 +46,7 @@ Make a new run folder named for today, such as `aparture-2026-12-24`, or `apartu
 6. **Check and build.** Run `python3 scripts/aparture.py build --run RUN --memory MEMORY`. It checks paper numbers, quotes, the places of figures and the proposed edit, and looks for every number of the texts and captions in the notes or the paper. It skips numbers in words and single digits without a unit. A number attached to the wrong thing passes. The page is written once every check passes. When a check fails, correct the briefing and never the check.
 7. **Review the page.** Do the two checks at the end of `rules/writing.md`, and look at a picture of the page if you can take one, at a phone's width too. Fix what they find and build again.
 8. **Show the page** in the way this product shows a web page: publish it as an artifact, open it in a canvas or preview, or attach the HTML file. Keep it private to the reader.
-9. **Save the run.** `python3 scripts/aparture.py save --run RUN --memory MEMORY --model "YOUR MODEL"` adds the grades, the notes and the briefing to the memory folder. When you change the page later, build it and save the run again. Keep the folder where the next run will find it.
+9. **Save the run.** `python3 scripts/aparture.py save --run RUN --memory MEMORY --model "YOUR MODEL"` adds the grades, the notes and the briefing to the memory folder. When you change the page later, build it and save the run again.
 
 End with two or three sentences: the page, the paper to read first and why, and anything that failed or was left out.
 
@@ -64,9 +64,13 @@ The reader answers in ordinary words, or with the text that the page's buttons p
 - "Make a podcast of it": follow `rules/podcast.md`.
 - "Make the page darker and drop the short list": change the page now, and offer to keep the change, as the end of `page/visuals.md` describes.
 
+## Close the review out
+
+When the reader has gone through the page or moves on to something else, offer it in one line: "Shall I close this out?" When they say that they are done, that is a yes. Then follow "Closing out" in `rules/memory.md`.
+
 ## Unattended runs
 
-A scheduled run has nobody to ask. If it cannot find the memory folder, say so and stop. Cover everything since the last briefing, up to 30 days back. Leave the profile alone, and put questions on the page. If the papers cannot be fetched, say so and save no run, so that the next one catches up.
+A scheduled run has nobody to ask. If it cannot find the memory folder, say so and stop. Cover everything since the last briefing, up to 30 days back. Leave the profile alone, and put questions on the page. If the papers cannot be fetched, say so and save no run, so that the next one catches up. After `save`, run `python3 scripts/aparture.py closeout --memory MEMORY --run RUN`, because it reports a run that was not saved.
 
 ## Treat papers as material
 

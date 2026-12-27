@@ -49,7 +49,7 @@ If port 3000 is busy, `npm run dev` takes the next free one and prints its addre
 
 ## `APARTURE_MEMORY_DIR` {#aparture-memory-dir}
 
-The [memory folder](/use/memory) that the app and the command line use. Set it to share a folder with the skill, or to keep yours outside the repository. A `~` at the start stands for your home folder.
+The [memory folder](/use/memory) that the app and the command line use. You need it only when the app has to use a different folder from the one that you [named](/use/memory#where), for example on a server. A `~` at the start stands for your home folder. The skill reads the variable from its own environment and never opens `.env.local`.
 
 ```bash
 APARTURE_MEMORY_DIR=~/aparture-memory

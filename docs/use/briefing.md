@@ -77,7 +77,7 @@ On a page from the skill, the other papers have **Read it in full**. It asks the
 
 Press a button again to take the reaction back. To remove a note, clear its text. A star replaces a skip of the same paper and removes its reason, and a skip replaces a star.
 
-**In the app,** click <span class="ui-action">Save</span> in the bar at the bottom. You can also write a comment on the whole briefing in the field above the page. **With the skill,** click <span class="ui-action">Copy for the chat</span> and paste the text into the chat. You can also say your reactions in your own words.
+**In the app,** click <span class="ui-action">Save</span> in the bar at the bottom. You can also write a comment on the whole briefing in the field above the page. **With the skill,** click <span class="ui-action">Copy for the chat</span> and paste the text into the chat. You can also say your reactions in your own words. When you are done, say "close this out". The skill saves what is left, proposes changes to your profile and rules for you to accept, and checks that the memory folder holds everything.
 
 You can take back a star, or a skip with its reason, after you save it. A saved note, comment, or "Already knew it" stays in the memory folder.
 

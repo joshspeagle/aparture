@@ -5,8 +5,11 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import dailyHandler from '../../pages/api/daily.js';
 import handler from '../../pages/api/memory.js';
+import { choose, openRun } from '../../lib/daily/run.js';
 import { getMemoryDir } from '../../lib/memory/folder.js';
+import { saveRun } from '../../lib/memory/saveRun.js';
 import { localDateStr } from '../../lib/dates.js';
 import { BLANK_PROFILE_TEMPLATE } from '../../lib/profile/starterTemplates.js';
 
@@ -27,7 +30,7 @@ afterEach(async () => {
   await fs.rm(path.dirname(dir), { recursive: true, force: true });
 });
 
-async function call(method, body, password = 'test-pw', query = {}) {
+async function call(method, body, password = 'test-pw', query = {}, route = handler) {
   const answer = {};
   const res = {
     status(code) {
@@ -39,7 +42,7 @@ async function call(method, body, password = 'test-pw', query = {}) {
       return this;
     },
   };
-  await handler({ method, body, query, headers: { 'x-aparture-password': password } }, res);
+  await route({ method, body, query, headers: { 'x-aparture-password': password } }, res);
   return answer;
 }
 
@@ -328,6 +331,93 @@ it('names the newest run by its number', async () => {
 it('finds a folder below the home folder', () => {
   process.env.APARTURE_MEMORY_DIR = '~/notes/aparture-memory';
   expect(getMemoryDir()).toBe(path.join(os.homedir(), 'notes', 'aparture-memory'));
+});
+
+describe('the place of the folder', () => {
+  const named = () => path.join(os.homedir(), '.aparture', 'memory-folder');
+  afterEach(() => fs.rm(path.dirname(named()), { recursive: true, force: true }));
+
+  it('is saved for the app and the skill, and used from then on', async () => {
+    await copy();
+    delete process.env.APARTURE_MEMORY_DIR;
+    expect(getMemoryDir()).toBe(path.resolve('aparture-memory'));
+    const { status, memory } = await post('place', { folder: ` ${dir} ` });
+    expect(status).toBe(200);
+    expect(memory).toMatchObject({ dir, isNamed: true, isFixed: false, exists: true });
+    expect(await fs.readFile(named(), 'utf8')).toBe(`${dir}\n`);
+    expect(getMemoryDir()).toBe(dir);
+  });
+
+  it('has to be a memory folder', async () => {
+    await fs.mkdir(path.join(path.dirname(dir), 'thesis'));
+    for (const folder of ['aparture-memory', path.join(path.dirname(dir), 'thesis'), '', 5]) {
+      expect((await post('place', { folder })).status, String(folder)).toBe(409);
+    }
+    await expect(fs.access(named())).rejects.toThrow();
+  });
+
+  it('cannot differ from the setting in .env.local, or be a file', async () => {
+    await copy();
+    const other = path.join(path.dirname(dir), 'other');
+    await fs.cp(dir, other, { recursive: true });
+    const refused = await post('place', { folder: other });
+    expect(refused).toMatchObject({ status: 409, error: expect.stringMatching(/env\.local/) });
+    delete process.env.APARTURE_MEMORY_DIR;
+    const file = await post('place', { folder: path.join(dir, 'profile.md') });
+    expect(file).toMatchObject({ status: 409, error: expect.stringMatching(/no memory folder/) });
+    await expect(fs.access(named())).rejects.toThrow();
+  });
+
+  it('cannot change in the middle of a run to a folder that is behind', async () => {
+    const runDir = path.join(path.dirname(dir), 'run');
+    await fs.mkdir(path.join(runDir, 'papers'), { recursive: true });
+    const day = { source: 'app', covered: '2026-12-20', papers: [] };
+    await fs.writeFile(path.join(runDir, 'papers', '01.json'), JSON.stringify(day));
+    await expect(choose({ memoryDir: dir, runDir, config: {} }, {})).rejects.toThrow(/began with/);
+  });
+
+  it('gets no new folder when the named one is missing', async () => {
+    await copy();
+    await post('place', { folder: dir });
+    delete process.env.APARTURE_MEMORY_DIR;
+    await fs.rename(dir, `${dir}-moved`);
+    expect((await call('GET')).memory).toMatchObject({ exists: false, isNamed: true });
+    const { status, error } = await post('settings', { fullReads: 3 });
+    expect(status).toBe(409);
+    expect(error).toMatch(/is missing/);
+    await expect(openRun({ memoryDir: dir, runDir: dir })).rejects.toThrow(/is missing/);
+    for (const view of ['runs', 'briefings']) {
+      const answer = await call('GET', undefined, 'test-pw', { view }, dailyHandler);
+      expect(answer.status, view).toBe(409);
+      expect(answer.error).toMatch(/is missing/);
+    }
+    await expect(fs.access(dir)).rejects.toThrow();
+  });
+
+  it('is not made again by a run that ends after the folder has moved', async () => {
+    await copy();
+    await fs.rename(dir, `${dir}-moved`);
+    const run = { run: '2026-12-24', key: 'k', coveredThrough: '2026-12-24' };
+    const parts = { papers: [], notes: new Map(), briefing: {} };
+    await expect(saveRun(dir, run, parts)).rejects.toThrow(/is missing, so the run was not saved/);
+    await expect(fs.access(dir)).rejects.toThrow();
+  });
+
+  it.each(['aparture-memory', null])('is refused when its file is unusable: %s', async (text) => {
+    await fs.mkdir(text ? path.dirname(named()) : named(), { recursive: true });
+    if (text) await fs.writeFile(named(), text);
+    delete process.env.APARTURE_MEMORY_DIR;
+    const { status, error } = await call('GET');
+    expect(status).toBe(409);
+    expect(error).toMatch(/memory-folder/);
+    // A setting comes first, whatever the file holds.
+    process.env.APARTURE_MEMORY_DIR = dir;
+    await copy();
+    expect((await call('GET')).memory).toMatchObject({ isNamed: false, exists: true });
+    // Naming a folder is the way out, unless the file itself is a folder.
+    delete process.env.APARTURE_MEMORY_DIR;
+    expect((await post('place', { folder: dir })).status).toBe(text ? 200 : 500);
+  });
 });
 
 it('counts a folder with only hidden and temporary files as empty', async () => {

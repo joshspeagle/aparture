@@ -75,7 +75,7 @@ Violating any of the following invariants causes corrupted output, unexpected AP
 
 ### The memory folder
 
-`lib/memory/folder.js` finds the folder (`APARTURE_MEMORY_DIR` or `aparture-memory/`) and refuses one of another format. `reader.js` writes the profile, the rules, and the settings, and `pageReactions.js` saves the stars, skips, notes, and answers from a briefing's page.
+`lib/memory/folder.js` finds the folder (`APARTURE_MEMORY_DIR`, the place in `~/.aparture/memory-folder`, or `aparture-memory/`) and refuses one of another format. The skill's `memory.py` looks in the same order and writes the same file, so that the reader names the folder once. A named folder that is missing stays an error on both sides, because a new one elsewhere would split the reader's history. `reader.js` writes the profile, the rules, and the settings, and `pageReactions.js` saves the stars, skips, notes, and answers from a briefing's page.
 
 - `lib/memory/` imports no npm package, because `tests/skill` runs it from a checkout without `npm ci`.
 - The routes change the folder inside `withFolderLock`, because two requests at once would read and write the same files. `atomicWriteFile` (`lib/persistence/coldStore.js`) replaces a file as a whole.

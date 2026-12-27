@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import SettingsView from '../../components/settings/SettingsView.jsx';
 import { BLANK_PROFILE_TEMPLATE } from '../../lib/profile/starterTemplates.js';
+import { savePlace, savedPlace } from '../../lib/memory/folder.js';
 import { initialState, useAppStore } from '../../stores/appStore.js';
 import { serveMemory } from '../helpers/memoryRoute.js';
 
@@ -34,6 +35,50 @@ const show = async () => {
 };
 
 describe('settings', () => {
+  it('names the folder for the skill, also when .env.local sets it for the app', async () => {
+    makeFolder();
+    await show();
+    expect(screen.getByLabelText('Place of the folder')).toBeDisabled();
+    const button = screen.getByRole('button', { name: 'Use this folder in the app and the skill' });
+    await userEvent.click(button);
+    await waitFor(() => expect(savedPlace()).toBe(folder.file('memory')));
+    await waitFor(() => expect(button).toBeDisabled());
+  });
+
+  it('lets the reader name another folder when this one cannot be used', async () => {
+    makeFolder();
+    const dir = folder.file('memory');
+    vi.stubEnv('APARTURE_MEMORY_DIR', '');
+    await savePlace(dir);
+    folder.write('memory/config.json', { format: 2 });
+    render(<SettingsView onLogout={() => {}} />);
+    expect(await screen.findByText(/another version of Aparture/)).toBeInTheDocument();
+    folder.write('new/config.json', { format: 1, categories: ['stat.ME'], fullReads: 12 });
+    await userEvent.type(screen.getByLabelText('Place of the folder'), folder.file('new'));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Use this folder in the app and the skill' })
+    );
+    await screen.findByRole('heading', { name: 'Papers' });
+    expect(savedPlace()).toBe(folder.file('new'));
+  });
+
+  it('shows why another folder was refused', async () => {
+    makeFolder();
+    const dir = folder.file('memory');
+    await savePlace(dir);
+    vi.stubEnv('APARTURE_MEMORY_DIR', '');
+    await show();
+    const place = screen.getByLabelText('Place of the folder');
+    expect(place).toHaveValue(dir);
+    await userEvent.clear(place);
+    await userEvent.type(place, '/no/such/folder');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Use this folder in the app and the skill' })
+    );
+    expect(await screen.findByText(/There is no memory folder at/)).toBeInTheDocument();
+    expect(savedPlace()).toBe(dir);
+  });
+
   it('saves each change at once, and keeps the settings that it does not know', async () => {
     vi.stubEnv('GOOGLE_AI_API_KEY', 'test-key');
     makeFolder({ ownSetting: 'https://example.org', models: { reading: 'claude-opus-5.6' } });
