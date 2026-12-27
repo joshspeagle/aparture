@@ -1,343 +1,325 @@
-/* Custom styling for Aparture documentation */
+/* The look of the documentation: the colors and type of the app and of the
+ * briefing's page (styles/tokens.css, page/template.html). */
 
-/* arXiv red color (matching arxiv.org) */
 :root {
-  --arxiv-red: #b31b1b;
+  --ap-bg: #fafaf7;
+  --ap-surface: #f4f1ea;
+  --ap-paper: #ffffff;
+  --ap-ink: #1a1a1a;
+  --ap-mute: #625f59;
+  --ap-line: #d8d4ca;
+  --ap-accent: #b31b1b;
+  --ap-accent-hover: #8a1212;
+  --ap-accent-soft: rgba(179, 27, 27, 0.09);
+  --ap-font-serif: 'Source Serif 4 Variable', 'Source Serif 4', Georgia, serif;
+
+  --vp-c-bg: var(--ap-bg);
+  --vp-c-bg-alt: var(--ap-surface);
+  --vp-c-bg-elv: var(--ap-paper);
+  --vp-c-bg-soft: var(--ap-surface);
+  --vp-c-text-1: var(--ap-ink);
+  --vp-c-text-2: var(--ap-mute);
+  --vp-c-text-3: var(--ap-mute);
+  --vp-c-divider: var(--ap-line);
+  --vp-c-border: var(--ap-line);
+  --vp-c-gutter: var(--ap-line);
+  --vp-c-default-soft: rgba(103, 100, 94, 0.12);
+  --vp-c-brand-1: var(--ap-accent);
+  --vp-c-brand-2: var(--ap-accent-hover);
+  --vp-c-brand-3: #b31b1b;
+  --vp-c-brand-soft: var(--ap-accent-soft);
+  --vp-c-tip-1: var(--ap-ink);
+  --vp-c-tip-soft: var(--ap-surface);
+  --vp-code-color: var(--ap-ink);
+  --vp-code-block-bg: var(--ap-surface);
+  --vp-custom-block-tip-bg: var(--ap-surface);
+  --vp-custom-block-info-bg: var(--ap-surface);
+  --vp-custom-block-tip-border: var(--ap-line);
+  --vp-custom-block-info-border: var(--ap-line);
 }
 
-/* Remove all hamburger menu CSS - accept VitePress default behavior */
-/* The hamburger menu on narrower screens is standard responsive design */
+.dark {
+  --ap-bg: #141211;
+  --ap-surface: #1f1c1a;
+  --ap-paper: #1f1c1a;
+  --ap-ink: #e8e4dc;
+  --ap-mute: #a39d92;
+  --ap-line: #37322c;
+  --ap-accent: #ec6a62;
+  --ap-accent-hover: #f49a94;
+  --ap-accent-soft: rgba(236, 106, 98, 0.13);
+  --vp-c-default-soft: rgba(163, 157, 146, 0.16);
+}
 
-/* Increase Aparture title size */
-.VPHero .name {
-  font-size: 4.5rem !important;
+.ap-ar {
+  color: var(--ap-accent);
+}
+
+/* Navigation bar */
+.ap-mark {
+  display: inline-flex;
+  width: 26px;
+  height: 26px;
+  margin-right: 9px;
+}
+.ap-logo .i {
+  fill: var(--ap-ink);
+}
+.ap-logo .g {
+  fill: var(--ap-mute);
+}
+.ap-logo .r {
+  fill: var(--ap-c1);
+}
+.ap-wordmark {
+  font-family: var(--ap-font-serif);
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+/* Type */
+.vp-doc h1,
+.vp-doc h2,
+.vp-doc h3,
+.vp-doc h4 {
+  font-family: var(--ap-font-serif);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+.vp-doc h1 {
+  font-size: 2.15rem;
   line-height: 1.2;
 }
-
-/* Decrease tagline size slightly */
-.VPHero .text {
-  font-size: 2.2rem !important;
-  line-height: 1.3;
+.vp-doc h2 {
+  margin-top: 2.75rem;
+  font-size: 1.55rem;
+}
+.vp-doc h3 {
+  font-size: 1.22rem;
+}
+.vp-doc table {
+  font-size: 0.92rem;
+}
+.vp-doc tr:nth-child(2n) {
+  background-color: transparent;
+}
+.vp-doc th {
+  background-color: var(--ap-surface);
 }
 
-/* Styled text for homepage hero */
-.hero-name {
-  display: inline-block;
+/* The name of a button or page in the app */
+.ui-action {
+  padding: 1px 7px;
+  border: 1px solid var(--ap-line);
+  border-radius: 6px;
+  background: var(--ap-surface);
+  color: var(--ap-ink);
+  font-size: 0.92em;
+  font-weight: 500;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
-/* Highlight "ar" in Aparture with red color and subtle emphasis - matching arXiv color */
-.hero-name .ar-highlight {
-  color: #b31b1b !important;
-  font-weight: 700 !important;
-  position: relative;
-  padding-bottom: 2px;
-  border-bottom: 3px solid #b31b1b !important;
+/* Figures and pictures */
+.ap-figure {
+  margin: 2rem 0;
 }
-
-/* Multiple selectors to ensure VPHero doesn't override our red color */
-.VPHero .name .ar-highlight,
-.VPHero .name span.ar-highlight,
-.VPHero.has-image .name .ar-highlight,
-html .VPHero .name .hero-name .ar-highlight {
-  color: #b31b1b !important;
-  background: none !important;
-  background-clip: unset !important;
-  -webkit-background-clip: unset !important;
-  -webkit-text-fill-color: #b31b1b !important;
+.ap-figure-frame {
+  overflow-x: auto;
 }
-
-/* Style for "arXiv" in tagline */
-.tagline-text .arxiv-highlight {
-  color: var(--arxiv-red);
-  font-weight: 600;
-  position: relative;
+.vp-doc .ap-figure figcaption,
+.ap-hero figcaption {
+  margin-top: 0.9rem;
+  color: var(--ap-mute);
+  font-size: 0.9rem;
+  line-height: 1.55;
 }
-
-/* Highlight "ar" within arXiv */
-.tagline-text .arxiv-ar-highlight {
-  color: var(--arxiv-red);
-  font-weight: 700;
-  position: relative;
-  padding-bottom: 1px;
-  border-bottom: 2px solid var(--arxiv-red);
+.vp-doc .ap-figure figcaption p {
+  margin: 0;
+  line-height: inherit;
 }
-
-/* Nav-bar site title — "Aparture" with red "ar" */
-.aparture-navbar-title {
-  font-size: 1.1rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  color: var(--vp-c-text-1);
-  line-height: 1;
+.ap-narrow {
+  display: none;
 }
-
-.aparture-navbar-title .ar-highlight {
-  color: var(--arxiv-red);
-  font-weight: 700;
-  padding-bottom: 1px;
-  border-bottom: 2px solid var(--arxiv-red);
-}
-
-/* Landing page feature callout cards — explicit 2x2 on desktop */
-.landing-cards {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 1.5rem;
-  margin: 3rem 0;
-}
-
 @media (max-width: 640px) {
-  .landing-cards {
-    grid-template-columns: 1fr;
+  .ap-wide {
+    display: none;
+  }
+  .ap-narrow {
+    display: block;
+  }
+  .ap-scrolls .fig-svg {
+    max-width: none;
+  }
+}
+.ap-shot-frame {
+  position: relative;
+  display: block;
+}
+.ap-shot-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--ap-line);
+  border-radius: 6px;
+}
+.dark .ap-shot-light,
+html:not(.dark) .ap-shot-dark {
+  display: none;
+}
+.ap-pin {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--ap-bg);
+  border-radius: 50%;
+  background: var(--vp-c-brand-3);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
+/* Home */
+.ap-home {
+  max-width: 1152px;
+  margin: 0 auto;
+  padding: 0 24px 4rem;
+}
+.ap-home > p {
+  max-width: 760px;
+}
+/* Text with its picture beside it */
+.ap-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr);
+  gap: 3rem;
+  align-items: start;
+  margin-top: 2.75rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--ap-line);
+}
+.vp-doc .ap-row h2 {
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+.ap-row .ap-figure {
+  margin: 0.4rem 0 0;
+}
+@media (max-width: 860px) {
+  .ap-row {
+    grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
   }
 }
-
-.landing-card,
-a.landing-card {
-  padding: 1.75rem 1.75rem 1.5rem;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 12px;
-  background: var(--vp-c-bg-soft);
-  text-decoration: none;
-  color: inherit;
-  display: block;
-  transition:
-    border-color 0.2s ease,
-    transform 0.2s ease,
-    box-shadow 0.2s ease;
-}
-
-.landing-card:hover,
-a.landing-card:hover {
-  border-color: var(--arxiv-red);
-  transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(179, 27, 27, 0.08);
-  text-decoration: none;
-}
-
-.landing-card .landing-icon {
-  font-size: 1.75rem;
-  line-height: 1;
-  margin-bottom: 0.85rem;
-}
-
-.landing-card h3 {
-  margin: 0 0 0.6rem !important;
-  padding: 0 !important;
-  border: none !important;
-  font-size: 1.15rem;
-  letter-spacing: -0.01em;
-  color: var(--vp-c-text-1);
-}
-
-.landing-card h3::before,
-.landing-card h3 .header-anchor {
-  display: none !important;
-  content: none !important;
-}
-
-.landing-card p {
-  margin: 0;
-  font-size: 0.95rem;
-  color: var(--vp-c-text-2);
-  line-height: 1.55;
-}
-
-.landing-card p:not(:last-child) {
-  margin-bottom: 0.6rem;
-}
-
-.landing-card code {
-  font-size: 0.85em;
-}
-
-/* Get-started step cards — explicit 2x2 on desktop, whole card is a link */
-.step-cards {
+.ap-hero {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 1rem;
-  margin: 1.5rem 0 1rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  gap: 3.5rem;
+  align-items: center;
+  padding: 3.5rem 0 2.5rem;
 }
-
-/* Three-up variant for a 3-step flow */
-.step-cards.step-cards-3 {
-  grid-template-columns: repeat(3, 1fr);
-}
-
-@media (max-width: 820px) {
-  .step-cards.step-cards-3 {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 640px) {
-  .step-cards {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* Two-up CTA cards inside .step-cards-cta */
-.step-cards.step-cards-cta {
-  margin: 0 0 3rem;
-}
-
-.step-card.step-card-cta {
-  padding: 1.5rem 1.75rem;
-  border: 1px solid var(--arxiv-red);
-  background: linear-gradient(to right, rgba(179, 27, 27, 0.03), rgba(179, 27, 27, 0.01));
-}
-
-.step-card.step-card-cta:hover {
-  background: linear-gradient(to right, rgba(179, 27, 27, 0.06), rgba(179, 27, 27, 0.02));
-  border-color: var(--arxiv-red);
-}
-
-.step-card {
-  display: block;
-  padding: 1.25rem 1.5rem 1.3rem;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 10px;
-  background: var(--vp-c-bg-soft);
-  text-decoration: none !important;
-  color: inherit !important;
-  transition:
-    border-color 0.2s ease,
-    transform 0.2s ease,
-    box-shadow 0.2s ease;
-}
-
-.step-card:hover {
-  border-color: var(--arxiv-red);
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(179, 27, 27, 0.08);
-}
-
-.step-card .step-number {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.72rem;
-  color: var(--arxiv-red);
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  display: block;
-  margin-bottom: 0.5rem;
-}
-
-.step-card h4 {
-  margin: 0 0 0.3rem !important;
-  padding: 0 !important;
-  border: none !important;
-  font-size: 1.05rem;
-  color: var(--vp-c-text-1);
-  letter-spacing: -0.01em;
-}
-
-.step-card p {
+.vp-doc .ap-hero h1 {
   margin: 0;
-  font-size: 0.9rem;
-  color: var(--vp-c-text-2);
-  line-height: 1.5;
+  font-size: clamp(3rem, 6vw, 4.4rem);
+  line-height: 1.05;
 }
-
-.step-card code {
-  font-size: 0.85em;
-  padding: 0.1rem 0.35rem;
-  background: var(--vp-c-default-soft);
-  border-radius: 4px;
+.vp-doc .ap-hero-line {
+  margin: 0.4rem 0 1.6rem;
+  color: var(--ap-mute);
+  font-family: var(--ap-font-serif);
+  font-size: 1.5rem;
+  line-height: 1.3;
 }
-
-/* Compact landing-page footer */
-.landing-footer {
-  margin: 3.5rem 0 1rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid var(--vp-c-divider);
-  color: var(--vp-c-text-2);
-  font-size: 0.9rem;
+.ap-hero-words > p {
+  font-size: 1.08rem;
 }
-
-.landing-footer p {
-  margin: 0.6rem 0;
-  line-height: 1.55;
+.ap-hero-figure {
+  margin: 0;
 }
-
-.landing-footer p:last-child {
-  font-style: italic;
-  opacity: 0.85;
-  font-size: 0.85rem;
+.ap-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.75rem !important;
 }
-
-.landing-footer a {
-  color: var(--arxiv-red);
-}
-
-/* ============================================================
-   Inline UI mimicry — light styling for verdicts and controls
-   referenced in the docs. These exist so readers can recognise
-   app elements without the docs trying to rebuild the UI.
-   ============================================================ */
-
-/* Verdict labels (YES / MAYBE / NO). Used for filter buckets,
-   hallucination audit, and anywhere verdict language appears. */
-.verdict {
-  display: inline-block;
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.82em;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  padding: 1px 8px;
-  border-radius: 10px;
-  border: 1px solid transparent;
-  line-height: 1.5;
-  vertical-align: baseline;
-}
-
-.verdict.is-yes {
-  background: rgba(34, 197, 94, 0.12);
-  color: #15803d;
-  border-color: rgba(34, 197, 94, 0.28);
-}
-
-.verdict.is-maybe {
-  background: rgba(245, 158, 11, 0.12);
-  color: #b45309;
-  border-color: rgba(245, 158, 11, 0.28);
-}
-
-.verdict.is-no {
-  background: rgba(239, 68, 68, 0.12);
-  color: #b91c1c;
-  border-color: rgba(239, 68, 68, 0.28);
-}
-
-/* Dark-mode verdict tones */
-.dark .verdict.is-yes {
-  color: #86efac;
-  background: rgba(34, 197, 94, 0.14);
-  border-color: rgba(34, 197, 94, 0.35);
-}
-.dark .verdict.is-maybe {
-  color: #fcd34d;
-  background: rgba(245, 158, 11, 0.16);
-  border-color: rgba(245, 158, 11, 0.35);
-}
-.dark .verdict.is-no {
-  color: #fca5a5;
-  background: rgba(239, 68, 68, 0.16);
-  border-color: rgba(239, 68, 68, 0.35);
-}
-
-/* UI action labels — for clickable controls referenced inline in prose,
-   like a star button, a dismiss button, or a "Continue to scoring →" link. */
-.ui-action {
-  display: inline-block;
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.88em;
-  padding: 1px 7px;
+.vp-doc a.ap-button {
+  padding: 0.6rem 1.15rem;
+  border: 1px solid var(--ap-ink);
   border-radius: 6px;
-  background: var(--vp-c-default-soft);
-  border: 1px solid var(--vp-c-divider);
-  color: var(--vp-c-text-1);
-  line-height: 1.55;
-  vertical-align: baseline;
-  white-space: nowrap;
+  color: var(--ap-ink);
+  font-size: 1rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+.vp-doc a.ap-button:hover {
+  border-color: var(--ap-accent);
+  color: var(--ap-accent);
+}
+.vp-doc a.ap-button-main {
+  border-color: var(--vp-c-brand-3);
+  background: var(--vp-c-brand-3);
+  color: #ffffff;
+}
+.vp-doc a.ap-button-main:hover {
+  border-color: #8a1212;
+  background: #8a1212;
+  color: #ffffff;
+}
+@media (max-width: 860px) {
+  .ap-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
+    padding-top: 2rem;
+  }
+}
+
+/* The skill and the app, side by side */
+.ap-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+  margin: 1.5rem 0 2.5rem;
+}
+.ap-two > div {
+  padding: 0.25rem 1.5rem 1.25rem;
+  border: 1px solid var(--ap-line);
+  border-radius: 8px;
+  background: var(--ap-surface);
+}
+.ap-two h3 {
+  margin-top: 1.1rem;
+}
+@media (max-width: 720px) {
+  .ap-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* On paper, the dark theme's text would be pale on white. */
+@media print {
+  .dark {
+    --ap-bg: #ffffff;
+    --ap-surface: #ffffff;
+    --ap-paper: #ffffff;
+    --ap-ink: #1a1a1a;
+    --ap-mute: #625f59;
+    --ap-line: #d8d4ca;
+    --ap-accent: #b31b1b;
+    --ap-c1: #b31b1b;
+    --ap-c1-soft: #d9a39c;
+    --ap-off: #8d8678;
+  }
+  .dark .vp-code span {
+    color: var(--shiki-light, inherit);
+  }
+  .dark .ap-shot-light {
+    display: block;
+  }
+  .dark .ap-shot-dark {
+    display: none;
+  }
 }

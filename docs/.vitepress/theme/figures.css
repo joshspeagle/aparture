@@ -1,0 +1,163 @@
+/* The figures' colors and type. The drawings are in figures/, and hold only classes. */
+
+:root {
+  --ap-c1: #b31b1b;
+  --ap-c1-soft: #d9a39c;
+  --ap-off: #8d8678;
+}
+
+.dark {
+  --ap-c1: #d94545;
+  --ap-c1-soft: #7d3a37;
+  --ap-off: #746c62;
+}
+
+.fig-svg {
+  display: block;
+  height: auto;
+  max-width: 100%;
+  margin: 0 auto;
+}
+.fig-svg text {
+  font-family: var(--vp-font-family-base);
+}
+.fig-svg .s {
+  font-size: 13px;
+}
+.fig-svg .m {
+  font-size: 15px;
+}
+.fig-svg .h {
+  font-size: 16px;
+  font-weight: 600;
+}
+.fig-svg .b {
+  font-weight: 600;
+}
+.fig-svg .serif {
+  font-family: var(--ap-font-serif);
+}
+.fig-svg .mono {
+  font-family: var(--vp-font-family-mono);
+  font-size: 13px;
+}
+.fig-svg text.ink {
+  fill: var(--ap-ink);
+}
+.fig-svg text.mute {
+  fill: var(--ap-mute);
+}
+.fig-svg text.acc {
+  fill: var(--ap-accent);
+}
+
+/* Lets a label cross a line of the plot. */
+.fig-svg .halo {
+  paint-order: stroke;
+  stroke: var(--ap-bg);
+  stroke-width: 4px;
+}
+
+.fig-svg .bar-on,
+.fig-svg .dot-on,
+.fig-svg .star-on,
+.fig-svg .part-0 {
+  fill: var(--ap-c1);
+}
+.fig-svg .bar-off,
+.fig-svg .dot-off,
+.fig-svg .star-off,
+.fig-svg .part-2 {
+  fill: var(--ap-off);
+}
+.fig-svg .dot-off {
+  stroke: var(--ap-bg);
+}
+.fig-svg .dot-ink {
+  fill: var(--ap-ink);
+}
+.fig-svg .part-1 {
+  fill: var(--ap-ink);
+}
+.fig-svg .ground {
+  fill: var(--ap-bg);
+}
+.fig-svg .zone {
+  fill: var(--ap-surface);
+}
+.fig-svg .box {
+  fill: var(--ap-surface);
+  stroke: var(--ap-line);
+}
+.fig-svg .box-you {
+  fill: var(--ap-bg);
+  stroke: var(--ap-c1);
+  stroke-width: 1.5;
+}
+.fig-svg .sheet {
+  fill: var(--ap-paper);
+  stroke: var(--ap-line);
+}
+.fig-svg .span-a {
+  fill: var(--ap-mute);
+}
+.fig-svg .span-b {
+  fill: var(--ap-off);
+}
+.fig-svg .ring {
+  fill: none;
+  stroke: var(--ap-ink);
+  stroke-width: 1.5;
+}
+
+.fig-svg .grid {
+  stroke: var(--ap-line);
+}
+.fig-svg .rule-ink {
+  stroke: var(--ap-ink);
+}
+.fig-svg .thread {
+  stroke: var(--ap-line);
+  stroke-width: 2;
+}
+.fig-svg .limit {
+  stroke: var(--ap-ink);
+  stroke-dasharray: 4 3;
+}
+.fig-svg .skip {
+  stroke: var(--ap-ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.fig-svg .arrow,
+.fig-svg .thin,
+.fig-svg .cover {
+  fill: none;
+  stroke: var(--ap-ink);
+  stroke-width: 1.4;
+}
+.fig-svg .arrow-head {
+  fill: var(--ap-ink);
+}
+.fig-svg .thin {
+  stroke: var(--ap-mute);
+  stroke-width: 1;
+}
+.fig-svg .thin-head {
+  fill: var(--ap-mute);
+}
+.fig-svg .cover {
+  stroke: var(--ap-c1);
+}
+.fig-svg .cover-head {
+  fill: var(--ap-c1);
+}
+.fig-svg .ray {
+  fill: none;
+  stroke: var(--ap-c1-soft);
+  stroke-width: 1.2;
+}
+.fig-svg .ray-first {
+  stroke: var(--ap-c1);
+  stroke-width: 2;
+}

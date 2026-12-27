@@ -5,50 +5,55 @@
   </picture>
 </h1>
 
-Aparture exists so a researcher can stop skimming the arXiv without worrying about missing relevant papers. You describe your research in plain English. Each run grades the new abstracts in your arXiv categories against that description, reads the best papers in full, and writes one briefing. The briefing is checked against the papers' notes and abstracts, and a problem that could not be corrected is named on the page. You star, skip, or comment on papers on that page, and a later briefing can propose an edit to your profile that you accept or reject.
+Aparture uses your memory of your own research and reading to find the day's most relevant arXiv papers and write a good briefing about them.
 
-You can run Aparture as a local web application (`npm run dev`, with your own provider API keys in `.env.local`) or as an agent skill inside a product such as Claude Code, with your existing subscription.
+You describe your work in a few paragraphs. Each run grades every new paper in your arXiv categories against that text, reads the best ones in full, and writes one page that explains them. You can star or skip papers on that page and add notes. Aparture saves these reactions with your profile and your past runs in a folder of plain files, and the next run starts from that folder.
 
-## Quickstart
+<a href="https://joshspeagle.github.io/aparture/example-briefing.html">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/public/shots/briefing-dark.png">
+    <img src="docs/public/shots/briefing-light.png" alt="The top of an example briefing. The headline says that dividing by the detection probability removes a 0.28 dex bias in galaxy masses. Three paragraphs follow, and the last one names the paper to read." width="720">
+  </picture>
+</a>
 
-### Local web application
+The top of an [example briefing](https://joshspeagle.github.io/aparture/example-briefing.html). Its papers, authors, and numbers are invented.
+
+## Start with the skill
+
+An agent skill is a folder of instructions and scripts for a model. This one runs inside Claude Code or another product that accepts skills, under your subscription, and needs no API key. It needs Python 3.10 or later and access to `arxiv.org` and `oaipmh.arxiv.org`.
+
+```bash
+git clone https://github.com/joshspeagle/aparture.git
+cd aparture
+claude
+```
+
+Then type `my arXiv briefing`. The page [Start with the skill](https://joshspeagle.github.io/aparture/start/skill) covers the Claude app and other products.
+
+## Start with the app
+
+The app runs in your browser, on your own computer. You choose the models, from Anthropic, Google, OpenAI, xAI, OpenRouter, or your own server, and pay the provider for each run. It needs Node.js 22 or later.
 
 ```bash
 git clone https://github.com/joshspeagle/aparture.git
 cd aparture
 npm install
-cp .env.local.example .env.local   # then add your key
+cp .env.local.example .env.local   # then set a password and add a key
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser. Follow the [Getting Started guide](https://joshspeagle.github.io/aparture/getting-started/install) for a complete walkthrough.
+Open [http://localhost:3000](http://localhost:3000). The page [Start with the app](https://joshspeagle.github.io/aparture/start/app) leads you to the first briefing, and [API keys and costs](https://joshspeagle.github.io/aparture/start/keys) shows what a run costs. `node bin/aparture.mjs brief` does the same run [from the command line or on a schedule](https://joshspeagle.github.io/aparture/details/command-line).
 
-### Agent skill
+## What has been tried
 
-The skill in `.claude/skills/aparture/` needs Python 3.10 or later, access to `arxiv.org` and `oaipmh.arxiv.org`, and no API key or `npm ci`. Clone the repository, open it in Claude Code, and ask for `"my arXiv briefing"`. Other products that accept skills take a ZIP file of that folder.
-
-The skill keeps a folder of plain files with your profile, the papers it screened, its notes, and your reactions. Each run starts from that folder, screens every new paper, reads the best ones in full, and writes one page. See [Running as an agent skill](https://joshspeagle.github.io/aparture/add-ons/agent-skill) for setup and for what has been tried so far.
-
-> **ARM64 platforms (Apple Silicon, Linux ARM, Windows ARM):** `npm install` completes normally, but `npm test` may fail with `Cannot find module '@rolldown/binding-*'` because of an npm optional-dependency bug. Run `npm install --no-save @rolldown/binding-<your-platform>` to install the missing binary, and see the [troubleshooting guide for rolldown bindings](https://joshspeagle.github.io/aparture/reference/troubleshooting#npm-install-failures) for platform-specific package names.
+The skill has run from start to finish on two real arXiv days, with Claude in a cloud session. The app's new version, from December 2026, passes its automated tests. It has not yet run with a real model.
 
 ## Documentation
 
-The complete documentation is published at [joshspeagle.github.io/aparture](https://joshspeagle.github.io/aparture/):
+The documentation is at [joshspeagle.github.io/aparture](https://joshspeagle.github.io/aparture/). [CONTRIBUTING.md](CONTRIBUTING.md) covers the tests and the documentation's figures.
 
-- **[Get Started](https://joshspeagle.github.io/aparture/getting-started/install):** Installation, API keys, and setup verification.
-- **[Using Aparture](https://joshspeagle.github.io/aparture/using/first-briefing):** Your first briefing, reading a briefing, giving feedback, and writing a profile.
-- **[Agent Skill & Add-ons](https://joshspeagle.github.io/aparture/add-ons/agent-skill):** Writing briefings inside Claude Code or a similar product, starting a run from the command line or on a schedule, and turning a briefing into a two-host podcast.
-- **[Under the Hood](https://joshspeagle.github.io/aparture/concepts/pipeline):** How a run works, where papers come from, and which models to use.
-- **[Reference](https://joshspeagle.github.io/aparture/reference/environment):** Environment variables, prompt files, and troubleshooting.
+## License and credits
 
-## License
+Aparture is released under the MIT License. It was built in collaboration with Claude.
 
-Aparture is released under the MIT License.
-
-## Acknowledgements
-
-Aparture was built in collaboration with Claude.
-
----
-
-**Note:** Aparture was originally built to help the author (Josh Speagle) manage daily paper monitoring across `cs`, `stat`, and `astro-ph`, and it remains optimized for individual researcher workflows.
+Thank you to arXiv for use of its open access interoperability. This product was not reviewed or approved by, nor does it necessarily express or reflect the policies or opinions of, arXiv.

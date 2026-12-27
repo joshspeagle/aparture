@@ -1,0 +1,49 @@
+{
+  "format": "briefing-2",
+  "headline": "Population models without a selection term overstate cluster masses",
+  "lede": "Population models without a selection term overstate cluster masses. This earlier briefing of the example is shortened.",
+  "gaps": [],
+  "themes": [
+    {
+      "title": "Population models without a selection term overstate cluster masses",
+      "intro": "An invented theme.",
+      "papers": [
+        {
+          "id": "0000.00101",
+          "short": "Selection effects in catalogs of galaxy clusters",
+          "pitch": "Selection effects in a population model.",
+          "text": "An invented entry.",
+          "more": "",
+          "for_reader": "",
+          "earlier": [],
+          "because": null
+        },
+        {
+          "id": "0000.00102",
+          "short": "A kernel for quasar light curves with two time scales",
+          "pitch": "Gaussian process kernels for time series.",
+          "text": "An invented entry.",
+          "more": "",
+          "for_reader": "",
+          "earlier": [],
+          "because": null
+        },
+        {
+          "id": "0000.00103",
+          "short": "A possible binary quasar in one survey field",
+          "pitch": "One quasar light curve.",
+          "text": "An invented entry.",
+          "more": "",
+          "for_reader": "",
+          "earlier": [],
+          "because": null
+        }
+      ]
+    }
+  ],
+  "also": [],
+  "missed": [],
+  "visuals": [],
+  "edit": null,
+  "question": null
+}

@@ -1,22 +1,37 @@
 import { defineConfig } from 'vitepress';
 
-const guideSidebar = [
+import { writeRedirects } from './redirects.mjs';
+
+const sidebar = [
   {
-    text: 'Using Aparture',
+    text: 'Start',
     items: [
-      { text: 'Your first briefing', link: '/using/first-briefing' },
-      { text: 'Reading a briefing', link: '/using/reading-a-briefing' },
-      { text: 'Giving feedback', link: '/using/giving-feedback' },
-      { text: 'Writing a good profile', link: '/using/writing-a-profile' },
-      { text: 'Changing the settings', link: '/using/tuning-the-pipeline' },
+      { text: 'Start with the skill', link: '/start/skill' },
+      { text: 'Start with the app', link: '/start/app' },
+      { text: 'API keys and costs', link: '/start/keys' },
+      { text: 'Your own model server', link: '/start/own-server' },
     ],
   },
   {
-    text: 'Add-ons',
+    text: 'Use',
     items: [
-      { text: 'Running as an agent skill', link: '/add-ons/agent-skill' },
-      { text: 'Generating a podcast', link: '/add-ons/podcast' },
-      { text: 'The command line', link: '/add-ons/headless-runner' },
+      { text: 'Read a briefing and react to it', link: '/use/briefing' },
+      { text: 'Write your profile and rules', link: '/use/profile' },
+      { text: 'The memory folder', link: '/use/memory' },
+      { text: 'Make a podcast', link: '/use/podcast' },
+    ],
+  },
+  {
+    text: 'Details',
+    items: [
+      { text: 'How a run works', link: '/details/run' },
+      { text: 'Which papers a run covers', link: '/details/papers' },
+      { text: 'Settings and models', link: '/details/settings' },
+      { text: 'Episodes voiced in the app', link: '/details/episodes' },
+      { text: 'Command line and schedule', link: '/details/command-line' },
+      { text: "Change Aparture's instructions", link: '/details/prompts' },
+      { text: 'Environment variables', link: '/details/environment' },
+      { text: 'Troubleshooting', link: '/details/troubleshooting' },
     ],
   },
 ];
@@ -27,7 +42,7 @@ const base = '/aparture/';
 export default defineConfig({
   title: 'Aparture',
   description:
-    "Aparture reads the day's arXiv against a research profile you write and writes one briefing. Each briefing is checked against its sources.",
+    "Aparture uses your memory of your own research and reading to find the day's most relevant arXiv papers and write a good briefing about them.",
 
   base,
 
@@ -51,75 +66,29 @@ export default defineConfig({
   // Enable dark mode toggle
   appearance: 'dark',
 
-  // Exclude gitignored local-only working directories from the build
-  srcExclude: ['superpowers/**', 'node_modules/**'],
+  // superpowers/ is local to one computer, and example/ holds the files of the
+  // example briefing.
+  srcExclude: ['superpowers/**', 'node_modules/**', 'example/**'],
 
   ignoreDeadLinks: [
     // Ignore localhost URLs (examples in documentation)
     /^https?:\/\/localhost/,
   ],
 
+  // The addresses that pages had before December 2026 lead to the new ones.
+  buildEnd: ({ outDir }) => writeRedirects(outDir, base),
+
   themeConfig: {
-    // Styled "Aparture" (with red "ar") is rendered by theme/Layout.vue via the
-    // nav-bar-title-before slot. Default plain-text siteTitle is hidden.
+    // theme/Layout.vue draws the logo and the name in its place.
     siteTitle: false,
 
     nav: [
-      { text: 'Home', link: '/' },
-      { text: 'Setup', link: '/getting-started/install' },
-      { text: 'Guide', link: '/using/first-briefing' },
-      { text: 'Under the Hood', link: '/concepts/pipeline' },
-      { text: 'Reference', link: '/reference/environment' },
+      { text: 'Start', link: '/start/skill', activeMatch: '^/start/' },
+      { text: 'Use', link: '/use/briefing', activeMatch: '^/use/' },
+      { text: 'Details', link: '/details/run', activeMatch: '^/details/' },
     ],
 
-    sidebar: {
-      '/getting-started/': [
-        {
-          text: 'Setup',
-          items: [
-            { text: 'Install', link: '/getting-started/install' },
-            {
-              text: 'API keys',
-              link: '/getting-started/api-keys',
-              collapsed: false,
-              items: [
-                { text: 'Anthropic', link: '/getting-started/api-keys-anthropic' },
-                { text: 'Google AI', link: '/getting-started/api-keys-google' },
-                { text: 'OpenAI', link: '/getting-started/api-keys-openai' },
-                { text: 'xAI (Grok)', link: '/getting-started/api-keys-xai' },
-                { text: 'OpenRouter', link: '/getting-started/api-keys-openrouter' },
-                { text: 'Your own server', link: '/getting-started/local-models' },
-              ],
-            },
-            { text: 'Verify your setup', link: '/getting-started/verify-setup' },
-          ],
-        },
-      ],
-      '/using/': guideSidebar,
-      '/add-ons/': guideSidebar,
-      '/concepts/': [
-        {
-          text: 'Under the Hood',
-          items: [
-            { text: 'Design principles', link: '/concepts/design-principles' },
-            { text: 'How a run works', link: '/concepts/pipeline' },
-            { text: 'arXiv ingestion', link: '/concepts/arxiv-ingestion' },
-            { text: 'Model selection', link: '/concepts/model-selection' },
-            { text: 'arXiv categories', link: '/concepts/arxiv-categories' },
-          ],
-        },
-      ],
-      '/reference/': [
-        {
-          text: 'Reference',
-          items: [
-            { text: 'Environment variables', link: '/reference/environment' },
-            { text: 'Prompt files', link: '/reference/prompts' },
-            { text: 'Troubleshooting', link: '/reference/troubleshooting' },
-          ],
-        },
-      ],
-    },
+    sidebar,
 
     socialLinks: [{ icon: 'github', link: 'https://github.com/joshspeagle/aparture' }],
 

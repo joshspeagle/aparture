@@ -1,0 +1,29 @@
+{
+  "format": "briefing-2",
+  "headline": "Neural posteriors stay calibrated when the noise is simulated with the data",
+  "lede": "Neural posteriors stay calibrated when the noise is simulated with the data. This earlier briefing of the example is shortened.",
+  "gaps": [],
+  "themes": [
+    {
+      "title": "Neural posteriors stay calibrated when the noise is simulated with the data",
+      "intro": "An invented theme.",
+      "papers": [
+        {
+          "id": "0000.00301",
+          "short": "Calibrated neural posteriors for photometric surveys",
+          "pitch": "Neural density estimation.",
+          "text": "An invented entry.",
+          "more": "",
+          "for_reader": "",
+          "earlier": [],
+          "because": null
+        }
+      ]
+    }
+  ],
+  "also": [],
+  "missed": [],
+  "visuals": [],
+  "edit": null,
+  "question": null
+}

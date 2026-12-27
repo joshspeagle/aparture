@@ -6,6 +6,9 @@ on:
     branches: [main]
     paths:
       - 'docs/**'
+      # The figure on costs reads these.
+      - 'utils/models.js'
+      - 'lib/analyzer/costEstimate.js'
       - '.github/workflows/deploy-docs.yml'
 
   # Allows manual triggering from Actions tab

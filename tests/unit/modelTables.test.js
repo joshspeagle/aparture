@@ -1,12 +1,16 @@
-// The docs state every model's id, role and price, and the model that each step
-// uses by default. These tests compare those tables with the code, so a registry
-// update cannot leave them behind.
+// The docs state every model's id, role and price, the model that each step uses
+// by default, and what a run costs. These tests compare those tables with the
+// code, so a registry update cannot leave them behind.
 
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { chooseModels } from '../../lib/daily/askModel.js';
+import { chooseModels, REPLY_TOKENS } from '../../lib/daily/askModel.js';
+import { GROUP_SIZE } from '../../lib/daily/grade.js';
+import { NOTES_TOKENS } from '../../lib/daily/read.js';
+import { WRITING_TOKENS } from '../../lib/daily/write.js';
 import { PROVIDERS } from '../../lib/llm/providers.js';
+import { costOf, STEPS } from '../../docs/.vitepress/theme/figures/cost.js';
 import { AVAILABLE_MODELS, STAGE_MODELS } from '../../utils/models.js';
 
 const read = (file) => fs.readFileSync(path.resolve(process.cwd(), 'docs', file), 'utf8');
@@ -37,38 +41,39 @@ function defaultsOf(provider) {
 
 afterEach(() => vi.unstubAllEnvs());
 
-describe('docs/concepts/model-selection.md', () => {
-  const page = read('concepts/model-selection.md');
+describe('docs/details/settings.md', () => {
+  const page = read('details/settings.md');
 
-  it('lists exactly the registered models, with their API id, role and price', () => {
+  it('lists exactly the registered models under their provider, with role and price', () => {
     const dollars = (n) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
-    const listed = idRows(section(page, '## Current lineup', '### Models removed')).map(
-      ([id, apiId, role, price]) => [id, apiId, role.toLowerCase(), price]
+    const parts = page.slice(page.indexOf('## Models and prices')).split('\n### ').slice(1);
+    const listed = parts.flatMap((part) =>
+      idRows(part).map(([id, role, price]) => [part.split('\n')[0], id, role.toLowerCase(), price])
     );
     const registered = AVAILABLE_MODELS.map((m) => [
+      m.provider,
       code(m.id),
-      code(m.apiId),
       m.role,
       `${dollars(m.inputPerMTok)} / ${dollars(m.outputPerMTok)}`,
     ]);
     expect(listed.sort()).toEqual(registered.sort());
   });
 
+  const [settings, defaults] = section(page, '## Models for each step', '## Check the keys')
+    .split('| Step ')
+    .slice(1)
+    .map((table) => tableRows(`| Step ${table}`));
+
   it("names every step's setting as config.json has it", () => {
-    const listed = tableRows(section(page, '## The steps', '## Current lineup'))
-      .map((cells) => cells.at(-1))
-      .filter((cell) => cell.startsWith('`') && cell !== '`config.json`');
+    const listed = settings.slice(2).map((cells) => cells.at(-1));
     expect(listed).toEqual(Object.keys(defaultsOf('Google')).map(code));
   });
 
   it('shows the default of every step for every provider', () => {
-    const [header, , ...rows] = tableRows(
-      section(page, '## Models by step and provider', '## What to consider')
-    );
-    const providers = header.slice(1);
+    const [header, , ...rows] = defaults;
     // The run takes the first provider of this order that has a key.
-    expect(providers).toEqual(Object.keys(STAGE_MODELS));
-    providers.forEach((provider, i) => {
+    expect(header.slice(1)).toEqual(Object.keys(STAGE_MODELS));
+    header.slice(1).forEach((provider, i) => {
       const listed = Object.fromEntries(
         rows.map((cells) => [cells[0].toLowerCase(), cells[i + 1]])
       );
@@ -77,37 +82,39 @@ describe('docs/concepts/model-selection.md', () => {
   });
 });
 
-describe.each([
-  ['Anthropic', 'getting-started/api-keys-anthropic.md'],
-  ['OpenAI', 'getting-started/api-keys-openai.md'],
-  ['Google', 'getting-started/api-keys-google.md'],
-  ['xAI', 'getting-started/api-keys-xai.md'],
-  ['OpenRouter', 'getting-started/api-keys-openrouter.md'],
-])('%s setup page', (provider, file) => {
-  const page = read(file);
-
-  it('shows the default of every step, and a model of this provider for the podcast', () => {
-    const rows = tableRows(section(page, '. Recommended models', '. Cost estimate'));
-    const listed = Object.fromEntries(
-      rows.map(([step, model]) => [step.match(/\(`(\w+)`\)/)?.[1], model]).filter(([step]) => step)
-    );
-    expect(listed).toEqual(defaultsOf(provider));
-    const podcast = rows.find(([step]) => step.startsWith('Podcast'));
-    expect(podcast[1]).toBe(code(STAGE_MODELS[provider].writing));
+describe('docs/start/keys.md', () => {
+  it('plans a run with the group size and the reply allowances of lib/daily', () => {
+    const replies = Object.entries(STEPS).map(([step, { tokensOut }]) => [step, tokensOut]);
+    expect(Object.fromEntries(replies)).toEqual({
+      grading: REPLY_TOKENS,
+      ranking: REPLY_TOKENS,
+      reading: NOTES_TOKENS,
+      writing: WRITING_TOKENS,
+      checking: REPLY_TOKENS,
+    });
+    expect(STEPS.grading.calls).toBe(Math.round(100 / GROUP_SIZE));
   });
 
-  it('prices exactly the registered models', () => {
-    const listed = idRows(section(page, '### Per-model pricing', '### Worked calculation')).map(
-      (cells) => {
-        const prices = cells.filter((c) => c.startsWith('$')).map((c) => Number(c.slice(1)));
-        return [cells[0].match(/^`([^`]+)`/)[1], prices[0], prices.at(-1)];
+  const page = read('start/keys.md');
+  const [header, , ...rows] = tableRows(section(page, '## What a run costs', '## Google'));
+
+  it('has the calls and the cost of every step for every provider', () => {
+    const dollars = (n) => `$${n.toFixed(2)}`;
+    const steps = Object.keys(STEPS);
+    expect(rows).toHaveLength(steps.length + 1);
+    expect(header.slice(1).sort()).toEqual(Object.keys(STAGE_MODELS).sort());
+    header.slice(1).forEach((provider, i) => {
+      const cost = costOf(provider);
+      for (const step of steps) {
+        const cells = rows.find(([name]) => name.toLowerCase().startsWith(step));
+        const { calls } = STEPS[step];
+        expect(cells[0].endsWith(`, ${calls} call${calls > 1 ? 's' : ''}`), step).toBe(true);
+        expect(cells[i + 1], `${provider}, ${step}`).toBe(dollars(cost[step]));
       }
-    );
-    const registered = AVAILABLE_MODELS.filter((m) => m.provider === provider).map((m) => [
-      m.id,
-      m.inputPerMTok,
-      m.outputPerMTok,
-    ]);
-    expect(listed.sort()).toEqual(registered.sort());
+      const total = Object.values(cost).reduce((sum, part) => sum + part);
+      expect(rows.at(-1)[i + 1], provider).toBe(`**${dollars(total)}**`);
+      // The description of the figure, for a reader who cannot see it.
+      expect(page).toMatch(new RegExp(`${total.toFixed(2)}( dollars)? for ${provider}`));
+    });
   });
 });

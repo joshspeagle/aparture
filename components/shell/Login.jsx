@@ -72,7 +72,7 @@ export default function Login({ login }) {
         <p style={{ ...quietStyle, textAlign: 'center', margin: 0 }}>
           First time here?{' '}
           <a
-            href="https://joshspeagle.github.io/aparture/getting-started/install"
+            href="https://joshspeagle.github.io/aparture/start/app"
             target="_blank"
             rel="noreferrer"
             style={{ textDecoration: 'underline' }}

@@ -1,0 +1,5 @@
+The simulator draws a population, draws galaxies from it, adds noise and applies the detection limit. A network then learns the posterior of the population from the detected galaxies alone.
+
+We run 500 tests with known populations. At a nominal 95 percent, the intervals of the network contain the truth in 93 percent of the tests. Both methods agree on the mean, and the posterior of the network is 1.4 times wider than the one from the likelihood.
+
+The network has to be trained again whenever the detection limit changes, which took six hours on one graphics card. The approach pays off when the detection step is too complicated for a formula.

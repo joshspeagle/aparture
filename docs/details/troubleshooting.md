@@ -1,0 +1,87 @@
+# Troubleshooting
+
+Search this page for a few words of the message. `…` stands for the part that differs. If yours is not here, [open an issue on GitHub](https://github.com/joshspeagle/aparture/issues) with the message and the last lines of the run's `log.txt`, and remove any key first.
+
+Once the app runs, start with <span class="ui-action">Check the keys and models, free</span> in Settings. It shows the provider's own message for each model.
+
+## Installing and starting
+
+| Message or symptom                                   | What to do                                                                                                                                                               |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm install` fails with `EACCES`                    | Node.js is in a system folder. Install it [with a version manager](/start/app#_1-install-node-js).                                                                       |
+| `npm install` fails with `gyp ERR!`                  | Install a C++ compiler: `xcode-select --install` on macOS, `sudo apt install build-essential` on Ubuntu, or the Visual Studio Build Tools on Windows.                    |
+| `npm install` fails with `ECONNRESET` or `ETIMEDOUT` | Your network may need a proxy: `npm config set https-proxy http://your-proxy:port`.                                                                                      |
+| `npm install` fails with `ENAMETOOLONG` on Windows   | Run `git config --global core.longpaths true`, and turn on [long paths in Windows](https://learn.microsoft.com/windows/win32/fileio/maximum-file-path-limitation).       |
+| The app does not open at port 3000                   | Another program uses the port. The terminal shows the address that the app took.                                                                                         |
+| The app starts slowly in WSL                         | Move the repository from `/mnt/c` into the Linux file system, such as `~/projects`.                                                                                      |
+| `Invalid password`                                   | Compare what you type with `ACCESS_PASSWORD`. A `$` or `#` in it [changes the password](/details/environment#file-rules). After several wrong tries, wait a few seconds. |
+| The app does not open on another device              | It accepts connections only from your own computer ([how to change this](/details/environment#access-password)).                                                         |
+
+## Starting a run
+
+| Message or symptom                                               | What to do                                                                                                                                    |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| <span class="ui-action">Start a run</span> cannot be clicked     | The page says what is missing: a profile, or an arXiv category. It is also off while another run is going.                                    |
+| `No provider has a key in .env.local`                            | [Add a key](/start/keys#add-a-key), or set a model on your own server for every step.                                                         |
+| `… needs … in .env.local`                                        | A step uses a model of a provider without a key. Add the key, or choose another model for the step.                                           |
+| `config.json names an unknown … model`                           | The model was removed from Aparture. Choose another one for this step in Settings.                                                            |
+| `config.json in … is not valid JSON`                             | An edit by hand broke the file. The message names the place of the mistake.                                                                   |
+| `These are not single arXiv categories`                          | A category is misspelled, or is a whole archive such as `stat`. Correct it in Settings.                                                       |
+| `The run … is still going`, or `Another process … is working on` | One run can work at a time. If it has ended, for example after a power cut, delete the file that the message names.                           |
+| `The run did not start in time`                                  | Reload the page to see whether it started.                                                                                                    |
+| `found no new papers`                                            | arXiv announced nothing in your categories since the last run. It makes no announcement on Friday and Saturday evenings and on some holidays. |
+
+## During a run
+
+A stopped run keeps its work. Solve the problem and click <span class="ui-action">Go on with this run</span>. The messages of a provider are in its own words, which can differ from the ones here. A run from the command line also prints their HTTP codes. The page shows the last lines of the run's `log.txt`, which is in its folder under `reports/runs`.
+
+| Message or symptom                                                                         | What it means, and what to do                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `The next call could pass the limit`                                                       | Raise the spending limit. What the run spent before counts toward it.                                                                                                                         |
+| `The limit pays for … of … full reads`                                                     | The limit pays for fewer than 10 of the chosen papers. Raise it, or lower the number of papers to read.                                                                                       |
+| `arXiv … rate limit: exhausted 3 retries`                                                  | arXiv refuses more requests from your address for now. Wait 30 to 60 minutes. Check that nothing else in your network sends many requests to arXiv.                                           |
+| `arXiv did not answer`, or `arXiv error 503`                                               | arXiv or your network has a problem. Try again later. `node scripts/probe-arxiv.mjs` tests the connection.                                                                                    |
+| `OAI failed` and `falling back to Atom`                                                    | Nothing to do. The run uses arXiv's [other interface](/details/papers#sources).                                                                                                               |
+| `arXiv has no readable text of it`                                                         | Neither the web version nor the PDF held enough text, as with a scan. The page names the paper.                                                                                               |
+| `rate limited (429)`, or `overloaded (529)`                                                | The provider refused five tries. Go on later, or choose another model for the step.                                                                                                           |
+| `You exceeded your current quota`, `Insufficient credits`, or another message about credit | The credit or a daily limit is used up. Add credit at the provider. Google's [free tier](/start/keys#google) resets at midnight Pacific time.                                                 |
+| `Incorrect API key provided`, `invalid x-api-key`, or another message about the key        | The key is wrong or was revoked. Copy it again. An older Google key also needs a [restriction](/start/keys#google).                                                                           |
+| A message about data retention from Fable 5.2 or Opus 5.6                                  | Your Anthropic organization does not keep data for 30 days, which these models need. Choose `claude-opus-5.5` or `claude-sonnet-5.6`.                                                         |
+| `The model … does not exist or you do not have access to it`                               | Your account has no access to this model. Choose another one.                                                                                                                                 |
+| `… declined this request`                                                                  | A safety filter refused the text. A paper that is refused while grading or reading is named on the page, and the run goes on. When the briefing is refused, choose another model for writing. |
+| `no reply within 20 minutes`, or `the reply was cut off`                                   | The call is not repeated in the same form, because it would be billed again. Go on with the run, or choose another model.                                                                     |
+| `gave no usable grade`, or `wrote no usable notes`                                         | The model cannot do this step. Choose another one for it.                                                                                                                                     |
+| `this request needs about … tokens`, or another message about a prompt that is too long    | The prompt is too long for the model. On your own server, raise the [context length](/start/own-server#limits).                                                                               |
+| `nothing answers at …`                                                                     | Your model server is not running, or listens at another address.                                                                                                                              |
+| `It ended without a message`                                                               | The process was killed, for example when the computer went to sleep or ran out of memory. Go on with the run.                                                                                 |
+
+## Reading and saving
+
+| Message or symptom                          | What it means, and what to do                                                                                                                                                                |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "About this run" names a problem            | A check failed, and the corrections did not solve it. Read this part of the briefing with care. If it happens often, use a stronger model for writing.                                       |
+| `This page was made from another template`  | The page comes from an older copy of the layout. Open the file that the message names, or copy the present template and make your [changes](/details/settings#settings-for-every-run) again. |
+| `Your browser's storage is full`            | Click <span class="ui-action">Save</span> on the page before you leave it.                                                                                                                   |
+| Mathematics looks plain                     | The page loads KaTeX from the internet to draw formulas, and shows simple text without it.                                                                                                   |
+| `… has changed since you opened it`         | Another program, such as the skill, changed your profile or rules. Copy your text, reload the page, and make the change again.                                                               |
+| `… holds other files and no config.json`    | [`APARTURE_MEMORY_DIR`](/details/environment#aparture-memory-dir) names a folder that is not a memory folder.                                                                                |
+| `… was made by another version of Aparture` | The folder has another format, such as an old [`aparture-state`](/use/memory#earlier-version). Use a new folder.                                                                             |
+
+## Podcasts {#podcasts}
+
+| Message or symptom                                            | What to do                                                                                                                                                   |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `The Gemini Notebook API is off in your Google Cloud project` | Run the first [`gcloud` command](/use/podcast#send), and wait a few minutes.                                                                                 |
+| Google shows `This app is blocked` during the sign-in         | Your account does not accept this sign-in. Download the ZIP file and upload it by hand.                                                                      |
+| `no API key for …`                                            | The model of the script, or the speech service, has no key in `.env.local`. Google's voices need Google's key in every case.                                 |
+| `speech-service: nothing answers at …`                        | Start your speech service, or correct `APARTURE_SPEECH_URL`.                                                                                                 |
+| `speech-service: Not Found`                                   | The address has to end in `/v1`, or in whatever comes before `/audio/speech` in the service's documentation.                                                 |
+| Voicing stops with a quota message from Google                | Google limits speech requests for each day. Finished chapters are saved. Click <span class="ui-action">Voice this script</span> after midnight Pacific time. |
+| A name is pronounced badly                                    | Add a rule under **Podcast** that says how to pronounce it, and make the episode again.                                                                      |
+
+## The skill
+
+| Symptom                        | What to do                                                                                                                                                       |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The scripts cannot reach arXiv | Allow `arxiv.org` and `oaipmh.arxiv.org` in the product's network settings. Without them, the skill can read arXiv's pages in a browser that the model controls. |
+| It asks what you work on again | It did not find your memory folder. Start it in the folder that holds `aparture-memory`, or attach the ZIP file of the folder to the chat.                       |

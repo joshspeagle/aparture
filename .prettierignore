@@ -29,3 +29,7 @@ tmp/
 
 # The skill's page template. Its marked places have to keep their exact form.
 .claude/skills/aparture/page/template.html
+
+# The example of the docs: files as a run writes them, and the page made from them.
+docs/example/
+docs/public/example-briefing.html

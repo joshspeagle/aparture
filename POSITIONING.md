@@ -1,10 +1,12 @@
 # Positioning
 
-_Last revised 2026-07-15. This document defines the product case for Aparture: what problem it solves, for whom, against which alternatives, and what counts as success or failure. Design questions that are not settled by the [design principles](docs/concepts/design-principles.md) are settled here._
+_Last revised 2026-12-27. This document defines the product case for Aparture: what problem it solves, for whom, against which alternatives, and what counts as success or failure. Design questions that are not settled by the [design principles](docs/details/run.md) are settled here._
 
 ## The statement
 
-Aparture exists so a researcher can stop skimming the arXiv without worrying about missing relevant papers. You describe your research in plain English. Each run grades the day's papers against that description, reads the strongest matches in full, and writes a single briefing. The briefing is checked against the papers' notes and abstracts before it is shown. When a run misjudges a paper, you record feedback, and Aparture can propose an edit to your profile that you can accept or reject. The application runs locally on your machine using your own API keys.
+Aparture uses your memory of your own research and reading to find the day's most relevant arXiv papers and write a good briefing about them. The memory is a folder of plain files with your profile, your rules, the papers of past runs, and your reactions. Each run grades the day's papers against it, reads the strongest matches in full, and writes a single briefing. The briefing is checked against the papers' notes and abstracts before it is shown. When a run misjudges a paper, you record feedback, and Aparture can propose an edit to your profile that you can accept or reject.
+
+Aparture runs as an agent skill inside a product such as Claude Code, under the user's subscription, and as an app and a command line for users who choose their own model provider. Both follow the same rules and can share one memory folder.
 
 ## 1. Problem
 

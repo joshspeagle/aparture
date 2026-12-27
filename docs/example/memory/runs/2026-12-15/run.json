@@ -1,0 +1,17 @@
+{
+  "run": "2026-12-15",
+  "form": "skill",
+  "screened": 51,
+  "coveredThrough": "2026-12-15",
+  "categories": [
+    "astro-ph.CO",
+    "astro-ph.IM"
+  ],
+  "models": {
+    "all": "example"
+  },
+  "gaps": [
+    "This is an example. Only 1 of its 51 invented papers were written down."
+  ],
+  "source": null
+}

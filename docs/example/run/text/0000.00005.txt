@@ -1,0 +1,5 @@
+A nested sampling run accumulates the marginal likelihood while it explores the posterior. Many analyses stop as soon as the parameters are stable and leave a part of the integral out.
+
+We estimate the missing part from the last live points. On 120 light curves the corrected values agree with long runs within 0.3 in the natural logarithm, and the short runs needed a quarter of the likelihood evaluations.
+
+The correction assumes that the likelihood has one peak. For kernels with two time scales it was wrong by up to 2.1, and we recommend a long run there.

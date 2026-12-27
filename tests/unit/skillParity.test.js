@@ -9,7 +9,7 @@ import path from 'node:path';
 
 const ROOT = path.resolve(__dirname, '../..');
 const SKILL_DIR = path.join(ROOT, '.claude/skills/aparture');
-const RUNNER_PAGE = readFileSync(path.join(ROOT, 'docs/add-ons/headless-runner.md'), 'utf8');
+const RUNNER_PAGE = readFileSync(path.join(ROOT, 'docs/details/command-line.md'), 'utf8');
 
 describe('the headless runner and its page in the docs', () => {
   const help = execFileSync(process.execPath, ['bin/aparture.mjs', 'help'], {

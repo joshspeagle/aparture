@@ -1,0 +1,750 @@
+{
+  "source": "script",
+  "from": "2026-12-17",
+  "through": "2026-12-17",
+  "categories": [
+    "astro-ph.CO",
+    "astro-ph.IM"
+  ],
+  "papers": [
+    {
+      "id": "0000.00001",
+      "title": "Correcting a stellar-mass function for the galaxies a survey cannot see",
+      "authors": [
+        "Ines Varrholm",
+        "Teo Quillaby",
+        "Marit Osterhaug"
+      ],
+      "categories": [
+        "astro-ph.CO",
+        "astro-ph.IM"
+      ],
+      "abstract": "Surveys detect luminous galaxies more easily than faint ones, so a population fitted to the detected galaxies alone is shifted toward high mass, by 0.28 dex in our example. We divide each galaxy's likelihood by the probability that a galaxy drawn from the population is detected, and estimate that probability from injected sources. In simulations with a mass limit of 10.0 and a true mean of 10.20, a fit without the correction returns a mean of 10.48. The corrected fit recovers the true mean. The correction needs the shape of the population to be known, and it fails when fewer than about 5 percent of the galaxies are detected.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00002",
+      "title": "Detection probabilities from a classifier trained on injected galaxies",
+      "authors": [
+        "Oskar Lindquell",
+        "Priya Tannenrow"
+      ],
+      "categories": [
+        "astro-ph.IM"
+      ],
+      "abstract": "Population models need the probability that a survey detects a galaxy with given properties. Computing it usually takes a new set of injected sources for every population that the fit tries. We train a classifier once on 400,000 injected galaxies and use its output as the detection probability. One evaluation takes 0.2 milliseconds, and the estimated mean redshift changes by less than 0.003 when the classifier replaces direct injections. The classifier is unreliable for galaxies larger than any in the training set.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00003",
+      "title": "Simulation-based inference that includes the detection step",
+      "authors": [
+        "Hana Woodrel",
+        "Luis Abernado",
+        "Kit Farrowmere",
+        "Sanna Ilvesko"
+      ],
+      "categories": [
+        "astro-ph.CO",
+        "stat.ML"
+      ],
+      "abstract": "Neural posterior estimation learns a posterior from simulated data. When the simulator produces only detected galaxies, the detection limit enters the posterior without a formula for it. We compare this approach with a likelihood that contains the selection term. The two agree on the mean of the population, and the neural posterior is 1.4 times wider. Its intervals contain the truth in 93 percent of 500 tests at a nominal 95 percent.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00004",
+      "title": "A quasar's quasi-period needs ten cycles to rule out red noise",
+      "authors": [
+        "Bram Kestelow",
+        "Yuki Harrowgate"
+      ],
+      "categories": [
+        "astro-ph.IM",
+        "astro-ph.HE"
+      ],
+      "abstract": "Red noise can look periodic for a few cycles. We compare a damped random walk with a damped oscillator as Gaussian process kernels on simulated quasar light curves. With 3 observed cycles the Bayes factor prefers the wrong kernel in 38 percent of cases. With 10 cycles that share falls to 4 percent. Published candidates with fewer than 5 cycles should be tested again with both kernels.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00005",
+      "title": "Marginal likelihoods of Gaussian process kernels at no extra cost",
+      "authors": [
+        "Clio Ravensturm",
+        "Anders Pellworthy",
+        "Mei Sundqvist"
+      ],
+      "categories": [
+        "stat.ME",
+        "astro-ph.IM"
+      ],
+      "abstract": "Comparing kernels requires the marginal likelihood of each one. We show that nested sampling runs made for parameter estimation already contain it, and give a correction for runs that stopped early. On 120 light curves the corrected values agree with long runs within 0.3 in the logarithm. The correction assumes that the likelihood has one peak.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00006",
+      "title": "Shear calibration with fewer image simulations",
+      "authors": [
+        "Rowan Eastlyne",
+        "Pia Dunmarrow"
+      ],
+      "categories": [
+        "astro-ph.CO"
+      ],
+      "abstract": "Weak lensing needs image simulations to calibrate galaxy shapes. We reuse each simulated galaxy at several shears and reach the same calibration error with a third of the images.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00007",
+      "title": "Mixture priors for photometric redshifts of blended galaxies",
+      "authors": [
+        "Tomas Hallowfen",
+        "Greta Silvermead"
+      ],
+      "categories": [
+        "astro-ph.GA",
+        "astro-ph.IM"
+      ],
+      "abstract": "Blended galaxies share their light. We fit two redshifts at once with a mixture prior, and halve the share of large errors for blends.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00008",
+      "title": "Normalizing flows with exact boundaries",
+      "authors": [
+        "Ada Brackenrose",
+        "Nils Oakhurst"
+      ],
+      "categories": [
+        "stat.ML"
+      ],
+      "abstract": "Normalizing flows place probability outside hard limits. We add a transformation that keeps all probability inside a given region and test it on five benchmark densities.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00009",
+      "title": "The luminosity function of dwarf galaxies in one deep field",
+      "authors": [
+        "Lena Copperfield",
+        "Arvo Tamsin"
+      ],
+      "categories": [
+        "astro-ph.GA"
+      ],
+      "abstract": "We measure how many dwarf galaxies of each luminosity one deep field contains, with the standard maximum-volume estimator.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00010",
+      "title": "Bayesian model averaging for supernova distances",
+      "authors": [
+        "Joel Thistlewood",
+        "Emi Kaldor"
+      ],
+      "categories": [
+        "astro-ph.CO"
+      ],
+      "abstract": "We average distance estimates over four light-curve models and compare the result with the best single model.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00011",
+      "title": "Coordinate choices for faster Hamiltonian sampling",
+      "authors": [
+        "Vera Millbrook"
+      ],
+      "categories": [
+        "stat.CO"
+      ],
+      "abstract": "We compare three choices of coordinates for Hamiltonian Monte Carlo on funnel-shaped targets.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00012",
+      "title": "Halo spins in a very large N-body run",
+      "authors": [
+        "P. Greyling"
+      ],
+      "categories": [
+        "astro-ph.CO"
+      ],
+      "abstract": "An invented abstract. Halo spins in a very large N-body run.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00013",
+      "title": "Bubble collisions in an early phase transition",
+      "authors": [
+        "D. Marchetant"
+      ],
+      "categories": [
+        "astro-ph.CO"
+      ],
+      "abstract": "An invented abstract. Bubble collisions in an early phase transition.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00014",
+      "title": "A cryogenic readout for microwave detectors",
+      "authors": [
+        "S. Holmquay"
+      ],
+      "categories": [
+        "astro-ph.IM"
+      ],
+      "abstract": "An invented abstract. A cryogenic readout for microwave detectors.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00015",
+      "title": "Fiber positioner tests at low temperature",
+      "authors": [
+        "R. Ashgrove"
+      ],
+      "categories": [
+        "astro-ph.IM"
+      ],
+      "abstract": "An invented abstract. Fiber positioner tests at low temperature.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00016",
+      "title": "Galaxy morphology with a vision transformer",
+      "authors": [
+        "J. Penhallow"
+      ],
+      "categories": [
+        "astro-ph.GA"
+      ],
+      "abstract": "An invented abstract. Galaxy morphology with a vision transformer.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00017",
+      "title": "Reinforcement learning for telescope schedules",
+      "authors": [
+        "T. Windermoor"
+      ],
+      "categories": [
+        "astro-ph.IM"
+      ],
+      "abstract": "An invented abstract. Reinforcement learning for telescope schedules.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00018",
+      "title": "Baryonic feedback and the matter power spectrum",
+      "authors": [
+        "K. Loxley"
+      ],
+      "categories": [
+        "astro-ph.CO"
+      ],
+      "abstract": "An invented abstract. Baryonic feedback and the matter power spectrum.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00019",
+      "title": "Cross-correlating voids with lensing maps",
+      "authors": [
+        "N. Tarrant"
+      ],
+      "categories": [
+        "astro-ph.CO"
+      ],
+      "abstract": "An invented abstract. Cross-correlating voids with lensing maps.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00020",
+      "title": "Dust maps from star counts",
+      "authors": [
+        "F. Ellerby"
+      ],
+      "categories": [
+        "astro-ph.GA"
+      ],
+      "abstract": "An invented abstract. Dust maps from star counts.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00021",
+      "title": "An atlas of tidal features around nearby galaxies",
+      "authors": [
+        "C. Montrose"
+      ],
+      "categories": [
+        "astro-ph.GA"
+      ],
+      "abstract": "An invented abstract. An atlas of tidal features around nearby galaxies.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00022",
+      "title": "Straylight models for a wide-field camera",
+      "authors": [
+        "M. Hartwell"
+      ],
+      "categories": [
+        "astro-ph.IM"
+      ],
+      "abstract": "An invented abstract. Straylight models for a wide-field camera.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00023",
+      "title": "Primordial black holes from a spectator field",
+      "authors": [
+        "A. Quennell"
+      ],
+      "categories": [
+        "astro-ph.CO"
+      ],
+      "abstract": "An invented abstract. Primordial black holes from a spectator field.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00024",
+      "title": "Inflation with a kink in the potential",
+      "authors": [
+        "L. Sorrell"
+      ],
+      "categories": [
+        "astro-ph.CO"
+      ],
+      "abstract": "An invented abstract. Inflation with a kink in the potential.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00025",
+      "title": "The cold gas content of ten starburst galaxies",
+      "authors": [
+        "H. Merrow"
+      ],
+      "categories": [
+        "astro-ph.GA"
+      ],
+      "abstract": "An invented abstract. The cold gas content of ten starburst galaxies.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00026",
+      "title": "Removing satellite trails from survey images",
+      "authors": [
+        "G. Fenwick"
+      ],
+      "categories": [
+        "astro-ph.IM"
+      ],
+      "abstract": "An invented abstract. Removing satellite trails from survey images.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00027",
+      "title": "Cluster masses from X-ray temperatures",
+      "authors": [
+        "E. Drummore"
+      ],
+      "categories": [
+        "astro-ph.CO"
+      ],
+      "abstract": "An invented abstract. Cluster masses from X-ray temperatures.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00028",
+      "title": "Line intensity mapping forecasts for one telescope",
+      "authors": [
+        "B. Castellane"
+      ],
+      "categories": [
+        "astro-ph.CO"
+      ],
+      "abstract": "An invented abstract. Line intensity mapping forecasts for one telescope.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00029",
+      "title": "A database for radio transients",
+      "authors": [
+        "O. Whitlock"
+      ],
+      "categories": [
+        "astro-ph.IM"
+      ],
+      "abstract": "An invented abstract. A database for radio transients.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00030",
+      "title": "Intrinsic alignments in a hydrodynamical simulation",
+      "authors": [
+        "I. Farnham"
+      ],
+      "categories": [
+        "astro-ph.CO"
+      ],
+      "abstract": "An invented abstract. Intrinsic alignments in a hydrodynamical simulation.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00031",
+      "title": "Fast interpolation of stellar spectra",
+      "authors": [
+        "W. Pemberley"
+      ],
+      "categories": [
+        "astro-ph.SR"
+      ],
+      "abstract": "An invented abstract. Fast interpolation of stellar spectra.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00032",
+      "title": "Kinematics of a lensed disk at redshift two",
+      "authors": [
+        "U. Sandringway"
+      ],
+      "categories": [
+        "astro-ph.GA"
+      ],
+      "abstract": "An invented abstract. Kinematics of a lensed disk at redshift two.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00033",
+      "title": "Wavefront sensing with fewer photons",
+      "authors": [
+        "Z. Calloway"
+      ],
+      "categories": [
+        "astro-ph.IM"
+      ],
+      "abstract": "An invented abstract. Wavefront sensing with fewer photons.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00034",
+      "title": "Neutrino masses and the growth of structure",
+      "authors": [
+        "Y. Bracknell"
+      ],
+      "categories": [
+        "astro-ph.CO"
+      ],
+      "abstract": "An invented abstract. Neutrino masses and the growth of structure.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00035",
+      "title": "Star formation in low-density regions",
+      "authors": [
+        "Q. Haverley"
+      ],
+      "categories": [
+        "astro-ph.GA"
+      ],
+      "abstract": "An invented abstract. Star formation in low-density regions.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00036",
+      "title": "A benchmark for galaxy deblending networks",
+      "authors": [
+        "V. Osmund"
+      ],
+      "categories": [
+        "astro-ph.IM"
+      ],
+      "abstract": "An invented abstract. A benchmark for galaxy deblending networks.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00037",
+      "title": "Dark matter subhalos near a stellar stream",
+      "authors": [
+        "X. Larkmere"
+      ],
+      "categories": [
+        "astro-ph.GA"
+      ],
+      "abstract": "An invented abstract. Dark matter subhalos near a stellar stream.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00038",
+      "title": "Photometric calibration with white dwarfs",
+      "authors": [
+        "S. Netherby"
+      ],
+      "categories": [
+        "astro-ph.IM"
+      ],
+      "abstract": "An invented abstract. Photometric calibration with white dwarfs.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00039",
+      "title": "Reionization histories from quasar damping wings",
+      "authors": [
+        "T. Glenmoor"
+      ],
+      "categories": [
+        "astro-ph.CO"
+      ],
+      "abstract": "An invented abstract. Reionization histories from quasar damping wings.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00040",
+      "title": "Tensor modes from a bouncing universe",
+      "authors": [
+        "J. Ardenne"
+      ],
+      "categories": [
+        "astro-ph.CO"
+      ],
+      "abstract": "An invented abstract. Tensor modes from a bouncing universe.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00041",
+      "title": "Image coaddition with variable seeing",
+      "authors": [
+        "K. Rothwell"
+      ],
+      "categories": [
+        "astro-ph.IM"
+      ],
+      "abstract": "An invented abstract. Image coaddition with variable seeing.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00042",
+      "title": "Emission-line widths of green pea galaxies",
+      "authors": [
+        "P. Solway"
+      ],
+      "categories": [
+        "astro-ph.GA"
+      ],
+      "abstract": "An invented abstract. Emission-line widths of green pea galaxies.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00043",
+      "title": "A pipeline for polarization maps",
+      "authors": [
+        "R. Tillingham"
+      ],
+      "categories": [
+        "astro-ph.IM"
+      ],
+      "abstract": "An invented abstract. A pipeline for polarization maps.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00044",
+      "title": "Scale-dependent bias in a mock catalog",
+      "authors": [
+        "D. Everleigh"
+      ],
+      "categories": [
+        "astro-ph.CO"
+      ],
+      "abstract": "An invented abstract. Scale-dependent bias in a mock catalog.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00045",
+      "title": "Bar fractions in barred spirals since redshift one",
+      "authors": [
+        "M. Kinross"
+      ],
+      "categories": [
+        "astro-ph.GA"
+      ],
+      "abstract": "An invented abstract. Bar fractions in barred spirals since redshift one.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00046",
+      "title": "Noise in infrared detector arrays",
+      "authors": [
+        "A. Longmere"
+      ],
+      "categories": [
+        "astro-ph.IM"
+      ],
+      "abstract": "An invented abstract. Noise in infrared detector arrays.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00047",
+      "title": "Warm dark matter and the first galaxies",
+      "authors": [
+        "F. Whinfell"
+      ],
+      "categories": [
+        "astro-ph.CO"
+      ],
+      "abstract": "An invented abstract. Warm dark matter and the first galaxies.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    },
+    {
+      "id": "0000.00048",
+      "title": "Emulating the halo mass function with a small network",
+      "authors": [
+        "C. Beaumarsh"
+      ],
+      "categories": [
+        "astro-ph.CO"
+      ],
+      "abstract": "An invented abstract. Emulating the halo mass function with a small network.",
+      "announced": "2026-12-17",
+      "published": "2026-12-16",
+      "license": "",
+      "late": false
+    }
+  ]
+}

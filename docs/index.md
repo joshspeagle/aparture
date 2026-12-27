@@ -1,115 +1,87 @@
 ---
-layout: home
-
-hero:
-  name: <span class="hero-name">Ap<span class="ar-highlight">ar</span>ture</span>
-  text: <span class="tagline-text">Bringing the <span class="arxiv-highlight"><span class="arxiv-ar-highlight">ar</span>Xiv</span> into focus</span>
-  tagline: One daily briefing of the new arXiv papers in your field, checked against its sources.
-  actions:
-    - theme: brand
-      text: Get Started
-      link: /getting-started/install
-    - theme: alt
-      text: View on GitHub
-      link: https://github.com/joshspeagle/aparture
+layout: page
+sidebar: false
+aside: false
+title: Aparture
+titleTemplate: Bringing the arXiv into focus
 ---
 
-<script setup>
-import { withBase } from 'vitepress';
-</script>
+<div class="ap-home vp-doc">
 
-Aparture reads the daily arXiv listings, so that you can stop skimming them. You describe your research in plain English and choose the arXiv categories you follow. Each run grades every new abstract in those categories for its fit to your work and for its strength. It reads the best papers in full, up to 12, and writes one briefing. The briefing is checked against the papers' notes and abstracts before you see it, and a problem that could not be corrected is named on the page.
+<HomeHero>
 
-Aparture runs as a web application on your own computer, with your own API keys, or as an agent skill inside a product such as Claude Code, with your existing subscription. You star, skip, or comment on papers on the briefing's page. When your reactions give a reason for it, a later briefing proposes one edit to your profile or asks you one question. Nothing changes until you accept.
+Aparture uses your memory of your own research and reading to find the day's most relevant arXiv papers and write a good briefing about them. This memory is a folder of plain files with your profile, the papers of past runs, and your reactions to them.
 
-arXiv has not reviewed or approved Aparture.
+<template #caption>
 
-<div class="landing-cards">
+An example day with invented papers. Each bar stands for a new paper, and its length follows the length of the title. The red ones were read in full.
 
-<div class="landing-card">
-<div class="landing-icon">📝</div>
+</template>
+</HomeHero>
 
-### A profile in plain prose
+<div class="ap-row">
+<div>
 
-You describe your research the way you would explain it to a colleague. The models that grade, choose, read, and write all get that description.
+## What you get
 
-</div>
-
-<div class="landing-card">
-<div class="landing-icon">📰</div>
-
-### One briefing per run
-
-Each run writes one page. It says what is new, which papers to read first, and what each paper found, with its limits.
+Each run ends in one page. It opens with what is new and names one paper to read. The papers that were read in full have entries that explain the problem, the idea, the result, and the limit. The page ends with a list of all screened papers and the reason for each grade.
 
 </div>
 
-<div class="landing-card">
-<div class="landing-icon">🔁</div>
+<Shot name="briefing" href="/example-briefing.html" alt="The top of an example briefing. The headline says that dividing by the detection probability removes a 0.28 dex bias in galaxy masses. Three paragraphs follow, and the last one names the paper to read." :width="900" :height="785">
 
-### Feedback becomes profile edits
+The top of an example briefing. Its 48 papers, their authors, and their numbers are invented. [Open the whole page](/aparture/example-briefing.html){target="_self"}.
 
-Star, skip, or comment on papers as you read. A later briefing can propose one edit to your profile and name the papers behind it. You accept it, change it, or say no.
-
-</div>
-
-<div class="landing-card">
-<div class="landing-icon">🧩</div>
-
-### Web app or agent skill
-
-Run the web app in your browser, with models of Anthropic, OpenAI, Google, xAI, or OpenRouter, or on your own server. Or run the agent skill inside a product such as Claude Code, without API keys. Both can use the same folder for your profile and past runs.
+</Shot>
 
 </div>
 
-</div>
+<div class="ap-row">
+<div>
 
-## Get started
+## What it remembers
 
-<div class="step-cards step-cards-3">
-
-<a class="step-card" :href="withBase('/getting-started/install.html')">
-  <span class="step-number">STEP 01</span>
-  <h4>Install</h4>
-  <p>Install Node.js, clone the repository, and set a password.</p>
-</a>
-
-<a class="step-card" :href="withBase('/getting-started/api-keys.html')">
-  <span class="step-number">STEP 02</span>
-  <h4>API keys (web app)</h4>
-  <p>Add a provider key to <code>.env.local</code>. The agent skill needs none.</p>
-</a>
-
-<a class="step-card" :href="withBase('/getting-started/verify-setup.html')">
-  <span class="step-number">STEP 03</span>
-  <h4>Verify setup</h4>
-  <p>Check your keys and models for free, then do a small run.</p>
-</a>
+Aparture keeps a folder of plain files on your computer. In a chat that keeps no files, the skill gives you the folder as a ZIP file, and you attach it to your next chat. The folder holds your profile, your rules, the papers of every run with their grades, the notes on the papers read in full, and your reactions. Every run starts from this folder and adds to it.
 
 </div>
 
-<div class="step-cards step-cards-cta">
+<Fig name="loop" alt="Four boxes in a row. The memory folder leads to a run, the run to a briefing, and the briefing to you. An arrow leads from you back to the memory folder, because your reactions are saved and the next run starts from them.">
 
-<a class="step-card step-card-cta" :href="withBase('/using/first-briefing.html')">
-  <span class="step-number">WEB APPLICATION</span>
-  <h4>Start in the browser →</h4>
-  <p>Write a profile, choose categories, and start your first run.</p>
-</a>
+A star or a skip can change the grades of similar papers in later runs. Your profile and your rules change when you edit them or accept an edit that a briefing proposes.
 
-<a class="step-card step-card-cta" :href="withBase('/add-ons/agent-skill.html')">
-  <span class="step-number">AGENT SKILL</span>
-  <h4>Run in Claude Code →</h4>
-  <p>Install the skill, describe your research, and get each briefing as one page. It needs Python and no API key.</p>
-</a>
+</Fig>
 
 </div>
 
-The [Guide](/using/first-briefing) covers daily use, from the first run to reactions and your profile. [Running as an agent skill](/add-ons/agent-skill) covers the skill and the memory folder. [Under the Hood](/concepts/pipeline) explains how a run works, and [Reference](/reference/environment) lists environment variables, prompt files, and solutions to common problems.
+## Two ways to run it
 
-<div class="landing-footer">
+Both ways follow the same instructions, write the same kind of page, and can share one memory folder.
 
-MIT License · Built in collaboration with Claude · [Report an issue](https://github.com/joshspeagle/aparture/issues)
+<div class="ap-two">
+<div>
 
-_Originally built to help the author ([Josh Speagle](https://joshspeagle.com/)) manage daily paper monitoring across cs, stat, and astro-ph._
+### The skill
+
+An agent skill (a folder of instructions and scripts for a model) runs inside a product such as Claude Code. The product's own model does the work under your subscription, so you need no API key. You ask for a briefing in the chat, and you can ask about earlier papers there.
+
+[Start with the skill](/start/skill)
+
+</div>
+<div>
+
+### The app
+
+The app runs in your browser, on your own computer. You choose the models, from Anthropic, Google, OpenAI, xAI, OpenRouter, or your own server, and pay the provider for each run. The [planned price](/start/keys#cost) of a run with 12 full reads is \$1.50 to \$5. A command line does the same runs on a schedule.
+
+[Start with the app](/start/app)
+
+</div>
+</div>
+
+## What has been tried
+
+The skill has run from start to finish on two real arXiv days, with Claude in a cloud session. The app's new version, from December 2026, passes its automated tests. It has not yet run with a real model.
+
+The code is [on GitHub](https://github.com/joshspeagle/aparture) under the MIT license. Thank you to arXiv for use of its open access interoperability. This product was not reviewed or approved by, nor does it necessarily express or reflect the policies or opinions of, arXiv.
 
 </div>
