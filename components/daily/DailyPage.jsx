@@ -108,11 +108,12 @@ export default function DailyPage({ run, view, act, error, onBack }) {
     const receive = async ({ source, data }) => {
       if (!frame.current || source !== frame.current.contentWindow) return;
       if (!['page', 'state', 'reactions'].includes(data?.aparture)) return;
+      if (data.aparture === 'state' && (!data.state || typeof data.state !== 'object')) return;
       hasSpoken.current = true;
       clearTimeout(silentTimer.current);
+      setIsSilent(false);
       if (data.aparture === 'page') tell({ state: shown.current });
       if (data.aparture === 'state') {
-        if (!data.state || typeof data.state !== 'object') return;
         shown.current = data.state;
         fromFrame.add(data.state);
         setState(() => data.state);

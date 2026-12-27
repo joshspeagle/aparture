@@ -171,10 +171,10 @@ export default function DailyView({ onOpenView }) {
   const isBusy = busyAction !== null;
   const parsedLimit = Number(limit);
   const canStart = Number.isFinite(parsedLimit) && parsedLimit > 0;
-  // The list changes when a run finishes.
+  // The list loads once runs are read, and again only when a run finishes.
   const { briefings, error: listError } = useBriefings(
     view,
-    runs?.filter(({ state }) => state === 'finished').length ?? 0
+    runs ? runs.filter(({ state }) => state === 'finished').length : null
   );
 
   if (open) {
@@ -265,7 +265,15 @@ export default function DailyView({ onOpenView }) {
         />
       ))}
 
-      {briefings.length > 0 && <Briefings briefings={briefings} onOpen={setOpen} />}
+      {briefings.length > 0 && (
+        <Briefings
+          briefings={briefings}
+          onOpen={(run) => {
+            clearError();
+            setOpen(run);
+          }}
+        />
+      )}
     </div>
   );
 }

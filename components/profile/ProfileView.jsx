@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMemory } from '../../hooks/useMemory.js';
 import { readOldBrowserData } from '../../lib/oldBrowserData.js';
 import { MAX_NOTES_PER_SCOPE } from '../../lib/profile/editorialNotes.js';
@@ -65,19 +65,25 @@ function EarlierProfiles({ history, readEarlier, onPick, isEditing, isBusy }) {
   const [inBrowser] = useState(() => readOldBrowserData()?.profiles ?? []);
   const [picked, setPicked] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const loadingRef = useRef(false);
   const [error, setError] = useState(null);
   if (history.length + inBrowser.length === 0) return null;
   const disabled = isBusy || isEditing || isLoading; // It would replace what the reader has typed.
 
   const open = async () => {
+    if (loadingRef.current) return;
+    loadingRef.current = true;
     setError(null);
     setIsLoading(true);
+    const beforePick = useAppStore.getState().drafts['profile.md'];
     const [kind, name] = [picked.slice(0, 1), picked.slice(1)];
     try {
-      onPick(kind === 'f' ? await readEarlier(name) : inBrowser[name].text);
+      const text = kind === 'f' ? await readEarlier(name) : inBrowser[name].text;
+      if (useAppStore.getState().drafts['profile.md'] === beforePick) onPick(text);
     } catch (err) {
       setError(err.message);
     } finally {
+      loadingRef.current = false;
       setIsLoading(false);
     }
   };

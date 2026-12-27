@@ -53,10 +53,10 @@ export function useDailyRuns() {
   const act = useCallback(
     async (body) => {
       setRefusal(null);
-      epochRef.current += 1;
+      const actEpoch = ++epochRef.current;
       try {
         const answer = await postJson('/api/daily', password, body);
-        if (answer.runs) setFound(answer);
+        if (actEpoch === epochRef.current && answer.runs) setFound(answer);
         return answer;
       } catch (err) {
         setRefusal(err.message);
@@ -109,6 +109,7 @@ export function useRunView(view, kind, name) {
 export function useBriefings(view, version) {
   const [found, setFound] = useState({ briefings: [], error: null });
   useEffect(() => {
+    if (version === null) return undefined;
     let isOver = false;
     view({ view: 'briefings' }).then(
       ({ briefings }) => !isOver && setFound({ briefings, error: null }),

@@ -90,7 +90,7 @@ const ACTIONS = {
       need(isTexts(categories), 'categories');
       if (categories.length > 0) checkCategories(categories);
     }
-    if (fullReads !== undefined) need(Number.isInteger(fullReads) && fullReads > 0, 'a number');
+    if (fullReads !== undefined) need(Number.isSafeInteger(fullReads) && fullReads > 0, 'a number');
     if (models !== undefined) {
       if (
         !models ||

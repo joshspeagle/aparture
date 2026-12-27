@@ -24,7 +24,7 @@ function PodcastProgress({ podcast }) {
         {podcast.busy && <Loader2 className="w-4 h-4 animate-spin" />} {podcast.status}
       </p>
       <Alert>{podcast.error}</Alert>
-      {podcast.busy && podcast.cancel && <Button onClick={podcast.cancel}>Cancel</Button>}
+      {podcast.mineBusy && podcast.cancel && <Button onClick={podcast.cancel}>Cancel</Button>}
     </>
   );
 }

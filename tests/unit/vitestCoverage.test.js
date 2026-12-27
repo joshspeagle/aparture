@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -17,58 +17,87 @@ function walk(dir) {
   return out;
 }
 
+function stripComments(source) {
+  return source.replace(
+    /(['"])(?:\\.|(?!\1)[^\\\n])*\1|\/\*[\s\S]*?\*\/|\/\/.*$/gm,
+    (match, quote) => (quote ? match : '')
+  );
+}
+
 function globToRegex(glob) {
   let pattern = '';
-  for (let i = 0; i < glob.length; i += 1) {
-    if (glob.startsWith('**/', i)) {
-      pattern += '(?:.*/)?';
-      i += 2;
-    } else if (glob.startsWith('**', i)) {
-      pattern += '.*';
-      i += 1;
-    } else if (glob[i] === '*') {
-      pattern += '[^/]*';
-    } else if (glob[i] === '{') {
-      const end = glob.indexOf('}', i + 1);
-      if (end === -1) {
-        pattern += '\\{';
+  let i = 0;
+  const escape = (ch) => ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  const parse = (stopAtCommaOrBrace) => {
+    let out = '';
+    while (i < glob.length) {
+      if (stopAtCommaOrBrace && (glob[i] === ',' || glob[i] === '}')) break;
+      if (glob.startsWith('**/', i)) {
+        out += '(?:.*/)?';
+        i += 3;
+      } else if (glob.startsWith('**', i)) {
+        out += '.*';
+        i += 2;
+      } else if (glob[i] === '*') {
+        out += '[^/]*';
+        i += 1;
+      } else if (glob[i] === '?') {
+        out += '[^/]';
+        i += 1;
+      } else if (glob[i] === '{') {
+        i += 1;
+        const alts = [];
+        while (i < glob.length) {
+          alts.push(parse(true));
+          if (glob[i] === ',') {
+            i += 1;
+            continue;
+          }
+          if (glob[i] === '}') i += 1;
+          break;
+        }
+        out += `(?:${alts.join('|')})`;
       } else {
-        const opts = glob
-          .slice(i + 1, end)
-          .split(',')
-          .map((opt) => opt.replace(/[.+^${}()|[\]\\]/g, '\\$&'));
-        pattern += `(?:${opts.join('|')})`;
-        i = end;
+        out += escape(glob[i]);
+        i += 1;
       }
-    } else {
-      pattern += glob[i].replace(/[.+^${}()|[\]\\]/g, '\\$&');
     }
-  }
+    return out;
+  };
+  pattern = parse(false);
   return new RegExp(`^${pattern}$`);
 }
 
 describe('vitest.config.mjs coverage', () => {
-  it('matches every *.test.{js,jsx} file under tests/ in at least one project', () => {
-    const config = readFileSync(path.join(ROOT, 'vitest.config.mjs'), 'utf8');
-    const parseList = (name) => {
+  it('matches every *.test.{js,jsx} file under tests/ in exactly one project', () => {
+    const config = stripComments(readFileSync(path.join(ROOT, 'vitest.config.mjs'), 'utf8'));
+    const rawList = (name) => {
       const match = config.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\];`));
       expect(match, `missing ${name}`).not.toBeNull();
-      return [...match[1].matchAll(/'([^']+)'/g)].map(([, glob]) => glob);
+      return match[1];
     };
-    const exceptions = new Set(parseList('NODE_PROJECT_EXCEPTIONS'));
-    const nodeGlobs = parseList('NODE_PROJECT_INCLUDE').map(globToRegex);
-    const jsdomGlobs = [
-      ...parseList('JSDOM_PROJECT_INCLUDE').map(globToRegex),
-      ...[...exceptions].map(globToRegex),
-    ];
+    const parseStrings = (block) => [...block.matchAll(/(['"])([^'"]+)\1/g)].map(([, , g]) => g);
+
+    const exceptionsList = parseStrings(rawList('NODE_PROJECT_EXCEPTIONS'));
+    for (const file of exceptionsList) {
+      expect(existsSync(path.join(ROOT, file)), `missing exception file ${file}`).toBe(true);
+    }
+    const exceptions = new Set(exceptionsList);
+    const nodeGlobs = parseStrings(rawList('NODE_PROJECT_INCLUDE')).map(globToRegex);
+    const jsdomBlock = rawList('JSDOM_PROJECT_INCLUDE');
+    expect(jsdomBlock).toContain('...NODE_PROJECT_EXCEPTIONS');
+    const jsdomGlobs = [...parseStrings(jsdomBlock), ...exceptionsList].map(globToRegex);
 
     const files = walk(TESTS_DIR);
     expect(files.length).toBeGreaterThan(50);
-    const uncovered = files.filter((file) => {
+    const bad = [];
+    for (const file of files) {
       const inNode = nodeGlobs.some((re) => re.test(file)) && !exceptions.has(file);
       const inJsdom = jsdomGlobs.some((re) => re.test(file));
-      return !inNode && !inJsdom;
-    });
-    expect(uncovered).toEqual([]);
+      if (inNode === inJsdom) {
+        bad.push({ file, inNode, inJsdom });
+      }
+    }
+    expect(bad).toEqual([]);
   });
 });

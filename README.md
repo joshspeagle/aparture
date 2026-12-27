@@ -50,7 +50,7 @@ Start your product in this folder and ask for "my arXiv briefing". [Start with t
 
 ## Start with the app
 
-The app runs in your browser, on your own computer. You choose a model for each step, from Anthropic, Google, OpenAI, OpenRouter, xAI, or a [local model](https://joshspeagle.github.io/aparture/start/own-server.html) on Ollama, LM Studio, or vLLM. It needs Node.js 22 or later.
+The app runs in your browser, on your own computer. You choose a model for each step, from Anthropic, Google, OpenAI, OpenRouter, xAI, or a [local model](https://joshspeagle.github.io/aparture/start/own-server.html) on Ollama, LM Studio, or vLLM. It needs Node.js 22.22.2+ (or 24.15.0+, or 26+).
 
 ```bash
 git clone https://github.com/joshspeagle/aparture.git

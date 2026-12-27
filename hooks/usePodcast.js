@@ -1,7 +1,7 @@
 // Actions and state behind the Podcast card: make an episode, voice a script
 // that was held for the reader, or send or download Gemini Notebook's files.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { downloadBlob } from '../lib/downloadBlob.js';
 import { DEFAULT_PODCAST_LENGTH, resolvePodcastLength } from '../lib/notebooklm/podcastLength.js';
 import { safeSetItem } from '../lib/persistence/safeStorage.js';
@@ -53,14 +53,16 @@ function readSettings() {
  */
 export function usePodcastSettings(writingModel) {
   const [settings, setSettings] = useState(readSettings);
-  const update = useCallback(
-    (patch) => {
-      const next = { ...settings, ...patch };
-      safeSetItem(SETTINGS_KEY, JSON.stringify(next));
-      setSettings(next);
-    },
-    [settings]
-  );
+  const settingsRef = useRef(settings);
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
+  const update = useCallback((patch) => {
+    const next = { ...settingsRef.current, ...patch };
+    settingsRef.current = next;
+    safeSetItem(SETTINGS_KEY, JSON.stringify(next));
+    setSettings(next);
+  }, []);
   const textModel = settings.textModel ?? writingModel ?? STAGE_MODELS.Google.writing;
   return [{ ...settings, textModel }, update];
 }
@@ -119,23 +121,31 @@ export function usePodcast(entry, settings) {
   const run = async (work) => {
     if (useAppStore.getState().podcast.busyId !== null) return;
     const controller = new AbortController();
+    const isCurrent = () => useAppStore.getState().podcastController === controller;
+    const patchCurrent = (next) => {
+      if (isCurrent()) patch(next);
+    };
     useAppStore.setState({ podcastController: controller });
     patch({ busyId: briefingId, status: '', error: null, done: null });
     try {
-      const message = await work((status) => patch({ status }), controller.signal);
-      if (message) patch({ done: { briefingId, message } });
+      const message = await work(
+        (status) => patchCurrent({ status }),
+        controller.signal,
+        patchCurrent
+      );
+      if (message && !controller.signal.aborted) patchCurrent({ done: { briefingId, message } });
     } catch (err) {
       if (controller.signal.aborted) {
-        patch({ error: { briefingId, message: 'Cancelled.' } });
+        patchCurrent({ error: { briefingId, message: 'Cancelled.' } });
       } else {
         console.error('[podcast] failed:', err);
-        patch({ error: { briefingId, message: err.message } });
+        patchCurrent({ error: { briefingId, message: err.message } });
       }
     } finally {
-      if (useAppStore.getState().podcastController === controller) {
+      if (isCurrent()) {
         useAppStore.setState({ podcastController: null });
+        patch({ busyId: null, status: '' });
       }
-      patch({ busyId: null, status: '' });
     }
   };
 
@@ -202,11 +212,12 @@ export function usePodcast(entry, settings) {
   };
 
   const sendToNotebook = () =>
-    run(async (onStatus, signal) => {
-      patch({ sent: null });
+    run(async (onStatus, signal, patchCurrent) => {
+      patchCurrent({ sent: null });
       onStatus('Planning the episode and adding the files to Gemini Notebook…');
       const response = await requestFiles('/api/send-to-notebook', signal);
-      patch({ sent: { briefingId, ...(await response.json()) } });
+      const sent = await response.json();
+      if (!signal.aborted) patchCurrent({ sent: { briefingId, ...sent } });
     });
 
   const downloadBundle = () =>
@@ -231,6 +242,7 @@ export function usePodcast(entry, settings) {
     episode,
     held,
     busy,
+    mineBusy: podcast.busyId === briefingId,
     status,
     error: mine(podcast.error)?.message ?? loadError,
     sent: mine(podcast.sent),

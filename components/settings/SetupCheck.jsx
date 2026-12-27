@@ -12,7 +12,7 @@ export default function SetupCheck({ models }) {
   const [isChecking, setIsChecking] = useState(false);
   const [answer, setAnswer] = useState({});
   const uniqueModels = [...new Set(Object.values(models).filter(Boolean))];
-  const modelsKey = uniqueModels.join('\0');
+  const modelsKey = [...uniqueModels].sort().join('\0');
   const current = answer.key === modelsKey ? answer : {};
 
   const check = async () => {

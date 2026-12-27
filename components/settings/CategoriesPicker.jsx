@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ARXIV_CATEGORIES, getCategoryDisplayName } from '../../utils/arxivCategories.js';
 import Button from '../ui/Button.jsx';
 
@@ -10,13 +10,14 @@ export default function CategoriesPicker({ value, onChange, disabled }) {
   const dropdownRef = useRef(null);
   const toggleRef = useRef(null);
 
+  const close = useCallback((restoreFocus = false) => {
+    setShowCategoryDropdown(false);
+    setExpandedCategory(null);
+    if (restoreFocus) toggleRef.current?.focus();
+  }, []);
+
   useEffect(() => {
     if (!showCategoryDropdown) return undefined;
-    const close = (restoreFocus = false) => {
-      setShowCategoryDropdown(false);
-      setExpandedCategory(null);
-      if (restoreFocus) toggleRef.current?.focus();
-    };
     const handleClickOutside = (event) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) close(false);
     };
@@ -32,7 +33,7 @@ export default function CategoriesPicker({ value, onChange, disabled }) {
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [showCategoryDropdown]);
+  }, [showCategoryDropdown, close]);
 
   const add = (codes) => onChange([...new Set([...value, ...codes])]);
   const remove = (code) => onChange(value.filter((other) => other !== code));
@@ -217,7 +218,7 @@ export default function CategoriesPicker({ value, onChange, disabled }) {
                         key={subData.code}
                         onClick={() => {
                           add([subData.code]);
-                          setShowCategoryDropdown(false);
+                          close(true);
                         }}
                         style={{
                           width: '100%',
