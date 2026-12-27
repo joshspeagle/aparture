@@ -44,6 +44,8 @@ GROUPS = [
     [
         "star 1 (2612.00001)",
         "skip 1 (2612.00001): Too incremental",
+        "skip 1 (2612.00001): Not my topic",
+        "skip 1 (2612.00001)",
         "unstar 1 (2612.00001)",
         "unskip 1 (2612.00001)",
     ],

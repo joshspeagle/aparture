@@ -203,7 +203,7 @@ Follow these harmony rules whenever editing a prompt:
 - The term `"Phase 2"` refers exclusively to the planned Electron desktop packaging below (note that `resolveRouteAuth.js` uses `"Phase 1"` and `"Phase 2"` internally for its two authentication steps).
 - The documentation speaks to a user of any provider and any product that reads skills. Put steps that differ side by side, and check each against that product's own documentation. Remarks on what was tested, on a session, or on the writing itself belong in issues and pull requests.
 - Documentation headings never contain em-dashes because VitePress preserves them in URL slugs.
-- `CLAUDE.md` is maintained by hand, and `next.config.mjs` sets `agentRules: false` so `next dev` does not append auto-generated blocks to this file.
+- `CLAUDE.md` is maintained by hand, and `next.config.mjs` sets `agentRules` and `experimental.agentUpgrade` to `false` so `next dev` does not append auto-generated blocks to this file.
 - `docs/superpowers/` is gitignored and local-only; all required architectural and user documentation belongs in `CLAUDE.md` or `docs/`.
 
 ## Docs upkeep

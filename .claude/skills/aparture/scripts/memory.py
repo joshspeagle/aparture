@@ -485,6 +485,8 @@ def show_reaction(event: Record) -> str:
     kind = event["type"]
     if kind == "verdict-change":
         kind = f"changed {event['from']} to {event['to']}"
+    elif kind == "dismiss" and event.get("text"):
+        kind = f'dismiss: "{event["text"]}"'
     elif kind == "comment":
         kind = f'"{event["text"]}"'
     return f"{kind} on {event['at'][:10]}"

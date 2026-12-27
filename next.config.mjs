@@ -44,7 +44,13 @@ const nextConfig = {
   // With proxy.js in place Next buffers each request body for it and cuts the
   // body off at 10 MB. Allow as much as the largest route limit (the podcast's
   // routes and the claims check).
-  experimental: { proxyClientMaxBodySize: '21mb' },
+  experimental: {
+    proxyClientMaxBodySize: '21mb',
+    // Since 16.5, `next dev` also adds a block on upgrades to CLAUDE.md. This
+    // setting stops it, and Next's notices of security upgrades with it.
+    // Dependabot and the `npm audit` step of the CI report those here.
+    agentUpgrade: false,
+  },
 
   // Production build: tell the file tracer that serverless functions don't
   // need anything from these directories. Cuts both build time and the size
