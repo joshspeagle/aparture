@@ -331,7 +331,10 @@ const abs = (id) => `https://arxiv.org/abs/${encodeURI(id)}`;
 
 // Simple TeX to text. KaTeX replaces it once its script has loaded.
 const SYM = { top: '⊤', mid: '|', times: '×', pm: '±', mp: '∓', cdot: '·', sim: '∼', approx: '≈', leq: '≤', le: '≤', geq: '≥', ge: '≥', lesssim: '≲', gtrsim: '≳', ll: '≪', gg: '≫', neq: '≠', propto: '∝', infty: '∞', odot: '⊙', circ: '°', prime: '′', to: '→', rightarrow: '→', in: '∈', partial: '∂', nabla: '∇', sum: '∑', int: '∫', sqrt: '√', ell: 'ℓ', star: '⋆', ast: '∗', langle: '⟨', rangle: '⟩', alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε', zeta: 'ζ', eta: 'η', theta: 'θ', kappa: 'κ', lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π', rho: 'ρ', sigma: 'σ', tau: 'τ', phi: 'φ', varphi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω', Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Sigma: 'Σ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω' };
+// Escaped characters are part of the text. Three of them would be read as TeX below, so private characters stand for them until the last step.
+const ASIDE = { '{': '\uE000', '}': '\uE001', _: '\uE002' };
 const texBody = (t) => t
+  .replace(/\\([{}_%#&])/g, (m, c) => ASIDE[c] ?? c)
   .replace(/\\(boldsymbol|bar|tilde|hat|Big|big|left|right)(?![a-zA-Z])/g, '').replace(/\\!/g, '').replace(/\\\|/g, '‖').replace(/\\q?quad/g, '  ')
   .replace(/\\[td]?frac\s*(?:\{((?:[^{}]|\{[^{}]*\})*)\}|(\w))\s*(?:\{((?:[^{}]|\{[^{}]*\})*)\}|(\w))/g, (m, ...g) => { const [a, b] = [g[0] ?? g[1], g[2] ?? g[3]].map((x) => /^[^ ]$|^\w+$/.test(x) ? x : `(${x})`); return `${a}/${b}`; })
   .replace(/\\(?:mathrm|mathbf|mathcal|mathit|mathbb|textrm|text|textit|texttt|rm|operatorname)\s*\{([^{}]*)\}/g, '$1')
@@ -339,7 +342,7 @@ const texBody = (t) => t
   .replace(/\\[,;:! ]/g, ' ').replace(/~/g, ' ')
   .replace(/\^\{([^{}]*)\}|\^(\S)/g, (m, a, b) => `<sup>${a ?? b}</sup>`)
   .replace(/_\{([^{}]*)\}|_(\S)/g, (m, a, b) => `<sub>${a ?? b}</sub>`)
-  .replace(/[{}]/g, '');
+  .replace(/[{}]/g, '').replace(/[\uE000-\uE002]/g, (c) => '{}_'[c.charCodeAt(0) - 0xe000]);
 const tex = (t, block) => `<span class="${block ? 'math' : 'tex'}" data-tex="${esc(t)}">${texBody(esc(t))}</span>`;
 
 // Themes hold the papers in reading order. They are numbered once, so a reader can say "star 3".
@@ -421,7 +424,9 @@ ${D.all?.length ? `<section class="rest" id="all"><details><summary><h2>Everythi
 
 for (const f of document.querySelectorAll('[data-visual]')) {
   const made = document.getElementById(f.dataset.visual);
-  if (made) $('.slot', f).append(made); else f.remove();
+  if (made) $('.slot', f).append(made);
+  // The memory folder keeps no drawings, so a page made from it has none to show.
+  else $('.cap', f).textContent = 'This drawing is only on the page that the agent skill made for this run.';
 }
 
 // Mathematics. Without a connection the page keeps the plain version.
