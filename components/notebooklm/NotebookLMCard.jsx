@@ -7,7 +7,7 @@ import EpisodeMaker from '../podcast/EpisodeMaker.jsx';
 import EpisodePlayer from '../podcast/EpisodePlayer.jsx';
 import HeldScript from '../podcast/HeldScript.jsx';
 import NotebookSent from '../podcast/NotebookSent.jsx';
-import { papersOfBriefing, usePodcast, useVoiceSettings } from '../../hooks/usePodcast.js';
+import { usePodcast, usePodcastSettings } from '../../hooks/usePodcast.js';
 import {
   PODCAST_LENGTHS,
   PODCAST_LENGTH_IDS,
@@ -31,23 +31,18 @@ function PodcastProgress({ podcast }) {
   );
 }
 
-export default function NotebookLMCard({
-  podcastDuration,
-  setPodcastDuration,
-  notebookLMModel,
-  setNotebookLMModel,
-  processing,
-  entry,
-}) {
-  const podcast = usePodcast(entry);
-  const [settings, updateSettings] = useVoiceSettings();
+/**
+ * @param {Object} props
+ * @param {Object} props.entry  what lib/daily/podcastInput.js returns for a briefing
+ */
+export default function NotebookLMCard({ entry }) {
+  const [settings, updateSettings] = usePodcastSettings(entry.textModel);
+  const podcast = usePodcast(entry, settings);
 
-  const disabled = processing.isRunning || podcast.busy;
-  const length = podcastLengthInfo(podcastDuration);
-  const paperCount = papersOfBriefing(entry).length;
-  // Real models would be billed for mock papers.
-  const fromDryRun = Boolean(entry.generationMetadata?.testMode);
-  const canMake = !fromDryRun && paperCount > 0 && paperCount === entry.briefing.papers?.length;
+  const disabled = podcast.busy;
+  const length = podcastLengthInfo(settings.length);
+  const paperCount = entry.briefing.papers.length;
+  const canMake = paperCount > 0;
 
   return (
     <Card className="podcast-card" style={{ marginTop: 'var(--aparture-space-6)' }}>
@@ -61,7 +56,7 @@ export default function NotebookLMCard({
           Length
           <Select
             value={length.id}
-            onChange={(e) => setPodcastDuration(e.target.value)}
+            onChange={(e) => updateSettings({ length: e.target.value })}
             disabled={disabled}
           >
             {PODCAST_LENGTH_IDS.map((id) => (
@@ -74,8 +69,8 @@ export default function NotebookLMCard({
         <label>
           Model
           <ModelSelect
-            value={notebookLMModel}
-            onChange={(e) => setNotebookLMModel(e.target.value)}
+            value={settings.textModel}
+            onChange={(e) => updateSettings({ textModel: e.target.value })}
             disabled={disabled}
           />
         </label>
@@ -85,21 +80,19 @@ export default function NotebookLMCard({
 
       {!canMake && (
         <p className="podcast-note">
-          {fromDryRun
-            ? 'This briefing came from a dry run, so there are no real papers to talk about.'
-            : 'This briefing was saved without all of its papers, so no podcast can be made from it.'}
+          This briefing explains no paper, so no podcast can be made from it.
         </p>
       )}
 
       <h3>Made in Gemini Notebook</h3>
       <p className="podcast-note">
         Google&apos;s notebook hosts follow an episode plan that a model writes from the briefing
-        and each paper&apos;s deep analysis. Download the files as a ZIP and add the{' '}
-        <code>.md</code> files, except <code>INSTRUCTIONS.md</code>, to a new notebook, or have
-        Aparture send them there. Then paste the focus prompt into the audio overview&apos;s
-        customization box and generate. The notebook&apos;s own length option, where it offers one,
-        decides the final length more than the focus prompt does: for a {length.label} episode,
-        choose <strong>{length.notebookOption}</strong> there.
+        and the notes on each paper. Download the files as a ZIP and add the <code>.md</code> files,
+        except <code>INSTRUCTIONS.md</code>, to a new notebook, or have Aparture send them there.
+        Then paste the focus prompt into the audio overview&apos;s customization box and generate.
+        The notebook&apos;s own length option, where it offers one, decides the final length more
+        than the focus prompt does: for a {length.label} episode, choose{' '}
+        <strong>{length.notebookOption}</strong> there.
       </p>
       <div className="podcast-actions">
         <Button variant="primary" disabled={disabled || !canMake} onClick={podcast.downloadBundle}>
@@ -120,15 +113,13 @@ export default function NotebookLMCard({
             podcast={podcast}
             settings={settings}
             updateSettings={updateSettings}
-            length={length.id}
-            textModel={notebookLMModel}
             paperCount={paperCount}
             disabled={disabled}
           />
         </details>
       )}
       {/* Outside the closed section, so a waiting script is never hidden. */}
-      <HeldScript podcast={podcast} settings={settings} disabled={disabled} />
+      <HeldScript podcast={podcast} disabled={disabled} />
     </Card>
   );
 }

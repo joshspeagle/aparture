@@ -182,25 +182,40 @@ describe('/api/daily', () => {
     expect(started).toMatchObject({ status: 200, body: { runs: [{ state: 'running' }] } });
     const run = await waitFor('finished');
     expect(run).toMatchObject({ run: DAY, headline: 'Streams are wider', spent: 0 });
-    const page = await get({ view: 'page', name: '2026-12-26' });
+    expect((await get({ view: 'briefings' })).body.briefings).toEqual([
+      { run: DAY, headline: 'Streams are wider', screened: 3, spent: 0 },
+    ]);
+    const page = await get({ view: 'page', run: DAY });
+    expect(page.body.file).toBe(run.file);
     expect(page.body.html).toContain(`About ${IDS[2]}`);
     expect(page.body.html).not.toContain(`About ${IDS[0]}`);
 
     const text = `My reactions to the aparture briefing of ${DAY}, run ${DAY}:\nstar 1 (${IDS[2]})\nhello`;
     const first = await post({ action: 'react', text });
-    expect(first.body).toEqual({ added: 1, notNew: 0, unread: ['hello'] });
+    expect(first.body).toEqual({ added: 1, notNew: 0, unread: ['hello'], edit: null });
     expect((await post({ action: 'react', text })).body).toMatchObject({ added: 0, notNew: 1 });
     const saved = fs.readFileSync(file('memory/feedback.jsonl'), 'utf8').trim().split('\n');
     expect(saved.map(JSON.parse)).toEqual([
       expect.objectContaining({ run: DAY, source: 'page', type: 'star', id: IDS[2] }),
     ]);
+    const podcast = (await get({ view: 'podcast', run: DAY })).body;
+    expect(podcast.papers).toMatchObject([
+      { arxivId: IDS[2], fullReport: expect.stringContaining(SENTENCE) },
+    ]);
+    expect(podcast.papers[0].engagement.starred).toBe(true);
+
+    // A page that is gone is built again from what the memory folder keeps.
+    fs.rmSync(run.file);
+    const rebuilt = await get({ view: 'page', run: DAY });
+    expect(rebuilt.body.html).toContain(`About ${IDS[2]}`);
+    expect(rebuilt.body.file).toBeUndefined();
   }, 40_000);
 
   it('writes a briefing when no paper is to be read, or none fits', async () => {
     makeChosen('2026-12-25');
     await post({ action: 'read', name: '2026-12-25', ids: [], limit: 5 });
     await waitFor('finished');
-    const page = await get({ view: 'page', name: '2026-12-25' });
+    const page = await get({ view: 'page', run: DAY });
     expect(page.body.html).toContain(IDS[0]);
 
     makeChosen('2026-12-26');
@@ -306,17 +321,25 @@ describe('/api/daily', () => {
     expect(body.runs[0].name).toBe(`${localDateStr()}-2`);
     const run = await waitFor('stopped');
     expect(run.goal).toBe('chosen');
-    expect(run.message).toContain('names math.');
+    expect(run.message).toContain(': math.');
   }, 40_000);
 
   it('refuses a wrong password, an unknown request, and a run outside the folder', async () => {
     expect((await call({ method: 'GET', headers: {}, query: {} })).status).toBe(401);
     expect((await get({ view: 'constructor' })).status).toBe(400);
-    expect((await get({ view: 'page', name: '../memory' })).status).toBe(409);
+    expect((await get({ view: 'choice', name: '../memory' })).status).toBe(409);
+    for (const run of ['../runs', '../../reports', DAY]) {
+      expect((await get({ view: 'page', run })).status).toBe(409);
+      expect((await get({ view: 'podcast', run })).status).toBe(409);
+    }
     expect((await post({ action: 'start', command: 'brief', limit: 0 })).status).toBe(409);
     fs.rmSync(file('memory/profile.md'));
-    expect((await get({ view: 'runs' })).body).toEqual({ isReady: false, runs: [] });
+    expect((await get({ view: 'runs' })).body).toEqual({ missing: 'profile', runs: [] });
     const refused = await post({ action: 'start', command: 'brief', limit: 5 });
     expect(refused.body.error).toContain('no profile');
+    fs.writeFileSync(file('memory/profile.md'), 'I study stellar streams.\n');
+    writeJson('memory/config.json', { ...CONFIG, categories: [] });
+    expect((await get({ view: 'runs' })).body.missing).toBe('categories');
+    expect((await post({ action: 'start', command: 'brief', limit: 5 })).status).toBe(409);
   });
 });

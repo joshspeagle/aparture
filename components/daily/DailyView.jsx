@@ -1,50 +1,27 @@
 import { useState } from 'react';
-import { useDailyRuns, useRunView } from '../../hooks/useDailyRuns.js';
+import { useBriefings, useDailyRuns, useRunView } from '../../hooks/useDailyRuns.js';
+import Alert from '../ui/Alert.jsx';
 import Button from '../ui/Button.jsx';
 import Card from '../ui/Card.jsx';
 import Checkbox from '../ui/Checkbox.jsx';
 import Input from '../ui/Input.jsx';
+import { cardStyle, headingStyle, linkStyle, quietStyle, textStyle } from '../ui/textStyles.js';
 import DailyPage from './DailyPage.jsx';
 
 const DEFAULT_LIMIT = '5';
 
-const textStyle = {
-  fontFamily: 'var(--aparture-font-sans)',
-  fontSize: 'var(--aparture-text-sm)',
-  lineHeight: 1.6,
-  color: 'var(--aparture-ink)',
-  margin: '0 0 var(--aparture-space-3) 0',
-};
-const quietStyle = { ...textStyle, color: 'var(--aparture-mute)' };
-const headingStyle = {
-  ...textStyle,
-  fontSize: 'var(--aparture-text-xl)',
-  fontWeight: 600,
-};
-const cardStyle = { borderRadius: '8px', marginBottom: 'var(--aparture-space-6)' };
 const optionsStyle = {
   display: 'flex',
   flexDirection: 'column',
   gap: 'var(--aparture-space-3)',
   marginBottom: 'var(--aparture-space-4)',
 };
-const linkStyle = {
-  ...textStyle,
-  margin: 0,
-  padding: 0,
-  border: 0,
-  background: 'none',
-  textAlign: 'left',
-  textDecoration: 'underline',
-  cursor: 'pointer',
-};
-
 const STATES = {
   running: 'is running.',
   stopping: 'is stopping. The model calls that have started finish first.',
   chosen: 'has chosen its papers and waits for you.',
   empty: 'found no new papers.',
-  stopped: 'stopped.',
+  stopped: 'is not finished.',
 };
 
 const isActive = ({ state }) => state === 'running' || state === 'stopping';
@@ -59,7 +36,7 @@ function PaperChoice({ run, view, onRead, disabled }) {
     isChosen: marks[paper.id] ?? paper.isChosen,
   }));
   const chosen = papers.filter((paper) => paper.isChosen).map(({ id }) => id);
-  if (error) return <p role="alert">{error}</p>;
+  if (error) return <Alert>{error}</Alert>;
   return (
     <>
       <p style={quietStyle}>
@@ -132,18 +109,20 @@ function CurrentRun({ run, view, onAct, onRead, isBusy }) {
   );
 }
 
-function FinishedRuns({ runs, onOpen }) {
+function Briefings({ briefings, onOpen }) {
   return (
     <Card style={cardStyle}>
       <h2 style={headingStyle}>Briefings</h2>
       <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-        {runs.map((run) => (
-          <li key={run.name} style={{ marginBottom: 'var(--aparture-space-3)' }}>
+        {briefings.map(({ run, headline, screened, spent }) => (
+          <li key={run} style={{ marginBottom: 'var(--aparture-space-3)' }}>
             <button type="button" style={linkStyle} onClick={() => onOpen(run)}>
-              {run.headline}
+              {headline}
             </button>
             <p style={{ ...quietStyle, margin: 0 }}>
-              {run.run}, ${run.spent.toFixed(2)}
+              {run}
+              {screened !== null && `, ${screened} papers screened`}
+              {spent !== null && `, $${spent.toFixed(2)}`}
             </p>
           </li>
         ))}
@@ -152,18 +131,52 @@ function FinishedRuns({ runs, onOpen }) {
   );
 }
 
-/** Starts the daily briefing of `aparture brief`, follows it, and shows the finished pages. */
-export default function DailyView({ onOpenSettings }) {
-  const { runs, isReady, error, act, view } = useDailyRuns();
+/** What the reader has to fill in before a first run. */
+function Missing({ what, onOpen }) {
+  const page = what === 'profile' ? 'Profile' : 'Settings';
+  return (
+    <p style={textStyle}>
+      {what === 'profile'
+        ? 'Write your profile first, because every paper is graded against it. '
+        : 'Choose your arXiv categories first. '}
+      <button
+        type="button"
+        style={linkStyle}
+        onClick={() => onOpen(what === 'profile' ? 'profile' : 'settings')}
+      >
+        Open {page}
+      </button>
+      {what === 'profile' && (
+        <>
+          {' '}
+          If you used Aparture before December 2026,{' '}
+          <button type="button" style={linkStyle} onClick={() => onOpen('settings')}>
+            copy your data in Settings
+          </button>
+          .
+        </>
+      )}
+    </p>
+  );
+}
+
+/** Starts a run of `aparture brief`, follows it, and shows every briefing in the memory folder. */
+export default function DailyView({ onOpenView }) {
+  const { runs, missing, error, act, view } = useDailyRuns();
   const [limit, setLimit] = useState(DEFAULT_LIMIT);
   const [latestOnly, setLatestOnly] = useState(false);
   const [wantsChoice, setWantsChoice] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [open, setOpen] = useState(null);
+  // The list changes when a run finishes.
+  const { briefings, error: listError } = useBriefings(
+    view,
+    runs?.filter(({ state }) => state === 'finished').length
+  );
 
   if (open) {
     const back = () => setOpen(null);
-    return <DailyPage run={open} view={view} act={act} error={error} onBack={back} />;
+    return <DailyPage key={open} run={open} view={view} act={act} error={error} onBack={back} />;
   }
 
   const send = async (body) => {
@@ -172,7 +185,6 @@ export default function DailyView({ onOpenSettings }) {
     setIsBusy(false);
   };
   const active = runs?.find(isActive);
-  const finished = runs?.filter(({ state }) => state === 'finished') ?? [];
   // A finished run has covered the papers of the runs before it.
   const current = runs?.filter(
     (run, i) =>
@@ -187,18 +199,10 @@ export default function DailyView({ onOpenSettings }) {
         <h2 style={headingStyle}>Daily briefing</h2>
         <p style={quietStyle}>
           A run fetches the papers announced since the last one, grades every abstract against your
-          profile, reads the best papers in full, and writes the briefing. It works from the memory
-          folder that the agent skill shares, and calls the paid models of your provider.
+          profile, reads the best papers in full, and writes the briefing. It calls the paid models
+          of your provider.
         </p>
-        {!isReady && (
-          <p style={textStyle}>
-            The memory folder holds no profile yet. Copy yours under{' '}
-            <button type="button" style={linkStyle} onClick={onOpenSettings}>
-              Memory folder in Settings
-            </button>
-            .
-          </p>
-        )}
+        {missing && <Missing what={missing} onOpen={onOpenView} />}
         <label style={{ ...textStyle, display: 'block' }}>
           Spending limit for a run, in US dollars
           <Input
@@ -229,15 +233,11 @@ export default function DailyView({ onOpenSettings }) {
           onClick={() =>
             send({ action: 'start', command: wantsChoice ? 'choose' : 'brief', latestOnly })
           }
-          disabled={!runs || !isReady || active || isBusy || !(Number(limit) > 0)}
+          disabled={!runs || missing || active || isBusy || !(Number(limit) > 0)}
         >
           {isBusy ? 'Starting…' : 'Start a run'}
         </Button>
-        {error && (
-          <p role="alert" style={{ ...textStyle, color: 'var(--aparture-danger-text)' }}>
-            {error}
-          </p>
-        )}
+        <Alert>{error ?? listError}</Alert>
       </Card>
 
       {current?.map((run) => (
@@ -258,7 +258,7 @@ export default function DailyView({ onOpenSettings }) {
         />
       ))}
 
-      {finished.length > 0 && <FinishedRuns runs={finished} onOpen={setOpen} />}
+      {briefings.length > 0 && <Briefings briefings={briefings} onOpen={setOpen} />}
     </div>
   );
 }

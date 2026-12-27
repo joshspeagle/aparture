@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getJson, postJson } from '../lib/requestJson.js';
-import { useAnalyzerStore } from '../stores/analyzerStore.js';
+import { useAppStore } from '../stores/appStore.js';
 
 const POLL_MS = 3000;
 
@@ -8,14 +8,14 @@ const POLL_MS = 3000;
  * The daily runs on disk, which a tab, a command or a schedule can have started.
  * They are read again every few seconds, because a run can start without this tab.
  *
- * @returns {{runs: object[] | null, isReady: boolean, error: string | null,
+ * @returns {{runs: object[] | null, missing: 'profile' | 'categories' | null, error: string | null,
  *   act: (body: object) => Promise<object | null>, view: (query: object) => Promise<object>}}
- *   `runs` is null until they have loaded, and `isReady` is false while the memory folder
- *   holds no profile. `act` sends an action and returns null when it was refused.
+ *   `runs` is null until they have loaded, and `missing` names what the memory folder still
+ *   lacks for a run. `act` sends an action and returns null when it was refused.
  */
 export function useDailyRuns() {
-  const password = useAnalyzerStore((s) => s.password);
-  const [found, setFound] = useState({ runs: null, isReady: true });
+  const password = useAppStore((s) => s.password);
+  const [found, setFound] = useState({ runs: null, missing: null });
   const [loadError, setLoadError] = useState(null);
   const [refusal, setRefusal] = useState(null);
   // An answer about the runs from before an action would hide what the action changed.
@@ -68,10 +68,10 @@ export function useDailyRuns() {
 }
 
 /**
- * The papers to choose from or the page of one run.
+ * The papers to choose from in a run, or the page or podcast input of a briefing.
  *
  * @param {(query: object) => Promise<object>} view  from `useDailyRuns`
- * @param {'choice' | 'page'} kind
+ * @param {'choice' | 'page' | 'podcast'} kind
  * @param {string} name  the run's
  * @returns {{body?: object, error?: string}}  empty until the answer is there
  */
@@ -79,7 +79,7 @@ export function useRunView(view, kind, name) {
   const [answer, setAnswer] = useState({});
   useEffect(() => {
     let isOver = false;
-    view({ view: kind, name }).then(
+    view({ view: kind, [kind === 'choice' ? 'name' : 'run']: name }).then(
       (body) => !isOver && setAnswer({ body }),
       (err) => !isOver && setAnswer({ error: err.message })
     );
@@ -88,4 +88,25 @@ export function useRunView(view, kind, name) {
     };
   }, [view, kind, name]);
   return answer;
+}
+
+/**
+ * Every briefing in the memory folder, newest first.
+ *
+ * @param {(query: object) => Promise<object>} view  from `useDailyRuns`
+ * @param {any} version  loads the list again when it changes
+ */
+export function useBriefings(view, version) {
+  const [found, setFound] = useState({ briefings: [], error: null });
+  useEffect(() => {
+    let isOver = false;
+    view({ view: 'briefings' }).then(
+      ({ briefings }) => !isOver && setFound({ briefings, error: null }),
+      (err) => !isOver && setFound((old) => ({ ...old, error: err.message }))
+    );
+    return () => {
+      isOver = true;
+    };
+  }, [view, version]);
+  return found;
 }

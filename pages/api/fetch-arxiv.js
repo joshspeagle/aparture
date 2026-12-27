@@ -21,7 +21,7 @@ export default async function handler(req, res) {
 
   try {
     // No sortBy/sortOrder: arXiv's user manual flags sorted queries as more
-    // likely to time out or be throttled. The pipeline sorts client-side.
+    // likely to time out or be throttled.
     const params = new URLSearchParams({
       search_query: query,
       start: 0,

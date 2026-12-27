@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { proxy } from '../../proxy.js';
 import nextConfig from '../../next.config.mjs';
-import analyzePdf from '../../pages/api/analyze-pdf.js';
+import fetchArxiv from '../../pages/api/fetch-arxiv.js';
 
 const { Headers } = globalThis;
 const JSON_TYPE = { 'content-type': 'application/json' };
@@ -26,8 +26,8 @@ describe('requests from another web page', () => {
     vi.restoreAllMocks();
   });
 
-  it('a form on another site cannot start a PDF download', async () => {
-    const outbound = vi.fn(async () => new Response('{}', { status: 400 }));
+  it('a form on another site cannot start a request to arXiv', async () => {
+    const outbound = vi.fn(async () => new Response('<feed/>'));
     vi.stubGlobal('fetch', outbound);
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -35,12 +35,12 @@ describe('requests from another web page', () => {
       status: () => res,
       json: () => res,
     };
-    // The body has a key of the right shape, so the handler alone lets it in.
-    const body = {
-      apiKey: `AIza${'x'.repeat(35)}`,
-      model: 'gemini-3.8-flash',
-      pdfUrl: 'https://arxiv.org/pdf/2612.00001',
-    };
+    const post = () =>
+      fetchArxiv({ method: 'POST', body: { password: 'correct horse', query: 'cat:cs.LG' } }, res);
+    // The body has the password, so the handler alone lets it in.
+    await post();
+    expect(outbound).toHaveBeenCalledTimes(1);
+
     const reply = proxy({
       method: 'POST',
       headers: new Headers({
@@ -49,9 +49,8 @@ describe('requests from another web page', () => {
         'content-type': 'application/x-www-form-urlencoded',
       }),
     });
-    if (!reply) await analyzePdf({ method: 'POST', headers: {}, body }, res);
-
-    expect(outbound).not.toHaveBeenCalled();
+    if (!reply) await post();
+    expect(outbound).toHaveBeenCalledTimes(1);
     expect(reply.status).toBe(403);
     expect(await reply.json()).toEqual({ error: expect.stringMatching(/another site/) });
   });

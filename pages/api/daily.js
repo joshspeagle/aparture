@@ -1,35 +1,49 @@
 import { checkAccessPassword } from '../../lib/auth/checkAccessPassword.js';
 import { decodePasswordHeader } from '../../lib/auth/passwordHeader.js';
-import {
-  RunError,
-  listRuns,
-  readChoice,
-  readPage,
-  startRun,
-  stopRun,
-} from '../../lib/daily/runs.js';
+import { chooseModels } from '../../lib/daily/askModel.js';
+import { RunError, listRuns, readChoice, startRun, stopRun } from '../../lib/daily/runs.js';
+import { listBriefings, pageOfBriefing } from '../../lib/daily/briefings.js';
+import { podcastInput } from '../../lib/daily/podcastInput.js';
 import {
   MemoryFolderError,
-  describeFolder,
   getMemoryDir,
+  readConfig,
   withFolderLock,
 } from '../../lib/memory/folder.js';
 import { saveFromPage } from '../../lib/memory/pageReactions.js';
+import { readEditable } from '../../lib/memory/reader.js';
 
 // A page holds the figures of its papers, over Next's warning limit for API replies.
 export const config = { api: { responseLimit: false } };
 
-async function hasProfile() {
-  const { exists, profile } = await describeFolder(getMemoryDir());
-  return Boolean(exists && profile.trim());
+/** What a first run still needs, in the words of the page, or null. */
+async function missingInput() {
+  const dir = getMemoryDir();
+  const settings = await readConfig(dir);
+  if (!(await readEditable(dir, 'profile.md')).trim()) return 'profile';
+  return settings?.categories?.length ? null : 'categories';
 }
 
-const describe = async () => ({ isReady: await hasProfile(), runs: await listRuns() });
+const describe = async () => ({ missing: await missingInput(), runs: await listRuns() });
+
+/** The model that writes the briefings, or null when none is set up. */
+function writingModel(settings) {
+  try {
+    return chooseModels(settings?.models, ['writing']).writing;
+  } catch {
+    return null;
+  }
+}
 
 const VIEWS = {
   runs: describe,
   choice: async ({ name }) => ({ papers: await readChoice(name) }),
-  page: async ({ name }) => ({ html: await readPage(name) }),
+  briefings: async () => ({ briefings: await listBriefings(getMemoryDir()) }),
+  page: ({ run }) => pageOfBriefing(getMemoryDir(), run),
+  podcast: async ({ run }) => ({
+    ...(await podcastInput(getMemoryDir(), run)),
+    textModel: writingModel(await readConfig(getMemoryDir())),
+  }),
 };
 
 const ACTIONS = {
@@ -37,9 +51,8 @@ const ACTIONS = {
     if (!['choose', 'brief'].includes(command) || !(Number.isFinite(limit) && limit > 0)) {
       throw new RunError('A run needs a spending limit above $0.');
     }
-    if (!name && !(await hasProfile())) {
-      throw new RunError('The memory folder holds no profile yet.');
-    }
+    const missing = name ? null : await missingInput();
+    if (missing) throw new RunError(`The memory folder holds no ${missing} yet.`);
     await startRun({ command, name, limit, latestOnly: Boolean(latestOnly), read });
     return describe();
   },
@@ -57,8 +70,9 @@ const ACTIONS = {
   },
 };
 
-// GET ?view=runs|choice|page shows the runs of `aparture choose` and `brief`. POST
-// starts one, stops it, or saves the reactions from its page.
+// GET ?view=runs|choice shows the runs of `aparture choose` and `brief`, and
+// ?view=briefings|page|podcast the briefings in the memory folder. POST starts a run,
+// stops it, or saves the reactions from a page.
 export default async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });

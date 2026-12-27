@@ -14,7 +14,7 @@ Return a verdict, a one-paragraph justification, and a list of the specific clai
 
 ## Which sources to trust
 
-For each paper, the evidence is its abstract, which is the authors' own text, and its full report, which an earlier model pass wrote from the whole paper. These are the same sources the briefing's writer was told to ground per-paper claims in. The full report can contain its own errors: when it disagrees with the abstract, trust the abstract. `Read` says how much of the paper was read: `full PDF`, `text only` (the report was written without the figures), or `abstract only` (the PDF was not read, so the abstract is the only evidence, and any claim that goes beyond it is unsupported). A paper may also list its relevance score, the scoring justification, and the user's stars, dismissals, or comments. Those describe how the paper relates to the user, not what the paper says, so they can't support a factual claim about it.
+For each paper, the evidence is its abstract, which is the authors' own text, and its full report, which an earlier model pass wrote from the whole paper. These are the same sources the briefing's writer was told to ground per-paper claims in. The full report can contain its own errors: when it disagrees with the abstract, trust the abstract. `Read` says how much of the paper was read: `text only` (the report was written without the figures), `text only, in part` (it covers a part of the paper), or `abstract only` (the paper was not read, so the abstract is the only evidence, and any claim that goes beyond it is unsupported). A paper may also list the user's stars, dismissals, or comments. Those describe how the paper relates to the user, not what the paper says, so they can't support a factual claim about it.
 
 ## What counts as a hallucination
 
@@ -47,7 +47,7 @@ A **factual claim** says something specific about a paper: a number, a named met
 
 ## Instructions
 
-1. Read the briefing's executive summary, each theme's argument, and each paper's pitch and why-it-matters paragraph.
+1. Read the briefing's executive summary, if it has one, and each theme's argument.
 2. For each factual claim, find the supporting passage in that paper's source material.
 3. Record each claim you can't support: the briefing excerpt, the arXiv ID of the paper it is about, a severity, and a short concern. The severity is `unsupported` for an item from the "Definitely" list, and `uncertain` for an item from the "Possibly" list or a claim you couldn't settle.
 4. Assign an overall verdict:

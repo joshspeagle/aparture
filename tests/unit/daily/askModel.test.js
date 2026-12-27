@@ -110,31 +110,25 @@ describe('openModels', () => {
 
 describe('chooseModels', () => {
   it('takes the defaults of a provider with a key', () => {
-    expect(chooseModels(null)).toEqual({
-      grading: STAGE_MODELS.Google.scoringModel,
-      ranking: STAGE_MODELS.Google.briefingModel,
-      reading: STAGE_MODELS.Google.pdfModel,
-      writing: STAGE_MODELS.Google.briefingModel,
-      checking: STAGE_MODELS.Google.scoringModel,
-    });
+    expect(chooseModels(null)).toEqual(STAGE_MODELS.Google);
   });
 
   it('takes the models that the settings name, if they can be called', () => {
     vi.stubEnv('CLAUDE_API_KEY', 'test-key');
-    const { filterModel } = STAGE_MODELS.Anthropic;
-    expect(chooseModels({ grading: filterModel }).grading).toBe(filterModel);
+    const { grading } = STAGE_MODELS.Anthropic;
+    expect(chooseModels({ grading }).grading).toBe(grading);
     expect(() => chooseModels({ ranking: 'no-such-model' })).toThrow('unknown ranking model');
-    expect(() => chooseModels({ ranking: STAGE_MODELS.xAI.pdfModel })).toThrow('XAI_API_KEY');
+    expect(() => chooseModels({ ranking: STAGE_MODELS.xAI.reading })).toThrow('XAI_API_KEY');
   });
 
   it('asks for no model that the command does not use', () => {
-    const named = { grading: STAGE_MODELS.Google.pdfModel, writing: 'unknown' };
+    const named = { grading: STAGE_MODELS.Google.reading, writing: 'unknown' };
     expect(chooseModels(named, ['grading'])).toEqual({ grading: named.grading });
     expect(() => chooseModels(named)).toThrow('unknown writing model');
   });
 
   it('says so when there is no key', () => {
     vi.stubEnv('GOOGLE_AI_API_KEY', '');
-    expect(() => chooseModels()).toThrow('No API key');
+    expect(() => chooseModels()).toThrow('No provider has a key');
   });
 });

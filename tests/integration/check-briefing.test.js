@@ -72,16 +72,6 @@ function renderBriefingText(briefing) {
         .join('\n')}`
     );
   }
-  if (Array.isArray(briefing?.papers) && briefing.papers.length > 0) {
-    parts.push(
-      `PAPERS:\n${briefing.papers
-        .map(
-          (p) =>
-            `  - ${p.arxivId} "${p.title ?? ''}"\n     onelinePitch: ${p.onelinePitch ?? ''}\n     whyMatters: ${p.whyMatters ?? ''}`
-        )
-        .join('\n')}`
-    );
-  }
   return parts.join('\n\n');
 }
 
@@ -261,8 +251,8 @@ describe('check-briefing API route (fixture mode)', () => {
 
   it('audits against the full, untruncated writer corpus', async () => {
     // A report longer than the old 4000-char cut, with the claim the
-    // briefing makes sitting past it — plus the scoring justification and the
-    // user's comment, which the writer saw and the audit used to drop.
+    // briefing makes sitting past it, plus the user's comment, which the writer
+    // saw and the audit used to drop.
     const longReport =
       '## Summary\n\n' +
       'Filler sentence about the method. '.repeat(150) +
@@ -272,9 +262,7 @@ describe('check-briefing API route (fixture mode)', () => {
       {
         arxivId: '2504.01234',
         title: 'Circuit-level analysis of reasoning',
-        score: 8.4,
         abstract: 'We identify attention head circuits.',
-        scoringJustification: 'Directly on the profile’s interpretability focus.',
         engagement: { starred: true, dismissed: false, comments: ['skeptical of the eval'] },
         fullReport: longReport,
       },

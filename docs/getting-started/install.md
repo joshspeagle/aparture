@@ -3,14 +3,14 @@
 Aparture runs locally on your machine either as a Next.js web application in your browser or as an [agent skill](/add-ons/agent-skill) inside a product such as Claude Code. Installing Node.js, cloning the repository, and starting the development server on macOS, Linux, Windows, or WSL2 takes about 10–15 minutes on a clean system.
 
 ::: tip Using the agent skill alone
-The skill needs Python 3.10 or later and none of the steps on this page. Clone the repository and follow [Running as an agent skill](/add-ons/agent-skill). The [headless runner](/add-ons/headless-runner) needs §1, §2, and optionally §4.
+The skill needs Python 3.10 or later and none of the steps on this page. Clone the repository and follow [Running as an agent skill](/add-ons/agent-skill). The [command line](/add-ons/headless-runner) needs §1, §2, and optionally §4.
 :::
 
 ## Prerequisites
 
 - **Node.js 22 or newer:** `package.json` enforces Node 22+, and continuous integration tests against Node 22 and Node 24. The examples below install Node 22.
 - **Git:** Used to clone the repository.
-- **Approximately 1 GB of free disk space:** `node_modules` occupies roughly 500 MB, and installing Playwright for the optional reCAPTCHA PDF fallback (§5) uses an additional 300 MB.
+- **Approximately 1 GB of free disk space:** `node_modules` occupies roughly 500 MB.
 - **A terminal shell:** Use `bash` or `zsh` on macOS and Linux, or PowerShell or WSL2 on Windows (WSL2 provides a Linux environment on Windows that executes Node file I/O faster than native Windows filesystems).
 
 ## 1. Install Node
@@ -118,8 +118,6 @@ npm install
 
 `npm install` downloads roughly 700 packages (~500 MB) in 1–3 minutes.
 
-Briefing cards crop key figures from each paper's PDF using `pdf.js` and a prebuilt native canvas binding (`@napi-rs/canvas`) that `npm install` fetches automatically for macOS, Windows, and Linux. If the native canvas module cannot load on your platform, briefing cards simply omit the figure thumbnail.
-
 ## 3. Set a local access password
 
 Open `.env.local` in a text editor and set `ACCESS_PASSWORD` to a passphrase you will remember:
@@ -132,7 +130,7 @@ Aparture protects the web interface and all API routes with this password: the l
 
 Because `npm run dev` binds to `127.0.0.1` by default, only processes on your local machine can reach the server. If you expose the server to other devices on your local network via `npm run dev -- -H 0.0.0.0`, set a strong password first.
 
-You will also add your LLM provider API key to `.env.local` on the next page. The development server starts without an API key, and pipeline runs check for the key when making their first LLM request.
+You will also add your LLM provider API key to `.env.local` on the next page. The server starts without an API key, and a run checks for one before it fetches papers.
 
 ## 4. Identify yourself to arXiv (optional but encouraged)
 
@@ -151,28 +149,7 @@ Institutional email addresses (`.edu`, `.ac.*`) receive more lenient treatment f
 
 Aparture works without `ARXIV_CONTACT_EMAIL`, but setting it reduces the likelihood of rate-limit throttling during large multi-category harvests.
 
-## 5. Playwright (optional fallback for reCAPTCHA)
-
-Aparture downloads PDFs directly from arXiv by default. When arXiv occasionally serves a reCAPTCHA challenge page on a PDF URL after a burst of downloads, Aparture automatically falls back to a headless Chromium browser managed by Playwright if Playwright is installed.
-
-When Playwright is not installed, papers blocked by reCAPTCHA are logged in the activity timeline and skip Stage 4 full-PDF analysis; they remain in the ranking based on their Stage 3 abstract score, still appear in the briefing, and are listed in an end-of-run summary card. All other pipeline stages (quick filter, abstract scoring, briefing synthesis, and podcast generation) run normally without Playwright.
-
-To enable the headless browser fallback, install Playwright's Chromium binary:
-
-```bash
-npx playwright install chromium
-
-# Linux only: installs libnss3, libatk-bridge, and system libraries
-npx playwright install-deps chromium
-```
-
-Re-run `npx playwright install chromium` whenever a dependency update upgrades Playwright to a newer release, because each Playwright version requires its matching Chromium build.
-
-::: tip Preserve the Playwright profile directory
-The Playwright fallback runs headlessly in the background and stores its session cookies in `temp/playwright-profile/` so subsequent PDF downloads bypass the challenge automatically. Keeping `temp/playwright-profile/` intact avoids an extra 5–10 second browser startup delay on later runs.
-:::
-
-## 6. Verify the toolchain
+## 5. Verify the toolchain
 
 Confirm that the repository and test suite run cleanly:
 
@@ -194,7 +171,6 @@ Once all four commands succeed, your local toolchain is ready. Next, add at leas
 **Linux**
 
 - **`Error: Cannot find module` after `nvm install`:** Your shell startup file did not load `nvm`. Confirm that `~/.bashrc` contains the `nvm` initialization block and run `source ~/.bashrc` (or open a new terminal).
-- **Playwright reports missing `libnss3.so`:** Run `npx playwright install-deps chromium` (which prompts for `sudo` to install system shared libraries).
 - **ARM64 only (`npm test` fails with `Cannot find module '@rolldown/binding-linux-arm64-gnu'`):** An npm optional-dependency bug ([npm/cli#4828](https://github.com/npm/cli/issues/4828)) occasionally omits the platform-specific native binding for Vitest's `rolldown` bundler. The development server (`npm run dev`) is unaffected, and you can install the binding directly for `npm test`:
   ```bash
   npm install --no-save @rolldown/binding-linux-arm64-gnu

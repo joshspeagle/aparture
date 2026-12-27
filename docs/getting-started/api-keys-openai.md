@@ -1,6 +1,6 @@
 # OpenAI (GPT) API key
 
-Running Aparture with GPT models requires an OpenAI API key stored in `.env.local`. If you have not chosen a provider yet, [Google AI](/getting-started/api-keys-google) offers the fastest initial setup because Aparture's default model slots all use Gemini Helium.
+Running Aparture with GPT models requires an OpenAI API key stored in `.env.local`.
 
 Before you start, note how OpenAI handles prepaid billing and prompt caching:
 
@@ -17,7 +17,7 @@ Configure billing before testing your key so your organization has a positive cr
 
 1. In the OpenAI developer console, open **Settings → Billing**.
 2. Add a payment method.
-3. Purchase at least $5 in prepaid credit, which is sufficient for several test and daily runs.
+3. Purchase at least $5 in prepaid credit.
 
 Purchasing $5 in credit moves your organization into the Build usage tier (with a $500 monthly limit). You can also configure a monthly budget cap and email alert threshold under your organization's limits page ($10–$25 per month with an alert at 50% is a practical starting setting).
 
@@ -40,43 +40,34 @@ OPENAI_API_KEY=sk-proj-your-actual-key-here
 
 Restart `npm run dev` if the server is already running so Next.js loads the updated `.env.local` file.
 
-If you have not set `ACCESS_PASSWORD` in `.env.local` yet, follow the instructions on the [install page](/getting-started/install#_3-set-a-local-access-password), because the web UI requires a password to log in.
+If you have not set `ACCESS_PASSWORD` in `.env.local` yet, follow the instructions on the [install page](/getting-started/install#_3-set-a-local-access-password), because the app requires a password to log in.
 
 ## 5. Verify
 
-Because Aparture's default model slots all point to Google Gemini models, switch at least one slot to a GPT model in Settings before testing your OpenAI key:
+1. Start or restart `npm run dev` and log in.
+2. Open **Settings**, and check that the steps show the models that you want.
+3. Click **Check the keys and models, free**. Aparture looks up each model with your key at no cost. The form of a request is first tested by a run.
 
-1. Start or restart `npm run dev` and log in to the web UI.
-2. Open the **Settings** panel.
-3. Change the `pdfModel` slot to `gpt-6.2-sol` so Stage 4 routes through OpenAI.
-4. On the **Pipeline** page, run the [API Setup Check](/getting-started/verify-setup#step-0-api-setup-check-free) (which verifies your OpenAI key and model access against the models metadata endpoint at zero cost) and then run the [Minimal API Test](/getting-started/verify-setup) to exercise a full structured-output request.
-
-On the five-paper Minimal API Test (with `gpt-6.2-sol` on `pdfModel` and the remaining slots on their Google defaults), expect a base cost of roughly $0.50 plus reasoning tokens.
-
-If `OPENAI_API_KEY` is unset or misspelled in `.env.local`, the activity log reports `no API key for openai: set OPENAI_API_KEY in .env.local and restart the server`. A malformed or revoked key returns `401 invalid_api_key`, an account with zero prepaid balance returns `429 insufficient_quota`, and a restricted model returns `model_not_found`.
+If `OPENAI_API_KEY` is missing, a run ends at once with a message such as `gpt-6.2-sol needs OPENAI_API_KEY in .env.local`. A wrong or revoked key returns `401 invalid_api_key`, an account without credit returns `429 insufficient_quota`, and a restricted model returns `model_not_found`.
 
 ## 6. Recommended models
 
-You can configure each pipeline stage's model independently in Settings (see [Model selection](/concepts/model-selection)). The table below lists the recommended all-OpenAI lineup:
+These are the defaults when OpenAI is the provider that Aparture uses:
 
-| Stage                                      | Model         |
-| ------------------------------------------ | ------------- |
-| Filter (`filterModel`)                     | `gpt-6-luna`  |
-| Scoring (`scoringModel`)                   | `gpt-6.2-sol` |
-| Post-processing (`postProcessingModel`)    | `gpt-6.2-sol` |
-| PDF analysis (`pdfModel`)                  | `gpt-6.2-sol` |
-| Briefing (`briefingModel`)                 | `gpt-6.2-sol` |
-| Quick summary (`quickSummaryModel`)        | `gpt-6-luna`  |
-| Podcast script or plan (`notebookLMModel`) | `gpt-6.2-sol` |
+| Step                  | Model         |
+| --------------------- | ------------- |
+| Grading (`grading`)   | `gpt-6.2-sol` |
+| Ranking (`ranking`)   | `gpt-6.2-sol` |
+| Reading (`reading`)   | `gpt-6.2-sol` |
+| Writing (`writing`)   | `gpt-6.2-sol` |
+| Checking (`checking`) | `gpt-6.2-sol` |
+| Podcast, by default   | `gpt-6.2-sol` |
 
-::: warning Set the Review Model too
-Stage 3.5 post-processing uses `postProcessingModel`, which stays on its Google default (`gemini-helium`) when you change the other slots. Select `gpt-6.2-sol` under **Review Model** inside **Enable Post-Processing** in Settings (or disable post-processing) so Stage 3.5 batches do not fail without a Google key.
-:::
+Aparture uses the first provider that has a key, in the order Google, Anthropic, OpenAI, xAI, and OpenRouter. If this is your only key, or the first in that order, every step uses its models without a change. Otherwise, choose the models in **Settings**.
 
-You can adjust the recommended lineup for higher synthesis quality or lower PDF cost:
+The card for [podcasts](/add-ons/podcast) starts at `gemini-helium`. Choose another model there when you have no Google key.
 
-- **Higher synthesis capacity on the briefing (`gpt-6.3-astra`):** `gpt-6.3-astra` costs four times as much per token as `gpt-6.2-sol`, but because `briefingModel` runs once per briefing (plus the audit), assigning it to `briefingModel` increases the 100-paper reference run below from ~$2.14 to ~$3.09.
-- **Lower cost on PDF analysis (`gpt-6.1-terra` or `gpt-6-luna`):** On the 20-paper PDF stage of the reference run, `gpt-6.1-terra` reduces the cost from ~$1.50 to ~$0.75, and `gpt-6-luna` reduces it to under $0.10; inspect a few generated full reports to confirm that the technical depth fits your needs.
+`gpt-6.1-terra` for reading costs half as much per token as `gpt-6.2-sol`. `gpt-6.3-astra` for writing costs four times as much.
 
 ## 7. Cost estimate
 
@@ -86,51 +77,24 @@ OpenAI bills per million tokens (MTok) separately for input and output, with rea
 
 Standard-tier pricing for all OpenAI models in Aparture's registry (for prompts up to 272K tokens) is listed below:
 
-| Model                                                      | Input ($/MTok) | Cached input ($/MTok) | Output ($/MTok) |
-| ---------------------------------------------------------- | -------------: | --------------------: | --------------: |
-| `gpt-6.3-astra`                                            |          $8.00 |                 $0.40 |          $40.00 |
-| `gpt-6.2-sol` (recommended scoring, review, PDF, briefing) |          $2.00 |                 $0.10 |          $10.00 |
-| `gpt-6.1-terra`                                            |          $1.00 |                 $0.05 |           $5.00 |
-| `gpt-6-luna` (recommended filter + quick summary)          |          $0.10 |                 $0.01 |           $0.50 |
+| Model                                  | Input ($/MTok) | Cached input ($/MTok) | Output ($/MTok) |
+| -------------------------------------- | -------------: | --------------------: | --------------: |
+| `gpt-6.3-astra`                        |          $8.00 |                 $0.40 |          $40.00 |
+| `gpt-6.2-sol` (default for every step) |          $2.00 |                 $0.10 |          $10.00 |
+| `gpt-6.1-terra`                        |          $1.00 |                 $0.05 |           $5.00 |
+| `gpt-6-luna`                           |          $0.10 |                 $0.01 |           $0.50 |
 
-Saved configurations that use a retired GPT model move automatically to its replacement on startup; see [the list of removed models](/concepts/model-selection#models-removed-from-the-registry).
+**Automatic prompt caching:** OpenAI automatically caches repeated prompt prefixes of 1,024 tokens or more for 30 minutes after each use, billing cached input tokens at the middle column's rate and cache writes at 1.25 times the input rate. Aparture's cost figures count cached tokens at the full input rate.
 
-**Automatic prompt caching:** OpenAI automatically caches repeated prompt prefixes of 1,024 tokens or more for 30 minutes after each use, billing cached input tokens at the middle column's rate and cache writes at 1.25 times the input rate. Because the shared rubric and profile prefix represents a smaller fraction of each call than the variable abstracts or PDF content, caching provides a modest discount; the worked estimates below report uncached list prices.
-
-### Worked calculation: 100 input papers (OpenAI lineup)
-
-In this reference scenario, 100 papers are fetched, 50 pass the filter for scoring and post-processing, and 20 undergo full-PDF analysis (below the default cap of 30). Token counts reflect the application's planning estimates prior to reasoning tokens:
-
-| Stage                       | Model       | Input tokens | Output tokens | Cost at list price                |
-| --------------------------- | ----------- | ------------ | ------------- | --------------------------------- |
-| Filter (100 abstracts)      | GPT-6 Luna  | ~50,000      | ~10,000       | 50k × $0.10 + 10k × $0.50 = $0.01 |
-| Scoring (50 abstracts)      | GPT-6.2 Sol | ~40,000      | ~10,000       | 40k × $2 + 10k × $10 = $0.18      |
-| Post-processing (50 papers) | GPT-6.2 Sol | ~35,000      | ~6,000        | 35k × $2 + 6k × $10 = $0.13       |
-| PDF analysis (20 papers)    | GPT-6.2 Sol | ~600,000     | ~30,000       | 600k × $2 + 30k × $10 = $1.50     |
-| Quick summaries (20)        | GPT-6 Luna  | ~40,000      | ~6,000        | 40k × $0.10 + 6k × $0.50 = $0.01  |
-| Briefing synthesis + audit  | GPT-6.2 Sol | ~108,000     | ~10,000       | 108k × $2 + 10k × $10 = $0.32     |
-| **Total, list price**       |             |              |               | **~$2.14**                        |
-
-Individual rows are rounded to the nearest cent. After a run completes, the Download Report card displays the exact cost from the tokens used, including reasoning tokens.
-
-### Scaling to other input volumes
-
-Filtering and abstract scoring scale linearly with harvested paper volume, while Stage 4 PDF analysis is bounded by the default cap of 30 papers:
-
-- **50 papers in** (10 PDFs): ~$1.12 at list price.
-- **100 papers in** (20 PDFs): ~$2.14 at list price (the reference calculation above).
-- **250 papers in** (30 PDFs, capped): ~$3.30 at list price, where PDF analysis plateaus at 30 papers while filtering and scoring scale with input volume.
+A run stops before its spending limit, and [API keys](/getting-started/api-keys#cost) gives planning figures for a whole run.
 
 ## 8. Common gotchas
 
 - **Forgetting to restart `npm run dev`:** Restart the development server whenever you edit `.env.local` so Next.js reloads environment variables.
-- **Minimal API Test still calls Google:** Switch at least one model slot in Settings to a GPT model before running the test.
-- **Stage 3.5 fails without a Google key:** Select a GPT model as the **Review Model** under **Enable Post-Processing** in Settings, or turn post-processing off.
 - **`429 insufficient_quota` on the first call:** Your OpenAI organization has no prepaid credit balance; add at least $5 under **Settings → Billing**.
 - **`model_not_found` error:** Your organization does not have access to the selected model ID; check available models in the OpenAI dashboard or pick another GPT model in Settings.
 - **Trailing whitespace or CRLF in `.env.local`:** Save `.env.local` with LF line endings and no trailing spaces after the key.
 - **Checking rate limits:** Inspect your live per-model rate limits in the OpenAI console under **Settings → Organization → Limits**.
-- **Increasing Stage 4 PDF parallelism:** Because OpenAI does not require a single-worker cache warmup call, all Stage 4 workers launch simultaneously; if your tier rate limits allow it, you can raise **Parallel PDF Calls** in Settings to 5–8 ([tuning the pipeline](/using/tuning-the-pipeline#parallel-pdf-calls)).
 
 ## Next
 

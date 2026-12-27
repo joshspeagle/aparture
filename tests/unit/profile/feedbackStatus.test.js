@@ -1,21 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  FILTER_VERDICTS,
-  feedbackStatus,
-  isFilterVerdict,
-  isPendingFeedback,
-  isTestFeedback,
-} from '../../../lib/profile/feedbackStatus.js';
-
-describe('isFilterVerdict', () => {
-  it('accepts exactly YES / MAYBE / NO', () => {
-    expect(FILTER_VERDICTS).toEqual(['YES', 'MAYBE', 'NO']);
-    for (const v of FILTER_VERDICTS) expect(isFilterVerdict(v)).toBe(true);
-    for (const v of [123, undefined, null, 'yes', 'Maybe', '', 'PROBABLY']) {
-      expect(isFilterVerdict(v)).toBe(false);
-    }
-  });
-});
+import { isTestFeedback } from '../../../lib/profile/feedbackStatus.js';
 
 describe('isTestFeedback', () => {
   it('flags events stamped testMode', () => {
@@ -33,17 +17,9 @@ describe('isTestFeedback', () => {
     expect(
       isTestFeedback({ type: 'filter-override', originalVerdict: 'NO', newVerdict: 'YES' })
     ).toBe(false);
-  });
-});
-
-describe('feedbackStatus', () => {
-  it('classifies test events before anything else', () => {
-    expect(feedbackStatus({ type: 'star', testMode: true, timestamp: 10 }, 0)).toBe('test');
-    expect(isPendingFeedback({ type: 'star', testMode: true, timestamp: 10 }, 0)).toBe(false);
-  });
-
-  it('treats real events after the cutoff as pending and the rest as incorporated', () => {
-    expect(feedbackStatus({ type: 'star', timestamp: 10 }, 5)).toBe('pending');
-    expect(feedbackStatus({ type: 'star', timestamp: 5 }, 5)).toBe('incorporated');
+    for (const newVerdict of [null, 'yes', 'Maybe', '', 'PROBABLY']) {
+      const event = { type: 'filter-override', originalVerdict: 'NO', newVerdict };
+      expect(isTestFeedback(event), String(newVerdict)).toBe(true);
+    }
   });
 });

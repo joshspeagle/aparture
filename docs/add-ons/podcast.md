@@ -1,10 +1,10 @@
 # Generating a podcast
 
-Aparture can turn a finished briefing into a two-host audio conversation about the day's papers. The <span class="ui-action">Podcast</span> card below each briefing packages it for Google's [Gemini Notebook](https://notebook.google.com) by default. Aparture can also write and voice an episode itself. Both start from the same kind of plan, and the [agent skill](/add-ons/agent-skill) makes the same files from its own briefings.
+Aparture can turn a finished briefing into a two-host audio conversation about the day's papers. Open a briefing and click <span class="ui-action">Podcast</span> above it. The card packages the briefing for Google's [Gemini Notebook](https://notebook.google.com) by default. Aparture can also write and voice an episode itself. Both start from the same kind of plan, and the [agent skill](/add-ons/agent-skill) makes the same files from its own briefings.
 
 | Route                                 | What happens                                                                                                                                                                                                                            | What you need                                                                                              |
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| **Made in Gemini Notebook** (default) | Aparture plans the episode and packs the plan, the briefing, and the paper reports as sources. Gemini Notebook's hosts follow the plan.                                                                                                 | A Google account. The notebook's audio is included in it, and you start the audio yourself in the browser. |
+| **Made in Gemini Notebook** (default) | Aparture plans the episode and packs the plan, the briefing, and the notes on its papers as sources. Gemini Notebook's hosts follow the plan.                                                                                           | A Google account. The notebook's audio is included in it, and you start the audio yourself in the browser. |
 | **Made by Aparture**                  | A model plans, writes, and edits a script, the claims check audits it against the papers, and Google's speech models or [a service you choose](#voices-from-another-service) voice it. The episode plays on the card with its chapters. | `GOOGLE_AI_API_KEY`, with speech billed to your Google account, or another speech service.                 |
 
 ## Is this worth setting up?
@@ -16,9 +16,9 @@ The podcast workflow is an optional add-on, and many researchers rely solely on 
 Both routes share two settings at the top of the card:
 
 - **Length:** Select **Short** (approximately 5–8 minutes), **Default** (approximately 10–15 minutes), or **Long** (approximately 20–30 minutes). **Short** explains 2–3 papers in 1–2 themes, **Default** 4–6 papers in 2–3 themes, and **Long** 8–11 papers in 3–4 themes, or fewer on a small day. Each paper gets one to two minutes, so a longer episode covers more of the briefing. The lead paper, which is the one to open, gets 2 to 5 minutes. A starred paper that doesn't fit gets one line.
-- **Model:** Choose the text model that writes the notebook's `discussion-guide.md` or the episode script (the same list as in Settings, defaulting to `gemini-helium`). Because planning an episode is a cross-paper synthesis task, select a capable synthesis model ([Model selection](/concepts/model-selection)).
+- **Model:** Choose the text model that writes the notebook's `discussion-guide.md` or the episode script (the same list as in Settings). It starts at the model that writes your briefings. Planning an episode connects many papers, which suits a stronger model ([Model selection](/concepts/model-selection)).
 
-Editorial notes with the **Podcast** scope reach both routes ([Editorial notes](/using/writing-a-profile#editorial-notes)). Both also need a briefing that was saved with its papers, so a dry run's briefing can't become a podcast.
+Your rules under **Podcast** reach both routes ([Rules](/using/writing-a-profile#rules)). Both need a briefing that explains at least one paper. Any briefing in the memory folder works, whether the app, the command line, or the agent skill made it.
 
 ## Made in Gemini Notebook
 
@@ -26,21 +26,21 @@ Download the files and upload them yourself, or have Aparture send them after a 
 
 ### Download the bundle
 
-<span class="ui-action">Generate podcast bundle</span> downloads a ZIP archive named `aparture-notebooklm-YYYY-MM-DD.zip` and needs no Google Cloud setup. The model reads every paper report twice, first to plan the episode and then to check the plan against the reports, so it can take a few minutes.
+<span class="ui-action">Generate podcast bundle</span> downloads a ZIP archive named `aparture-notebooklm-YYYY-MM-DD.zip` and needs no Google Cloud setup. The model reads the notes on every paper twice, first to plan the episode and then to check the plan against them, so it can take a few minutes.
 
-| File                  | Purpose                                                                                                                                                                                                         |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `INSTRUCTIONS.md`     | Step-by-step upload instructions for Gemini Notebook. Keep this file locally for reference and do not upload it as a notebook source.                                                                           |
-| `briefing.md`         | The complete written briefing (executive summary, thematic arguments, and paper cards) as a single Markdown source, without scores.                                                                             |
-| `discussion-guide.md` | The plan of the episode, written from the briefing, the paper reports, your profile, and your stars. It holds the opening, the themes with their papers in order, what to say about each paper, and the ending. |
-| `papers/NN-*.md`      | One file for each paper in the briefing, with its authors, abstract, and Stage 4 full-PDF technical report. `NN` is the paper's place in the briefing.                                                          |
-| `focus-prompt.txt`    | The customization prompt that you paste into Gemini Notebook's audio-overview instructions box to control emphasis, technical depth, and pacing.                                                                |
+| File                  | Purpose                                                                                                                                                                                                               |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INSTRUCTIONS.md`     | Step-by-step upload instructions for Gemini Notebook. Keep this file locally for reference and do not upload it as a notebook source.                                                                                 |
+| `briefing.md`         | The briefing (opening, themes, and papers) as a single Markdown source, without grades.                                                                                                                               |
+| `discussion-guide.md` | The plan of the episode, written from the briefing, the notes on its papers, your profile, and your stars. It holds the opening, the themes with their papers in order, what to say about each paper, and the ending. |
+| `papers/NN-*.md`      | One file for each paper in the themes, with its authors, abstract, and full notes. `NN` is the paper's place in the briefing.                                                                                         |
+| `focus-prompt.txt`    | The customization prompt that you paste into Gemini Notebook's audio-overview instructions box to control emphasis, technical depth, and pacing.                                                                      |
 
-Because every file in the archive is plain Markdown or text, you can inspect or edit the bundle before uploading it. Scores, your profile, and your comments on papers are not copied into it. The plan and the briefing are written with your profile and comments in view, so they can mention your work.
+Because every file in the archive is plain Markdown or text, you can inspect or edit the bundle before uploading it. Grades, your profile, and your comments on papers are not copied into it. The plan and the briefing are written with your profile and comments in view, so they can mention your work.
 
 ### Uploading by hand
 
-1. Unzip the downloaded archive on your machine, as Gemini Notebook accepts individual files rather than ZIP archives.
+1. Unzip the downloaded archive, because Gemini Notebook takes no ZIP archives.
 2. Open [notebook.google.com](https://notebook.google.com) and sign in with your Google account.
 3. Create a new notebook.
 4. In the Sources panel, select **Add source → Upload files** and upload `briefing.md`, `discussion-guide.md`, and all files under `papers/`.
@@ -67,7 +67,7 @@ The generated `focus-prompt.txt` asks for a guided tour of the briefing, in the 
 - How to open and how to end: with the paper to open tonight, and with what to open, what to know about, and what to let go.
 - What to say about each paper: why it matters, how the idea works, one number with its condition, the main doubt, and who should read it.
 - How to name papers: by first author and subject. The hosts leave out arXiv numbers, which are in the briefing.
-- Your podcast editorial notes.
+- Your rules under **Podcast**.
 
 Because `focus-prompt.txt` is tailored to the specific briefing and length preset at bundle-generation time, you can paste it directly without manual edits.
 
@@ -104,7 +104,7 @@ After the files arrive, open the notebook at [notebook.google.com](https://noteb
 
 ### How the script is written
 
-The model you selected works on the script in three steps, and each step reads your research profile, the briefing, and the full reports:
+The model you selected works on the script in three steps, and each step reads your profile, the briefing, and the notes on its papers:
 
 1. **Plan:** An editor turns the briefing into a spoken route: an opening, the day's themes, and an ending that says what to open and what to skip. The lead paper gets the most time.
 2. **Write:** A writer turns the plan into a conversation. Host A explains how each paper works. Host B has read the papers too, works out what follows from them, and argues about what they are worth.
@@ -117,9 +117,9 @@ The hosts can pause, laugh, and react briefly. The transcript shows a reaction i
 Two checks run on every script, because a listener cannot see a citation or a flag:
 
 - **Form:** Code confirms that every paper mentioned belongs to the briefing, that each chapter fits one speech request, and that the text contains only what a voice can read aloud. The producer gets a list of any problems in the draft. An edit that still has TeX, symbols, web addresses, or unknown papers, or is far from the length you chose, is edited once more, and Aparture keeps the latest version that passes.
-- **Claims:** The same hallucination check that audits the briefing compares the script with each paper's abstract and full report ([Briefing anatomy](/concepts/briefing-anatomy)). It is told that host B may guess before host A gives the result, so a guess that is then corrected is not treated as a claim. Every other number needs support in the sources.
+- **Claims:** One more call to the model compares the script with each paper's abstract and notes (`prompts/check-briefing.md`). It is told that host B may guess before host A gives the result, so a guess that is then corrected is not treated as a claim. Every other number needs support in the sources.
 
-Aparture voices the script straight away when the claims check returns <span class="verdict is-yes">NO</span> or <span class="verdict is-maybe">MAYBE</span> and the length is right. It holds the script on the card when the check finds unsupported claims, when the check or the edit cannot run, or when the script is far from the length you chose. Read the held script, then click <span class="ui-action">Voice this script</span> to go ahead or <span class="ui-action">Make episode</span> to write a new one. Any claims the check flagged stay listed with the transcript.
+Aparture voices the script straight away when the claims check finds no claim that the sources clearly fail to support, and the length is right. It holds the script on the card when the check finds unsupported claims, when the check or the edit cannot run, or when the script is far from the length you chose. Read the held script, then click <span class="ui-action">Voice this script</span> to go ahead or <span class="ui-action">Make episode</span> to write a new one. Any claims the check flagged stay listed with the transcript.
 
 ### Voices from another service
 
@@ -176,7 +176,7 @@ Each episode is saved in `reports/episodes/<briefing id>/` as `episode.wav` and 
 
 ## Tuning podcast style
 
-These files control how episodes are structured and how they sound. See [Reference: prompts](/reference/prompts) for a complete overview of all prompt templates and builders.
+These files control how episodes are structured and how they sound. [Prompts](/reference/prompts) lists all prompt files.
 
 ### The shared format: `.claude/skills/aparture/podcast/`
 
@@ -203,20 +203,19 @@ Keep the `[[arXiv ID]]` convention, because code turns those marks into links in
 - **`The Gemini Notebook API is off in your Google Cloud project`:** Run the `gcloud services enable` command above and wait a few minutes for it to take effect.
 - **Google shows `This app is blocked` during the `gcloud` sign-in:** Your account may not accept the default sign-in for this permission. Google's guide to [Application Default Credentials](https://cloud.google.com/docs/authentication/troubleshoot-adc) describes signing in with your own OAuth client through `--client-id-file`. The ZIP bundle works without any of this.
 - **The audio sounds generic:** Confirm that you opened the customization options in Gemini Notebook and pasted the contents of `focus-prompt.txt` into the instructions box before generating audio.
-- **The hosts skip a paper you wanted covered:** Shorter length presets leave out lower-ranked papers to fit the time budget. Star the paper on the briefing view and make the bundle again, because the plan names every starred paper, at least in one line.
+- **The hosts skip a paper you wanted covered:** Shorter length presets leave out lower-ranked papers to fit the time budget. Star the paper on the briefing's page, save, open the card again, and make a new bundle, because the plan names every starred paper, at least in one line.
 - **A notebook episode's length differs from your target:** Verify that the duration option selected in Gemini Notebook (**Shorter**, **Default**, or **Longer**) matches the preset you chose in Aparture.
 - **The hosts spend the opening minute on banter:** `focus-prompt.txt` asks them to start with the day's main result, and Gemini Notebook can still put a greeting before it.
 - **Gemini Notebook hits a source limit or truncates:** On very large runs, upload only `briefing.md` and `discussion-guide.md` so the source set stays compact.
-- **Bundle generation takes a long time:** The plan and its check each read every paper report. Switching `notebookLMModel` to a faster model (such as `claude-haiku-5.5` or `gpt-6-luna`) shortens both.
+- **Bundle generation takes a long time:** The plan and its check each read the notes on every paper. A faster model on the card, such as `claude-haiku-5.5` or `gpt-6-luna`, shortens both.
 - **`no API key for google`:** Google's voices need its key whichever text model writes the script. Set `GOOGLE_AI_API_KEY` in `.env.local` and restart the server, or choose another speech service.
 - **`no API key for elevenlabs`:** Set `ELEVENLABS_API_KEY` in `.env.local` and restart the server, or choose another speech model.
 - **`speech-service: nothing answers at`:** Start the service, or correct its address in `APARTURE_SPEECH_URL` and restart Aparture.
 - **`speech-service: Not Found`:** Confirm that `APARTURE_SPEECH_URL` ends in `/v1`, or in whatever comes before `/audio/speech` in the service's own documentation.
 - **Voicing stops with a quota message from Google:** Google limits how many speech requests a project can make per day. Finished chapters are saved, so click <span class="ui-action">Voice this script</span> after the limit resets at midnight Pacific time.
-- **A name or symbol is read badly:** Add an editorial note with the **Podcast** scope that says how to pronounce it, and make the episode again.
+- **A name or symbol is read badly:** Add a rule under **Podcast** that says how to pronounce it, and make the episode again.
 
 ## Next
 
-- [Reading a briefing](/using/reading-a-briefing): Learn how briefing themes and stars shape the upstream input to the podcast bundle.
-- [Tuning the pipeline](/using/tuning-the-pipeline): Adjust scoring thresholds and model slots that determine which papers reach the briefing.
+- [Reading a briefing](/using/reading-a-briefing): The page that a podcast is made from.
 - [Reference: prompts](/reference/prompts): Inspect every prompt template Aparture uses, including the podcast's shared files.

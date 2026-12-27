@@ -4,7 +4,7 @@ layout: home
 hero:
   name: <span class="hero-name">Ap<span class="ar-highlight">ar</span>ture</span>
   text: <span class="tagline-text">Bringing the <span class="arxiv-highlight"><span class="arxiv-ar-highlight">ar</span>Xiv</span> into focus</span>
-  tagline: One daily briefing replaces raw arXiv skimming, with every citation verified against the source papers.
+  tagline: One daily briefing of the new arXiv papers in your field, checked against its sources.
   actions:
     - theme: brand
       text: Get Started
@@ -18,9 +18,11 @@ hero:
 import { withBase } from 'vitepress';
 </script>
 
-Aparture reads the daily arXiv listings so you can stop skimming them manually. You describe your research in plain English and select the arXiv categories you follow. Each run scores the new preprints in those categories against your description, reads the highest-scoring manuscripts in full, and writes a cohesive briefing that groups the papers into themes and explains how each one connects to your work. Every citation in the briefing is verified against the input papers before the page renders.
+Aparture reads the daily arXiv listings, so that you can stop skimming them. You describe your research in plain English and choose the arXiv categories you follow. Each run grades every new abstract in those categories for its fit to your work and for its strength. It reads the best papers in full, up to 12, and writes one briefing. The briefing is checked against the papers' notes and abstracts before you see it, and a problem that could not be corrected is named on the page.
 
-Aparture is designed for continuous daily use over weeks and months, and you can run it either as a local web application (`npm run dev`, using your own provider API keys in `.env.local` with interactive review gates) or as an agent skill inside a product such as Claude Code, using your existing subscription. As you read each briefing, you star papers that were valuable, dismiss papers that missed the mark, and leave comments where you have specific reactions. When you request profile suggestions, Aparture turns those accumulated signals into concrete proposed edits to your research profile that you can accept or reject individually.
+Aparture runs as a web application on your own computer, with your own API keys, or as an agent skill inside a product such as Claude Code, with your existing subscription. You star, skip, or comment on papers on the briefing's page. When your reactions give a reason for it, a later briefing proposes one edit to your profile or asks you one question. Nothing changes until you accept.
+
+arXiv has not reviewed or approved Aparture.
 
 <div class="landing-cards">
 
@@ -29,7 +31,7 @@ Aparture is designed for continuous daily use over weeks and months, and you can
 
 ### A profile in plain prose
 
-You describe your research in natural prose the way you would explain it to a colleague. Every stage of the pipeline reads that description, from the initial abstract filter through the final synthesis.
+You describe your research the way you would explain it to a colleague. The models that grade, choose, read, and write all get that description.
 
 </div>
 
@@ -38,7 +40,7 @@ You describe your research in natural prose the way you would explain it to a co
 
 ### One briefing per run
 
-Each run produces a single editorial document that synthesizes across the day's papers, opening with an executive summary and highlighting which papers to read first.
+Each run writes one page. It says what is new, which papers to read first, and what each paper found, with its limits.
 
 </div>
 
@@ -47,7 +49,7 @@ Each run produces a single editorial document that synthesizes across the day's 
 
 ### Feedback becomes profile edits
 
-Star, dismiss, or comment on papers as you read. The Suggest Improvements workflow analyzes your feedback and proposes targeted edits to your profile, citing the specific events that motivated each change so you can accept or reject it.
+Star, skip, or comment on papers as you read. A later briefing can propose one edit to your profile and name the papers behind it. You accept it, change it, or say no.
 
 </div>
 
@@ -56,7 +58,7 @@ Star, dismiss, or comment on papers as you read. The Suggest Improvements workfl
 
 ### Web app or agent skill
 
-Run the interactive web application in your browser (mixing Anthropic, OpenAI, Google, xAI, and OpenRouter models, or models on your own server, per stage with settings in `.env.local`), or run the agent skill inside a product such as Claude Code without separate API keys.
+Run the web app in your browser, with models of Anthropic, OpenAI, Google, xAI, or OpenRouter, or on your own server. Or run the agent skill inside a product such as Claude Code, without API keys. Both can use the same folder for your profile and past runs.
 
 </div>
 
@@ -69,19 +71,19 @@ Run the interactive web application in your browser (mixing Anthropic, OpenAI, G
 <a class="step-card" :href="withBase('/getting-started/install.html')">
   <span class="step-number">STEP 01</span>
   <h4>Install</h4>
-  <p>Install Node.js, clone the repository, and optionally set up Playwright in about 5 minutes.</p>
+  <p>Install Node.js, clone the repository, and set a password.</p>
 </a>
 
 <a class="step-card" :href="withBase('/getting-started/api-keys.html')">
   <span class="step-number">STEP 02</span>
   <h4>API keys (web app)</h4>
-  <p>Add a provider key to <code>.env.local</code> for the browser app, or skip directly to the agent skill.</p>
+  <p>Add a provider key to <code>.env.local</code>. The agent skill needs none.</p>
 </a>
 
 <a class="step-card" :href="withBase('/getting-started/verify-setup.html')">
   <span class="step-number">STEP 03</span>
   <h4>Verify setup</h4>
-  <p>Run the free Dry Run and the Minimal API Test (~$0.45–$1.10 on paid tiers).</p>
+  <p>Check your keys and models for free, then do a small run.</p>
 </a>
 
 </div>
@@ -91,7 +93,7 @@ Run the interactive web application in your browser (mixing Anthropic, OpenAI, G
 <a class="step-card step-card-cta" :href="withBase('/using/first-briefing.html')">
   <span class="step-number">WEB APPLICATION</span>
   <h4>Start in the browser →</h4>
-  <p>Follow a narrated 10-minute walkthrough of your first live briefing in the local web interface.</p>
+  <p>Write a profile, choose categories, and start your first run.</p>
 </a>
 
 <a class="step-card step-card-cta" :href="withBase('/add-ons/agent-skill.html')">
@@ -102,7 +104,7 @@ Run the interactive web application in your browser (mixing Anthropic, OpenAI, G
 
 </div>
 
-If you already have Aparture running, the [Guide](/using/first-briefing) covers daily workflows from running and reading briefings to recording feedback and refining your profile, [Running as an agent skill](/add-ons/agent-skill) covers setup, the memory folder, and customization of the skill, [Under the Hood](/concepts/pipeline) explains the pipeline architecture and briefing checks, and [Reference](/reference/environment) documents environment variables, prompt templates, and troubleshooting steps.
+The [Guide](/using/first-briefing) covers daily use, from the first run to reactions and your profile. [Running as an agent skill](/add-ons/agent-skill) covers the skill and the memory folder. [Under the Hood](/concepts/pipeline) explains how a run works, and [Reference](/reference/environment) lists environment variables, prompt files, and solutions to common problems.
 
 <div class="landing-footer">
 

@@ -4,45 +4,46 @@ import { buildHarvestWindow, shiftIsoDate } from '../../../lib/arxiv/window.js';
 const now = new Date('2026-10-17T06:00:00Z');
 
 describe('buildHarvestWindow', () => {
-  const windowFor = (daysBack, coveredThrough) => {
-    const { from, until, since, targetDaysBack } = buildHarvestWindow(
-      { selectedCategories: ['stat.ML'], daysBack },
-      { now, coveredThrough }
-    );
-    return { from, until, since, targetDaysBack };
+  const windowFor = (options) => {
+    const { from, until, since, today } = buildHarvestWindow({
+      categories: ['stat.ML'],
+      now,
+      ...options,
+    });
+    return { from, until, since, today };
   };
 
-  it('reaches a week past the wanted announcements on a first run', () => {
-    expect(windowFor(3)).toEqual({
-      from: '2026-10-08',
+  it('reaches a week back on a first run', () => {
+    expect(windowFor()).toEqual({
+      from: '2026-10-10',
       until: null,
       since: null,
-      targetDaysBack: 3,
+      today: '2026-10-17',
     });
   });
 
   it('continues from the last covered announcement, inclusive', () => {
-    expect(windowFor(1, '2026-10-14')).toMatchObject({ from: '2026-10-14', since: '2026-10-14' });
+    expect(windowFor({ coveredThrough: '2026-10-14' })).toMatchObject({
+      from: '2026-10-14',
+      since: '2026-10-14',
+    });
   });
 
-  it('keeps the longer reach of a larger daysBack', () => {
-    expect(windowFor(5, '2026-10-16')).toMatchObject({ from: '2026-10-05', since: '2026-10-16' });
+  it('forgets the covered date when only the newest announcement is wanted', () => {
+    const wanted = windowFor({ coveredThrough: '2026-09-28', latestOnly: true });
+    expect(wanted).toEqual(windowFor());
   });
 
   it('catches up on 30 days at most', () => {
-    expect(windowFor(1, '2026-07-01')).toMatchObject({ from: '2026-09-17', since: '2026-09-17' });
+    expect(windowFor({ coveredThrough: '2026-07-01' })).toMatchObject({
+      from: '2026-09-17',
+      since: '2026-09-17',
+    });
   });
 
-  it('applies config defaults and drops blank categories', () => {
-    const w = buildHarvestWindow({ selectedCategories: ['cs.LG', ' '] }, { now });
-    expect(w.selectedSubcategories).toEqual(['cs.LG']);
-    expect(w).toMatchObject({
-      fillupSchedule: [3, 7, 14],
-      minPapersPerSubcategory: 5,
-      mode: 'auto',
-      cacheTtlMinutes: 60,
-      windowSemantics: 'submitted-only',
-    });
+  it('drops blank categories', () => {
+    const { selectedSubcategories } = buildHarvestWindow({ categories: ['cs.LG', ' '], now });
+    expect(selectedSubcategories).toEqual(['cs.LG']);
   });
 });
 

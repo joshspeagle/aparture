@@ -1,9 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
-import fs from 'node:fs';
-import path from 'node:path';
-import analyzePdf from '../../pages/api/analyze-pdf.js';
+import checkBriefing from '../../pages/api/check-briefing.js';
 import validateSetup from '../../pages/api/validate-setup.js';
-import { NON_RETRYABLE_STATUSES } from '../../lib/analyzer/RateLimitError.js';
 import { callModel } from '../../lib/llm/callModel.js';
 import { ProviderError } from '../../lib/llm/ProviderError.js';
 import { RefusalError } from '../../lib/llm/RefusalError.js';
@@ -11,9 +8,6 @@ import { startProviderServer } from '../helpers/providerServer.js';
 
 // A local server in place of the Grok API, so that the request and the error
 // paths run over real HTTP.
-const PDF = fs
-  .readFileSync(path.resolve(__dirname, '../fixtures/pdf/figure.pdf'))
-  .toString('base64');
 let closeServer;
 let reply;
 let seen;
@@ -42,7 +36,7 @@ const failWith = (status, headers, body) => (res) => {
 };
 
 describe('callModel with xAI', () => {
-  it('sends a PDF as pages and returns the parsed answer', async () => {
+  it('sends the prompt and returns the parsed answer', async () => {
     reply = (res) => {
       res.end(
         JSON.stringify({
@@ -54,13 +48,11 @@ describe('callModel with xAI', () => {
     };
     const result = await callModel({
       ...input,
-      pdfBase64: PDF,
       structuredOutput: { name: 'x', schema: { type: 'object' } },
     });
     expect(result).toMatchObject({ structured: { ok: true }, tokensIn: 10, tokensOut: 5 });
     expect(seen.headers.authorization).toBe('Bearer xai-test');
-    const content = seen.body.input[0].content;
-    expect(content[1].text).toContain('Figure 1. Recovered population');
+    expect(seen.body.input[0].content).toEqual([{ type: 'input_text', text: 'Analyze.' }]);
   });
 
   it('carries the status and Retry-After of a rate limit', async () => {
@@ -99,12 +91,10 @@ describe('callModel with xAI', () => {
   });
 });
 
-it('stops converting a PDF when the caller gives up, and sends nothing', async () => {
+it('sends nothing when the caller has given up', async () => {
   seen = null;
   const signal = AbortSignal.abort();
-  const err = await callModel({ ...input, pdfBase64: PDF }, { mode: 'live', signal }).catch(
-    (e) => e
-  );
+  const err = await callModel(input, { mode: 'live', signal }).catch((e) => e);
   expect(err.name).toBe('AbortError');
   expect(seen).toBeNull();
 });
@@ -125,26 +115,25 @@ describe('routes with a Grok model', () => {
     await handler({ method: 'POST', body: { password: 'test-pw', ...body } }, res);
     return out;
   }
-  const analyze = (pdfBase64) =>
-    post(analyzePdf, {
-      pdfUrl: 'https://arxiv.org/pdf/2504.00001',
+  const check = () =>
+    post(checkBriefing, {
+      briefing: { executiveSummary: 'S.' },
+      papers: [{ arxivId: '2504.00001', title: 'T', abstract: 'A' }],
+      provider: 'xai',
       model: 'grok-4.7',
-      callModelMode: { mode: 'live' },
-      _testPdfBase64: pdfBase64,
     });
 
   it('uses XAI_API_KEY for a password login', async () => {
     reply = failWith(429, { 'retry-after': '3' }, { error: 'Slow down.' });
-    const { status, json } = await analyze(PDF);
+    const { status, json } = await check();
     expect(seen.headers.authorization).toBe('Bearer xai-from-env');
     expect(status).toBe(429);
     expect(json).toMatchObject({ provider: 'xai', retryAfterMs: 3000 });
   });
 
-  it('returns the full report of a paper', async () => {
-    const fields = ['summary', 'keyFindings', 'methodology', 'limitations', 'relevanceAssessment'];
-    const report = Object.fromEntries(fields.map((field) => [field, `The ${field}.`]));
-    const text = JSON.stringify({ ...report, updatedScore: 7, keyFigure: null });
+  it('returns the checked answer, and counts the reasoning as output', async () => {
+    const verdict = { verdict: 'NO', justification: 'J.', flaggedClaims: [] };
+    const text = JSON.stringify(verdict);
     reply = (res) =>
       res.end(
         JSON.stringify({
@@ -153,24 +142,16 @@ describe('routes with a Grok model', () => {
           usage: { input_tokens: 10, output_tokens: 5, total_tokens: 25 },
         })
       );
-    const { status, json } = await analyze(PDF);
+    const { status, json } = await check();
     expect(status).toBe(200);
-    expect(json.analysis).toMatchObject({ summary: 'The summary.', updatedScore: 7 });
+    expect(json).toMatchObject(verdict);
     expect(json.usage).toMatchObject([{ tokensIn: 10, tokensOut: 15 }]);
-  });
-
-  it('gives an unreadable PDF a status that is not retried', async () => {
-    seen = null;
-    const { status, json } = await analyze(Buffer.from('%PDF-1.4 broken').toString('base64'));
-    expect(NON_RETRYABLE_STATUSES.has(status)).toBe(true);
-    expect(json.details).toMatch(/could not convert this PDF/);
-    expect(seen).toBeNull();
   });
 
   it('names the missing key', async () => {
     vi.stubEnv('XAI_API_KEY', '');
-    expect((await analyze(PDF)).json.error).toMatch(/set XAI_API_KEY in \.env\.local/);
-    const slots = [{ slot: 'Filter', model: 'grok-4.3' }];
+    expect((await check()).json.error).toMatch(/set XAI_API_KEY in \.env\.local/);
+    const slots = [{ slot: 'Grading', model: 'grok-4.3' }];
     const { json } = await post(validateSetup, { slots });
     expect(json.results[0].message).toMatch(/set XAI_API_KEY in \.env\.local/);
   });
@@ -180,7 +161,7 @@ describe('routes with a Grok model', () => {
       'fetch',
       vi.fn(async () => ({ ok: true, status: 200 }))
     );
-    const { json } = await post(validateSetup, { slots: [{ slot: 'PDF', model: 'grok-4.7' }] });
+    const { json } = await post(validateSetup, { slots: [{ slot: 'Reading', model: 'grok-4.7' }] });
     expect(json.results[0]).toMatchObject({ provider: 'xai', ok: true });
     expect(fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer xai-from-env');
   });

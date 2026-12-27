@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildOpenAIRequest,
-  buildOpenAIResponsesRequest,
   parseOpenAIResponse,
   parseOpenAIResponsesResponse,
+  readOpenAIUsage,
 } from '../../../../lib/llm/structured/openai.js';
 
 describe('buildOpenAIRequest', () => {
@@ -81,49 +81,13 @@ describe('parseOpenAIResponse', () => {
   });
 });
 
-describe('buildOpenAIResponsesRequest', () => {
-  it('targets /v1/responses with input_file and input_text blocks', () => {
-    const req = buildOpenAIResponsesRequest({
-      model: 'gpt-5.4',
-      prompt: 'Analyze this paper.',
-      pdfBase64: 'CCCC',
-    });
-    expect(req.url).toBe('https://api.openai.com/v1/responses');
-    expect(req.body.input[0].role).toBe('user');
-    expect(req.body.input[0].content).toEqual([
-      {
-        type: 'input_file',
-        filename: 'research_paper.pdf',
-        file_data: 'data:application/pdf;base64,CCCC',
-      },
-      { type: 'input_text', text: 'Analyze this paper.' },
-    ]);
-    expect(req.body.text).toBeUndefined();
+// Only the xAI adapter reads the Responses format, and it passes its name along.
+const parseResponses = (response, options) =>
+  parseOpenAIResponsesResponse(response, {
+    provider: 'xai',
+    readUsage: readOpenAIUsage,
+    ...options,
   });
-
-  it('adds text.format.json_schema when structuredOutput is provided', () => {
-    const schema = {
-      type: 'object',
-      required: ['answer'],
-      additionalProperties: false,
-      properties: { answer: { type: 'string' } },
-    };
-    const req = buildOpenAIResponsesRequest({
-      model: 'gpt-5.4',
-      prompt: 'p',
-      pdfBase64: 'CCCC',
-      structuredOutput: { name: 'paper_analysis', schema },
-    });
-    expect(req.body.text).toEqual({
-      format: {
-        type: 'json_schema',
-        name: 'paper_analysis',
-        strict: true,
-        schema,
-      },
-    });
-  });
-});
 
 describe('parseOpenAIResponsesResponse', () => {
   it('extracts text from output[].content[].text and token counts', () => {
@@ -131,7 +95,7 @@ describe('parseOpenAIResponsesResponse', () => {
       output: [{ type: 'message', content: [{ type: 'output_text', text: 'Result text.' }] }],
       usage: { input_tokens: 100, output_tokens: 50 },
     };
-    const out = parseOpenAIResponsesResponse(response);
+    const out = parseResponses(response);
     expect(out.text).toBe('Result text.');
     expect(out.tokensIn).toBe(100);
     expect(out.tokensOut).toBe(50);
@@ -145,16 +109,16 @@ describe('parseOpenAIResponsesResponse', () => {
       ],
       usage: { input_tokens: 20, output_tokens: 10 },
     };
-    const out = parseOpenAIResponsesResponse(response);
+    const out = parseResponses(response);
     expect(out.text).toBe('Hello from message.');
   });
 
   it('returns empty text when output array is missing', () => {
-    expect(parseOpenAIResponsesResponse({}).text).toBe('');
+    expect(parseResponses({}).text).toBe('');
   });
 
   it('defaults to zero tokens when usage is absent', () => {
-    const out = parseOpenAIResponsesResponse({
+    const out = parseResponses({
       output: [{ type: 'message', content: [{ type: 'output_text', text: 'ok' }] }],
     });
     expect(out.tokensIn).toBe(0);
@@ -171,7 +135,7 @@ describe('parseOpenAIResponsesResponse', () => {
       ],
       usage: { input_tokens: 10, output_tokens: 5 },
     };
-    const out = parseOpenAIResponsesResponse(response, { expectStructured: true });
+    const out = parseResponses(response, { expectStructured: true });
     expect(out.structured).toEqual({ answer: '42' });
   });
 
@@ -179,17 +143,15 @@ describe('parseOpenAIResponsesResponse', () => {
     const response = {
       output: [{ type: 'message', content: [{ type: 'output_text', text: 'not json' }] }],
     };
-    expect(() => parseOpenAIResponsesResponse(response, { expectStructured: true })).toThrow(
-      /failed to parse openai Responses structured output/
+    expect(() => parseResponses(response, { expectStructured: true })).toThrow(
+      /failed to parse xai Responses structured output/
     );
   });
 });
 
 describe('parseOpenAIResponsesResponse message selection', () => {
-  it('reads the final-answer message, not an earlier commentary message', async () => {
-    const { parseOpenAIResponsesResponse } =
-      await import('../../../../lib/llm/structured/openai.js');
-    const out = parseOpenAIResponsesResponse(
+  it('reads the final-answer message, not an earlier commentary message', () => {
+    const out = parseResponses(
       {
         output: [
           { type: 'reasoning', summary: [] },
@@ -212,12 +174,12 @@ describe('parseOpenAIResponsesResponse message selection', () => {
   });
 });
 
-describe('OpenAI cut-offs and failures are named', () => {
+describe('Cut-offs and failures of a Responses reply are named', () => {
   it.each([
     [
       'a response at the output limit',
       () =>
-        parseOpenAIResponsesResponse(
+        parseResponses(
           {
             status: 'incomplete',
             incomplete_details: { reason: 'max_output_tokens' },
@@ -230,7 +192,7 @@ describe('OpenAI cut-offs and failures are named', () => {
     [
       'a failed response',
       () =>
-        parseOpenAIResponsesResponse(
+        parseResponses(
           {
             status: 'failed',
             error: { code: 'server_error', message: 'The model produced an error' },
@@ -238,14 +200,14 @@ describe('OpenAI cut-offs and failures are named', () => {
           },
           { expectStructured: true }
         ),
-      'openai: The model produced an error',
+      'xai: The model produced an error',
     ],
   ])('%s', (_label, parse, message) => {
     expect(parse).toThrow(message);
   });
 
   it('joins every text part of the answer and reports cached tokens', () => {
-    const out = parseOpenAIResponsesResponse(
+    const out = parseResponses(
       {
         output: [
           {

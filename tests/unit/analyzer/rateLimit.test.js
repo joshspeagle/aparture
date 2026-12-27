@@ -1,19 +1,10 @@
-// Unit tests for lib/analyzer/rateLimit.js
-//
-// Covers:
-// - sleep(ms)
-// - ArxivDownloadThrottle: min spacing, Retry-After honoring, concurrent callers
-// - AnalysisWorkerPool: concurrency cap, cache warmup barrier, abort, empty input
+// The retry policy and the worker pool of lib/analyzer/rateLimit.js. The barrier
+// behind the retries has its own file, llmBarrier.test.js.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import {
-  sleep,
-  ArxivDownloadThrottle,
-  AnalysisWorkerPool,
-  ARXIV_DOWNLOAD_DELAY_MS,
-  ARXIV_MAX_RETRY_AFTER_MS,
-} from '../../../lib/analyzer/rateLimit.js';
-import { ARXIV_PAGE_DELAY_MS } from '../../../lib/arxiv/spacing.js';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
+import { ContentRefusalError } from '../../../lib/analyzer/ContentRefusalError.js';
+import { NonRetryableRouteError, RateLimitError } from '../../../lib/analyzer/RateLimitError.js';
+import { AnalysisWorkerPool, callWithRetries, sleep } from '../../../lib/analyzer/rateLimit.js';
 
 describe('sleep', () => {
   beforeEach(() => {
@@ -36,123 +27,125 @@ describe('sleep', () => {
   });
 });
 
-describe('ArxivDownloadThrottle', () => {
+describe('callWithRetries', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-04-17T00:00:00.000Z'));
+    vi.spyOn(Math, 'random').mockReturnValue(0.5); // No jitter.
   });
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
-  it("defaults to arXiv's robots.txt Crawl-delay of 15 s between PDF downloads", async () => {
-    expect(ARXIV_PAGE_DELAY_MS).toBe(15_000);
-    expect(ARXIV_DOWNLOAD_DELAY_MS).toBe(ARXIV_PAGE_DELAY_MS);
-    const t = new ArxivDownloadThrottle();
-    expect(t.minSpacingMs).toBe(15_000);
-    await t.acquire();
-    let done = false;
-    t.acquire().then(() => {
-      done = true;
-    });
-    await vi.advanceTimersByTimeAsync(14_900);
-    expect(done).toBe(false); // the old 5 s spacing would have released here
-    await vi.advanceTimersByTimeAsync(200);
-    expect(done).toBe(true);
+  // Fails with each of the errors in turn, and then answers. Records when it was called.
+  function flaky(...errors) {
+    const startedAt = Date.now();
+    const seconds = [];
+    const call = async () => {
+      seconds.push((Date.now() - startedAt) / 1000);
+      if (errors.length > 0) throw errors.shift();
+      return 'reply';
+    };
+    return { call, seconds };
+  }
+  // Each test has a provider of its own, because the pauses are kept per provider.
+  const limited = (provider, status = 429, retryAfterMs = 0) =>
+    new RateLimitError({ provider, status, retryAfterMs });
+  const settle = async (promise) => {
+    const result = promise.then(
+      (value) => ({ value }),
+      (error) => ({ error })
+    );
+    await vi.runAllTimersAsync();
+    return result;
+  };
+
+  it('backs off from one second after failures that can pass', async () => {
+    const { call, seconds } = flaky(new Error('a'), new Error('b'), new Error('c'));
+    const onRetry = vi.fn();
+    const { value } = await settle(callWithRetries(call, { provider: () => 'passing', onRetry }));
+    expect(value).toBe('reply');
+    expect(seconds).toEqual([0, 1, 3, 7]);
+    expect(onRetry.mock.calls.map(([error, retry]) => [error.message, retry])).toEqual([
+      ['a', 1],
+      ['b', 2],
+      ['c', 3],
+    ]);
   });
 
-  it('first acquire resolves immediately', async () => {
-    const t = new ArxivDownloadThrottle({ minSpacingMs: 1000 });
-    const start = Date.now();
-    await t.acquire();
-    expect(Date.now() - start).toBe(0);
+  it('gives up after maxRetries with the last error', async () => {
+    const { call, seconds } = flaky(new Error('a'), new Error('b'), new Error('c'));
+    const { error } = await settle(
+      callWithRetries(call, { provider: () => 'outage', maxRetries: 1 })
+    );
+    expect(error.message).toBe('b');
+    expect(seconds).toHaveLength(2);
   });
 
-  it('second acquire waits for minSpacing', async () => {
-    const t = new ArxivDownloadThrottle({ minSpacingMs: 1000 });
-    await t.acquire();
-    const secondPromise = t.acquire();
-    let done = false;
-    secondPromise.then(() => {
-      done = true;
-    });
-    await vi.advanceTimersByTimeAsync(500);
-    expect(done).toBe(false);
-    await vi.advanceTimersByTimeAsync(600);
-    expect(done).toBe(true);
+  it.each([
+    ['a refused key', new NonRetryableRouteError({ provider: 'x', status: 401 })],
+    ['a safety refusal', new ContentRefusalError({ provider: 'x', message: 'declined' })],
+  ])('makes one call for %s', async (_, failure) => {
+    const { call, seconds } = flaky(failure);
+    expect((await settle(callWithRetries(call, { provider: () => 'x' }))).error).toBe(failure);
+    expect(seconds).toEqual([0]);
   });
 
-  it('concurrent acquires queue in call order', async () => {
-    const t = new ArxivDownloadThrottle({ minSpacingMs: 1000 });
-    const order = [];
-    const a = t.acquire().then(() => order.push('a'));
-    const b = t.acquire().then(() => order.push('b'));
-    const c = t.acquire().then(() => order.push('c'));
-    await vi.advanceTimersByTimeAsync(5000);
-    await Promise.all([a, b, c]);
-    expect(order).toEqual(['a', 'b', 'c']);
+  it('asks once more for a reply that cannot be used', async () => {
+    const unusable = () => Object.assign(new Error('not JSON'), { code: 'UNUSABLE_REPLY' });
+    const once = flaky(unusable());
+    const twice = flaky(unusable(), unusable());
+    const run = ({ call }) => settle(callWithRetries(call, { provider: () => 'unusable' }));
+    expect((await run(once)).value).toBe('reply');
+    expect((await run(twice)).error.message).toBe('not JSON');
+    expect(twice.seconds).toHaveLength(2);
   });
 
-  it('honors Retry-After via rateLimited()', async () => {
-    const t = new ArxivDownloadThrottle({ minSpacingMs: 1000 });
-    await t.acquire();
-    t.rateLimited({ retryAfterMs: 3000 });
-    const secondPromise = t.acquire();
-    let done = false;
-    secondPromise.then(() => {
-      done = true;
-    });
-    await vi.advanceTimersByTimeAsync(1500);
-    expect(done).toBe(false);
-    await vi.advanceTimersByTimeAsync(2000);
-    expect(done).toBe(true);
+  // Providers can send "0s" while the limit still holds.
+  it.each([429, 503, 529])(
+    'waits 5 s after a %i, and then twice as long each time',
+    async (status) => {
+      const provider = `limit-${status}`;
+      const errors = [1, 2, 3].map(() => limited(provider, status));
+      const { call, seconds } = flaky(...errors);
+      await settle(callWithRetries(call, { provider: () => provider }));
+      expect(seconds).toEqual([0, 5, 15, 35]);
+    }
+  );
+
+  it('waits as long as a longer Retry-After says', async () => {
+    const { call, seconds } = flaky(limited('patient', 429, 20_000));
+    await settle(callWithRetries(call, { provider: () => 'patient' }));
+    expect(seconds).toEqual([0, 20]);
   });
 
-  it('caps Retry-After at ARXIV_MAX_RETRY_AFTER_MS', async () => {
-    const t = new ArxivDownloadThrottle({ minSpacingMs: 100 });
-    await t.acquire();
-    t.rateLimited({ retryAfterMs: 10 * 60 * 1000 }); // 10 min
-    const secondPromise = t.acquire();
-    let done = false;
-    secondPromise.then(() => {
-      done = true;
-    });
-    // Should not wait more than ARXIV_MAX_RETRY_AFTER_MS
-    await vi.advanceTimersByTimeAsync(ARXIV_MAX_RETRY_AFTER_MS + 100);
-    expect(done).toBe(true);
+  it("holds another call's retry until the provider's pause is over", async () => {
+    const first = flaky(limited('shared', 429, 20_000));
+    const second = flaky(new Error('passing'));
+    const options = { provider: () => 'shared' };
+    await settle(
+      Promise.all([callWithRetries(first.call, options), callWithRetries(second.call, options)])
+    );
+    expect(second.seconds).toEqual([0, 20]);
   });
 
-  it('honors a rateLimited() that fires mid-sleep (re-reads nextAvailableAt)', async () => {
-    const t = new ArxivDownloadThrottle({ minSpacingMs: 1000 });
-    await t.acquire();
-    const secondPromise = t.acquire();
-    let done = false;
-    secondPromise.then(() => {
-      done = true;
-    });
-    // Partway through the min-spacing sleep, a sibling reports a 429 with a
-    // 3s Retry-After. The in-flight acquire must NOT wake at the original
-    // 1s mark — it should re-read nextAvailableAt and keep waiting.
-    await vi.advanceTimersByTimeAsync(500);
-    t.rateLimited({ retryAfterMs: 3000 }); // deadline now 3.5s from start
-    await vi.advanceTimersByTimeAsync(600); // past original 1s window
-    expect(done).toBe(false);
-    await vi.advanceTimersByTimeAsync(2500); // clears the extended window
-    expect(done).toBe(true);
+  it('ends at once when the signal fires, without another call', async () => {
+    const controller = new AbortController();
+    const { call, seconds } = flaky(limited('stopped', 429, 60_000));
+    const onRetry = vi.fn();
+    const running = settle(
+      callWithRetries(call, { provider: () => 'stopped', signal: controller.signal, onRetry })
+    );
+    controller.abort();
+    expect((await running).error.message).toBe('Operation aborted');
+    expect(seconds).toHaveLength(1);
   });
 
-  it('ignores negative retryAfterMs', async () => {
-    const t = new ArxivDownloadThrottle({ minSpacingMs: 100 });
-    await t.acquire();
-    t.rateLimited({ retryAfterMs: -500 });
-    const secondPromise = t.acquire();
-    let done = false;
-    secondPromise.then(() => {
-      done = true;
-    });
-    // Should only wait minSpacing (100ms), not be blocked by negative
-    await vi.advanceTimersByTimeAsync(150);
-    expect(done).toBe(true);
+  it("turns fetch's AbortError into the app's own", async () => {
+    const { call, seconds } = flaky(new DOMException('gone', 'AbortError'));
+    const { error } = await settle(callWithRetries(call, { provider: () => 'fetch' }));
+    expect(error.message).toBe('Operation aborted');
+    expect(seconds).toHaveLength(1);
   });
 });
 
@@ -188,73 +181,9 @@ describe('AnalysisWorkerPool', () => {
     expect(maxInFlight).toBe(3);
   });
 
-  it('clamps concurrency to 1..20', () => {
-    expect(new AnalysisWorkerPool({ concurrency: 0 }).concurrency).toBe(1);
-    expect(new AnalysisWorkerPool({ concurrency: -5 }).concurrency).toBe(1);
-    expect(new AnalysisWorkerPool({ concurrency: 50 }).concurrency).toBe(20);
-    expect(new AnalysisWorkerPool({ concurrency: 5 }).concurrency).toBe(5);
-  });
-
-  it('cache warmup: worker 0 first task runs alone', async () => {
-    const pool = new AnalysisWorkerPool({ concurrency: 3, cacheWarmup: true });
-    let inFlight = 0;
-    const inFlightAtStart = [];
-    const tasks = Array.from({ length: 5 }, (_, i) => i);
-    await pool.run(tasks, async (task) => {
-      inFlightAtStart.push({ task, inFlight: inFlight + 1 });
-      inFlight++;
-      await new Promise((r) => setTimeout(r, 20));
-      inFlight--;
-    });
-
-    // The task that started with inFlight=1 includes the warmup task AND
-    // any later task that happened to be claimed when no others were running.
-    // The critical property: at the moment task 0 started, no other task
-    // was in-flight.
-    const firstEntry = inFlightAtStart[0];
-    expect(firstEntry.inFlight).toBe(1);
-
-    // Once the pool releases, concurrency 3 should be reached within a few
-    // tasks.
-    const maxSeen = Math.max(...inFlightAtStart.map((e) => e.inFlight));
-    expect(maxSeen).toBeGreaterThan(1);
-  });
-
-  it('no cache warmup: all N workers start concurrently', async () => {
-    const pool = new AnalysisWorkerPool({ concurrency: 3, cacheWarmup: false });
-    let inFlight = 0;
-    let maxInFlight = 0;
-    const tasks = Array.from({ length: 6 }, (_, i) => i);
-    const starts = [];
-    await pool.run(tasks, async (_task) => {
-      starts.push(Date.now());
-      inFlight++;
-      maxInFlight = Math.max(maxInFlight, inFlight);
-      await new Promise((r) => setTimeout(r, 20));
-      inFlight--;
-    });
-    expect(maxInFlight).toBe(3);
-  });
-
-  it('abort signal stops new task dispatch', async () => {
-    const abort = new AbortController();
-    const pool = new AnalysisWorkerPool({
-      concurrency: 2,
-      abortSignal: abort.signal,
-    });
-    const tasks = Array.from({ length: 10 }, (_, i) => i);
-    let seen = 0;
-    await pool.run(tasks, async () => {
-      seen++;
-      if (seen === 3) abort.abort();
-      await new Promise((r) => setTimeout(r, 5));
-    });
-    // Some tasks after the abort may have been mid-claim; we just want the
-    // pool to stop eagerly claiming new work. Should be well below 10.
-    expect(seen).toBeLessThan(10);
-  });
-
   it('task exceptions are caught and do not halt the pool', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => vi.restoreAllMocks());
     const pool = new AnalysisWorkerPool({ concurrency: 2 });
     const tasks = [1, 2, 3, 4];
     const completed = [];
@@ -266,8 +195,6 @@ describe('AnalysisWorkerPool', () => {
   });
 
   it('a fatal task error halts the pool and run() rejects with it', async () => {
-    // refusalPolicy 'fail' relies on this channel: before it existed the pool
-    // logged the fatal error like any other, and the stage carried on.
     const pool = new AnalysisWorkerPool({ concurrency: 1 });
     const started = [];
     const fatal = Object.assign(new Error('halt the run'), { fatal: true });
@@ -308,25 +235,5 @@ describe('AnalysisWorkerPool', () => {
       })
     ).rejects.toThrow('Operation aborted');
     expect(started).toEqual([1]);
-  });
-
-  it('cache warmup releases even when no tasks (edge case)', async () => {
-    const pool = new AnalysisWorkerPool({ concurrency: 3, cacheWarmup: true });
-    const workerFn = vi.fn(async () => {});
-    // The empty run must RESOLVE (not hang on the warmup barrier) — race it
-    // against a timeout so a regression fails loudly instead of stalling.
-    const outcome = await Promise.race([
-      pool.run([], workerFn).then(() => 'resolved'),
-      sleep(1000).then(() => 'timed-out'),
-    ]);
-    expect(outcome).toBe('resolved');
-    expect(workerFn).not.toHaveBeenCalled();
-    // And the pool must stay usable afterward: a follow-up warmup run with
-    // real tasks completes every task (no barrier left blocked).
-    const completed = [];
-    await pool.run([1, 2, 3], async (task) => {
-      completed.push(task);
-    });
-    expect(completed.sort()).toEqual([1, 2, 3]);
   });
 });

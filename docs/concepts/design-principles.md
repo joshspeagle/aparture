@@ -1,47 +1,51 @@
 # Design principles
 
-Aparture is designed so a researcher can stop skimming daily arXiv listings while staying confident that no relevant paper was missed. Every architectural decision serves a common goal: the daily briefing must be substantive, every factual claim must be verifiable against its source paper, and the researcher must remain in control of both paper selection and profile memory.
-
-Each principle below traces directly to the modules in the codebase that enforce it.
+Aparture should let a researcher stop skimming the daily arXiv lists without worrying about missed papers. These principles follow from that goal. Each one names the code that enforces it.
 
 ## 1. The profile is the tool's memory
 
-Your research profile is a plain-English document that you write and edit, serving as the sole representation of your scientific interests across the pipeline. Every stage reads it directly. As you record stars, dismissals, comments, overrides, and answers, those signals either become proposed atomic diffs to your profile (presented with written rationales for you to accept or reject individually) or remain pending until you act on them. No hidden preference weights or opaque embeddings are stored outside the text you can inspect and edit.
+Your profile is a text that you write and can read. Your rules are a second text of the same kind. Every step that judges or writes gets them word for word. Aparture stores no hidden weights and no embeddings of your interests. A briefing can propose one edit, and nothing changes until you accept it.
 
-_In the code:_ `hooks/useProfile.js` (every pipeline stage reads `profile.content`) and `pages/api/suggest-profile.js` (converts accumulated feedback into proposed diffs with per-change rationales).
+_In the code:_ `lib/daily/run.js` (`readerText`), `lib/daily/suggest.js`, and `lib/memory/edits.js`.
 
 ## 2. You decide what gets read in full
 
-The pipeline pauses at three interactive checkpoints by default: after quick filtering (Gate 1), after abstract scoring before any PDF is downloaded (Gate 2), and after full-text PDF reading before the briefing is synthesized (Gate 3). Each gate displays the exact candidate set scheduled for the next stage and lets you modify it: you can override filter bucket assignments, star borderline abstracts into the PDF set or dismiss irrelevant ones, and attach paper-level or run-level notes before synthesis. Gates 2 and 3 also report the projected token cost of the upcoming stage. Every gate banner includes a **Skip remaining gates this run** shortcut for unattended runs, and each gate can be toggled off persistently in Settings.
+A run chooses the papers for a full read by your profile. You can have it wait, see the ranking with the reason for each grade, and change the choice.
 
-_In the code:_ the three gate checkpoints in `lib/analyzer/stages/startProcessing.js` and the banner UI in `components/run/ReviewGateBanner.jsx`.
+_In the code:_ `lib/daily/runs.js` (`changeChoice`) and `components/daily/DailyView.jsx`.
 
 ## 3. Spending follows relevance
 
-Early stages read only abstracts, and only the shortlisted candidates get a full read. Every pipeline stage reads from an independent model slot, so a small model can screen the full daily volume while a stronger model reads the shortlist. The defaults use one Google model throughout. Provider prompt caching reduces the cost of repeated prefixes on the models where Aparture uses it, and cross-run duplicate detection removes papers from earlier runs before any model call.
+A model reads every abstract, and only the best papers in full. Each step has its own model setting. A run has a spending limit, and a call that could pass it is not sent. Papers from earlier runs are left out before any model call.
 
-_In the code:_ `utils/models.js` (model registry with per-model pricing), `lib/analyzer/applyDedupe.js` (90-day seen-papers deduplication), and the provider caching adapters in `lib/llm/`.
+_In the code:_ `lib/daily/askModel.js`, `lib/daily/choose.js`, and `lib/daily/fetchNew.js`.
 
-## 4. Synthesis is the product, and claims must be checkable
+## 4. Claims can be checked
 
-The briefing synthesizes arguments and connections across papers, while enforcing strict factual grounding on every statement about an individual paper. Quantitative results, methodological descriptions, and author attributions are audited against the untruncated abstracts and Stage 4 full reports supplied to the synthesis model, and every cited `arxivId` in cards or prose must belong to the active run's input corpus. Before display, deterministic validation overwrites every card's title and score with ground-truth pipeline metadata and verifies that every non-dismissed final-round paper appears in at least one theme. Any briefing that fails structural validation undergoes one LLM repair call followed, if needed, by deterministic code salvage that labels added or redacted elements explicitly. When the post-synthesis hallucination audit flags unsupported claims, Aparture retries synthesis once by default, keeps whichever draft has the better audit, and saves that audit's verdict and flagged claims alongside the briefing.
+The briefing connects papers and explains them. Each statement about a paper has to follow from its text or abstract. Code looks for every number, quote, and arXiv ID in the sources. Two model calls then compare the briefing with its sources and read it without them. An invented quote is removed, and any other problem that corrections leave is named on the page.
 
-_In the code:_ `lib/synthesis/validator.js` (metadata corrections, citation and coverage validation, and deterministic salvage), `pages/api/check-briefing.js`, `lib/synthesis/checkCorpus.js`, and `prompts/check-briefing.md` (the hallucination audit pass).
+_In the code:_ `lib/daily/briefing.js`, `lib/daily/sourceChecks.js`, and `lib/daily/write.js`.
 
-## 5. Filter permissively, judge strictly
+## 5. Every paper gets a reason
 
-Early triage stages cast a wide net so borderline or interdisciplinary papers are retained, while subsequent stages evaluate relevance and quality from scratch against explicit rubrics. Passing the Stage 2 quick filter carries no automatic weight in Stage 3 abstract scoring, and a high abstract score must still be confirmed by the Stage 4 full-text PDF analysis.
+The page lists every paper that the run screened, with its grades and a reason. You can check what was left out and why.
 
-_In the code:_ `prompts/rubric-scoring.md` (the Stage 3 scoring rubric evaluates research alignment and paper quality independently of Stage 2 survival).
+_In the code:_ `lib/daily/grade.js` and `lib/daily/page.js`.
 
 ## 6. Be a good arXiv citizen
 
-All requests to arXiv are serialized, spaced with random jitter, cached locally, and identified with a contact email address (`ARXIV_CONTACT_EMAIL`) when configured. Metadata harvesting requests are spaced 3 to 5 seconds apart, and PDF or HTML page fetches are spaced 15 seconds apart in compliance with the crawl delay specified in arXiv's `robots.txt`. Category harvesting uses arXiv's bulk OAI-PMH endpoint with anchored date-window filtering to minimize query load.
+Requests to arXiv run one after another. Those for lists are 3 to 5 seconds apart, and those for pages and PDFs are 15 seconds apart, as arXiv's `robots.txt` asks. New papers come from the interface that arXiv provides for bulk use. Requests can carry your contact address.
 
-_In the code:_ `lib/arxiv/spacing.js`, `lib/arxiv/ingest.js`, and `lib/analyzer/rateLimit.js` (the 15-second PDF download throttle).
+_In the code:_ `lib/arxiv/spacing.js`, `lib/arxiv/ingest.js`, and `lib/daily/arxivPages.js`.
 
 ## 7. Local-first
 
-Your API keys, research profiles, feedback store, extracted figures, and archived briefings reside on your local machine, and the development server binds to `127.0.0.1` by default. Aparture is architected as a single-researcher local workstation tool, so your research notes, profile history, and reading patterns remain entirely under your control on disk.
+Your keys, profile, reactions, notes, and briefings are files on your computer. The server listens on `127.0.0.1` by default. Aparture serves one researcher. The texts that a model needs, such as your profile and the papers, go to the provider that you choose.
 
-_In the code:_ `.env.local` for credentials, browser `localStorage` plus repository-local `reports/` for persistent state; see [Environment](/reference/environment) for configuration details.
+_In the code:_ `.env.local` for keys and `lib/memory/` for the memory folder.
+
+## 8. The app and the agent skill follow one set of rules
+
+Both work from the same memory folder. The app gives its models the skill's own text on grading, reading, and writing.
+
+_In the code:_ `lib/daily/skillRules.js` and `.claude/skills/aparture/rules/`.

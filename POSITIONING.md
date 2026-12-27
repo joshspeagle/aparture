@@ -4,7 +4,7 @@ _Last revised 2026-07-15. This document defines the product case for Aparture: w
 
 ## The statement
 
-Aparture exists so a researcher can stop skimming the arXiv without worrying about missing relevant papers. You describe your research in plain English. Each run filters the day's papers against that description, reads the strongest matches in full, and writes a single briefing that connects them. Every citation is verified against the input papers before the briefing renders. When the pipeline misjudges a paper, you record feedback, and Aparture proposes an edit to your profile that you can accept or reject. The application runs locally on your machine using your own API keys.
+Aparture exists so a researcher can stop skimming the arXiv without worrying about missing relevant papers. You describe your research in plain English. Each run grades the day's papers against that description, reads the strongest matches in full, and writes a single briefing. The briefing is checked against the papers' notes and abstracts before it is shown. When a run misjudges a paper, you record feedback, and Aparture can propose an edit to your profile that you can accept or reject. The application runs locally on your machine using your own API keys.
 
 ## 1. Problem
 
@@ -32,12 +32,12 @@ A July 2026 market review identified the core differentiators that separate Apar
 **Confirmed differentiators:**
 
 1. **One editorial briefing per run over a personalized paper set.** Existing ranked feeds output individual items, query tools synthesize per question, and Paper Digest's daily review aggregates by general impact score. Aparture writes a single thematic argument driven by the reader's written profile.
-2. **Validation before display.** Every cited arXiv ID is checked against the input set, and per-paper factual claims are audited against the source text before the briefing renders. Hallucinated citations remain a central failure mode across LLM tooling (with 15–20% fabrication rates reported on citation tasks even for frontier models), so deterministic and model-backed verification is essential.
+2. **Validation before display.** Every cited arXiv ID is checked against the input set, and per-paper factual claims are audited against the papers' notes and abstracts before the briefing is shown. Hallucinated citations remain a central failure mode across LLM tooling (with 15–20% fabrication rates reported on citation tasks even for frontier models), so deterministic and model-backed verification is essential.
 3. **Legible personalization that evolves.** The research profile is a plain-text document written by the user, and feedback turns into concrete proposed edits that the user reviews and approves. Because the profile accumulates learned preferences in human-readable prose, the user can read, edit, and carry that memory forward across models and sessions.
 
 **Baseline capabilities (table stakes):** Personalized daily ranking (Scholar Inbox and peers), plain-English criteria driving LLM scoring (introduced in open-source scripts in 2023 and used by Elicit and Undermind), full-PDF LLM reading, per-paper summaries, and self-hosted bring-your-own-key digests.
 
-**Role of review gates:** The mid-pipeline review gates give the user direct control over which papers receive a full PDF read. Framing the gates around selecting which papers deserve deep analysis aligns the workflow with research judgment.
+**Choosing papers by hand:** An optional pause before the full reads lets the user change which papers are read in full. A run otherwise needs no decision from the user.
 
 ## 5. Why now
 
@@ -52,15 +52,15 @@ Recent shifts in model capability, structured decoding, and submission volume ma
 
 ## 7. Non-goals
 
-Aparture does not aim to provide hosted multi-user accounts, reference management, an archival search product over past briefings (the built-in history filter is sufficient for revisiting recent runs), or general-purpose literature Q&A. The podcast generator remains an optional add-on.
+Aparture does not aim to provide hosted multi-user accounts, reference management, an archival search product over past briefings (the list of past briefings is sufficient for revisiting recent runs), or general-purpose literature Q&A. The podcast generator remains an optional add-on.
 
 ## 8. Risks
 
 - **Uncertain willingness to pay for daily triage:** Researchers pay for literature search and systematic review automation, while daily monitoring is typically free. Aparture addresses this by running as a free, self-hosted, bring-your-own-key application, though the initial setup effort still competes with instant web signups such as Scholar Inbox.
 - **Trust fragility:** A single fabricated briefing can end a user's reliance on the tool permanently, which is why citation and claim validation sits in the critical path before display.
-- **Cumulative PDF token costs:** Daily full-PDF analysis can exceed the monthly price of a commercial subscription if left unbounded. Frugal default models, cross-run deduplication, and review gates keep daily token spend predictable.
+- **Cumulative PDF token costs:** Daily full-PDF analysis can exceed the monthly price of a commercial subscription if left unbounded. Frugal default models, cross-run deduplication, a cap on full reads, and a spending limit for each run keep the cost predictable.
 - **Low proprietary moat:** Free incumbents can add synthesis layers, and platform assistants already ship scheduled briefings. Aparture's durable advantage lies in verified citations, inspectable plain-text personalization, and a reproducible local pipeline.
-- **Model lifecycle churn:** Provider model deprecations break daily tools unless the model registry and automatic migration maps stay current (an internal audit caught a retired model ID returning 404 responses).
+- **Model lifecycle churn:** Provider model deprecations break daily tools unless the model registry stays current (an internal audit caught a retired model ID returning 404 responses).
 
 ## 9. Voice
 

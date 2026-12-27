@@ -40,14 +40,6 @@ describe('checkRoutePassword (phase 1)', () => {
     });
   });
 
-  it('honors a custom invalidPassword message', () => {
-    const gate = checkRoutePassword(
-      { password: 'wrong' },
-      { messages: { invalidPassword: 'Invalid password' } }
-    );
-    expect(gate).toEqual({ ok: false, status: 401, error: 'Invalid password' });
-  });
-
   it('a client apiKey bypasses password validation by default', () => {
     expect(checkRoutePassword({ apiKey: 'k', password: 'wrong' })).toEqual({ ok: true });
   });
@@ -75,7 +67,7 @@ describe('checkRoutePassword (phase 1)', () => {
 describe('resolveRouteAuth (phase 2)', () => {
   it('returns the client apiKey untouched', () => {
     const auth = resolveRouteAuth({ apiKey: 'client-key', provider: 'anthropic' });
-    expect(auth).toMatchObject({ ok: true, apiKey: 'client-key', isFixture: false });
+    expect(auth).toMatchObject({ ok: true, apiKey: 'client-key' });
     expect(auth.callMode).toEqual({ mode: 'live' });
   });
 
@@ -109,14 +101,8 @@ describe('resolveRouteAuth (phase 2)', () => {
     });
   });
 
-  it('honors per-route message overrides', () => {
-    const messages = {
-      invalidPassword: 'Invalid password',
-      missingCredentials: 'missing credentials',
-    };
-    expect(resolveRouteAuth({ password: 'wrong', provider: 'google', messages }).error).toBe(
-      'Invalid password'
-    );
+  it("honors a route's own message for missing credentials", () => {
+    const messages = { missingCredentials: 'missing credentials' };
     expect(resolveRouteAuth({ provider: 'google', messages }).error).toBe('missing credentials');
   });
 
@@ -138,7 +124,6 @@ describe('resolveRouteAuth (phase 2)', () => {
       callModelMode: { mode: 'fixture', fixturesDir: '/tmp/fixtures' },
     });
     expect(auth.ok).toBe(true);
-    expect(auth.isFixture).toBe(true);
     expect(auth.callMode).toEqual({ mode: 'fixture', fixturesDir: '/tmp/fixtures' });
   });
 

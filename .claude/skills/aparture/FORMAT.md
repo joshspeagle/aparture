@@ -1,6 +1,6 @@
 # Aparture memory folder, format 1
 
-One folder of plain files that the skill reads and writes. The web app can copy the reader's profile, rules and reactions into it, and its `choose` and `brief` commands read it. `brief` also saves its runs in it. The reader can open, edit and move it. Every file is UTF-8.
+One folder of plain files that the skill and the web app read and write. Both keep the reader's profile, rules, settings, reactions and runs in it. The reader can open, edit and move it. Every file is UTF-8.
 
 | Path                        | Holds                                                                                                      | Changed by                           |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------ |
@@ -15,7 +15,7 @@ One folder of plain files that the skill reads and writes. The web app can copy 
 | `profile-history/<date>.md` | An earlier profile, named for the day it was replaced. A second one that day ends in `-2`                  | Whoever changes `profile.md`         |
 | `README.md`                 | Remarks for people. Programs ignore it                                                                     | Anyone                               |
 
-`config.json` can also hold `models`, which the web app's commands read: `grading`, `ranking`, `reading`, `writing` and `checking`, each with a model's name. Each can be left out.
+`config.json` can also hold `models`, which the web app uses: `grading`, `ranking`, `reading`, `writing` and `checking`, each with a model's name. Each can be left out.
 
 Every field shown below is required unless its description says otherwise, and may be `null` only where that is stated. Programs can add fields of their own.
 
@@ -118,7 +118,7 @@ This is what `aparture.py save` and the web app's `brief` write: the `briefing.j
 - `edit` is the one change that the briefing proposes, and `feedback.jsonl` calls it `p1`. `file` is `profile.md` or `learned.md`. An empty `find` adds `replace` under the heading `section`, or at the end of `profile.md`.
 - Titles, authors and grades are in `papers.jsonl`.
 
-Loaded briefings have the format `app-2026` and keep the old app's own fields under `briefing`.
+Loaded briefings have the format `app-2026`. They keep the old app's own fields under `briefing`, and what its check of the claims said under `check`.
 
 ## feedback.jsonl
 

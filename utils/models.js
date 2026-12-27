@@ -1,5 +1,5 @@
 // Centralized model configuration: every model Aparture offers, and the model
-// each stage uses by default. MODELS and STAGE_MODELS below are the only
+// each step uses by default. MODELS and STAGE_MODELS below are the only
 // places a model id or price is written in application code; the registry, the
 // Settings lists and the default config are all built from them. Update them
 // alongside docs/concepts/model-selection.md and docs/getting-started/
@@ -8,8 +8,7 @@
 // One entry per model, best first within each provider.
 //
 // `id` is the user-facing id that saved configs hold; `apiId` is what the
-// provider receives. Superseded ids move to RETIRED_MODEL_REMAP in
-// hooks/useAnalyzerPersistence.js so saved configs migrate.
+// provider receives.
 //
 // `role` is how Aparture uses the model, following the provider's own
 // model-choice page (sources and dates: docs/concepts/model-selection.md):
@@ -39,11 +38,8 @@
 //
 // Google entries only:
 // - `gemini4`: whether the model follows the Gemini 4 request rules. The
-//   Google adapter then turns off paid prompt-cache writes and asks for the
-//   PDF text layer explicitly (see buildGoogleRequest).
-// - `minThinkingLevel`: the lowest thinking level the model accepts, used by
-//   the filter and quick-summary stages. The other stages send no level and
-//   get the model's own default.
+//   Google adapter then turns off paid prompt-cache writes (see
+//   buildGoogleRequest).
 const MODELS = [
   // Anthropic. Fable 5.2 and Opus 5.6 require 30-day data retention on the
   // org; under zero data retention every request 400s, and Opus 5.5 is the
@@ -58,8 +54,6 @@ const MODELS = [
     inputPerMTok: 8,
     outputPerMTok: 40,
     cachedInputPerMTok: 0.2,
-    description:
-      "Anthropic's most capable model. Costs twice as much as Opus 5.6 and requires 30-day data retention on your organization",
   },
   {
     id: 'claude-opus-5.6',
@@ -71,8 +65,6 @@ const MODELS = [
     inputPerMTok: 4,
     outputPerMTok: 20,
     cachedInputPerMTok: 0.2,
-    description:
-      "Anthropic's suggested starting point for most work: careful reading and long analytical writing. Requires 30-day data retention on your organization",
   },
   {
     id: 'claude-sonnet-5.6',
@@ -84,7 +76,6 @@ const MODELS = [
     inputPerMTok: 2,
     outputPerMTok: 10,
     cachedInputPerMTok: 0.1,
-    description: 'Faster than Opus 5.6 at half the price, with no data retention requirement',
   },
   {
     id: 'claude-haiku-5.5',
@@ -97,7 +88,6 @@ const MODELS = [
     outputPerMTok: 0.5,
     cachedInputPerMTok: 0.01,
     longPrompt: { above: 100_000, factor: 5 },
-    description: "Anthropic's model for high-volume work such as filtering and summaries",
   },
   {
     id: 'claude-opus-5.5',
@@ -109,8 +99,6 @@ const MODELS = [
     inputPerMTok: 4,
     outputPerMTok: 20,
     cachedInputPerMTok: 0.2,
-    description:
-      'The Opus before 5.6, at the same price. Use it if your organization has zero data retention',
   },
 
   // OpenAI. Prices are for prompts up to 272K tokens; longer ones bill 2x
@@ -123,7 +111,6 @@ const MODELS = [
     role: 'flagship',
     inputPerMTok: 8,
     outputPerMTok: 40,
-    description: "OpenAI's most capable model. Costs four times as much as GPT-6.2 Sol",
   },
   {
     id: 'gpt-6.2-sol',
@@ -133,7 +120,6 @@ const MODELS = [
     role: 'main',
     inputPerMTok: 2,
     outputPerMTok: 10,
-    description: "OpenAI's recommended model for everyday work",
   },
   {
     id: 'gpt-6.1-terra',
@@ -143,7 +129,6 @@ const MODELS = [
     role: 'main',
     inputPerMTok: 1,
     outputPerMTok: 5,
-    description: 'Faster than GPT-6.2 Sol at half the price',
   },
   {
     id: 'gpt-6-luna',
@@ -153,7 +138,6 @@ const MODELS = [
     role: 'small',
     inputPerMTok: 0.1,
     outputPerMTok: 0.5,
-    description: "OpenAI's model for high-volume work such as filtering and summaries",
   },
 
   // Google. Neon and Carbon are paid tier only. Helium and Hydrogen are on the
@@ -165,10 +149,8 @@ const MODELS = [
     provider: 'Google',
     role: 'flagship',
     gemini4: true,
-    minThinkingLevel: 'low',
     inputPerMTok: 3,
     outputPerMTok: 15,
-    description: 'Reasons more deeply than Helium at twice the price. Paid tier only',
   },
   {
     id: 'gemini-helium',
@@ -177,10 +159,8 @@ const MODELS = [
     provider: 'Google',
     role: 'main',
     gemini4: true,
-    minThinkingLevel: 'minimal',
     inputPerMTok: 1.5,
     outputPerMTok: 7.5,
-    description: "Google's general-purpose model for documents and high-volume work",
   },
   {
     id: 'gemini-4-carbon',
@@ -189,11 +169,8 @@ const MODELS = [
     provider: 'Google',
     role: 'backup',
     gemini4: true,
-    minThinkingLevel: 'low',
     inputPerMTok: 4,
     outputPerMTok: 20,
-    description:
-      'Substitute for Neon: built for long background reasoning, slower and more expensive. Paid tier only',
   },
   {
     id: 'gemini-4-hydrogen',
@@ -202,10 +179,8 @@ const MODELS = [
     provider: 'Google',
     role: 'backup',
     gemini4: true,
-    minThinkingLevel: 'low',
     inputPerMTok: 1.5,
     outputPerMTok: 7.5,
-    description: 'Substitute for Helium, which replaced it at the same price',
   },
 
   // xAI has no low-cost model; 4.3 takes the 'small' role as the cheaper of the
@@ -219,7 +194,6 @@ const MODELS = [
     inputPerMTok: 2,
     outputPerMTok: 6,
     longPrompt: { above: 199_999, factor: 2 },
-    description: "xAI's most capable model, recommended for all text work. Always reasons",
   },
   {
     id: 'grok-4.3',
@@ -230,17 +204,14 @@ const MODELS = [
     inputPerMTok: 1.25,
     outputPerMTok: 2.5,
     longPrompt: { above: 199_999, factor: 2 },
-    description:
-      'Lower-priced Grok that reasons less. Small Claude and GPT models cost less for filtering and summaries',
   },
 
   // OpenRouter passes each request on to a company that hosts the model, at that
-  // company's price. The prices here feed the estimates before a run, and the
+  // company's price. The prices here feed the estimates before a call, and the
   // cost after a run is the amount OpenRouter reports. The hosts of DeepSeek V4.1
   // Flash ask different prices, so its entry holds DeepSeek's own.
-  // `reasoningEffort` marks a model that takes one. Every model listed here must
-  // read images, because lib/llm/structured/chatCompletions.js sends them. Other
-  // models work by name (see NAMED_MODELS below).
+  // `reasoningEffort` marks a model that takes one. Other models work by name (see
+  // NAMED_MODELS below).
   {
     id: 'openrouter/meta/muse-spark-1.3',
     apiId: 'meta/muse-spark-1.3',
@@ -250,7 +221,6 @@ const MODELS = [
     inputPerMTok: 1.25,
     outputPerMTok: 4.25,
     reasoningEffort: true,
-    description: "Meta's general model, through OpenRouter",
   },
   {
     id: 'openrouter/deepseek/deepseek-v4.1-flash-1214',
@@ -260,8 +230,6 @@ const MODELS = [
     role: 'main',
     inputPerMTok: 0.15,
     outputPerMTok: 0.6,
-    description:
-      'Open model that many companies host, at a low price. OpenRouter picks the host for each call',
   },
   {
     id: 'openrouter/meta/muse-ember-1.1',
@@ -272,65 +240,49 @@ const MODELS = [
     inputPerMTok: 0.07,
     outputPerMTok: 0.35,
     reasoningEffort: true,
-    description: "Meta's model for high-volume work such as filtering and summaries",
   },
 ];
 
-// The model each stage uses when one provider runs the whole pipeline, keyed
-// by config slot (`notebookLMModel` lives in the store's notebookLM slice).
-// The Google column is what a fresh install gets.
+// The model that each step of a run takes by default, by provider. The writing model
+// also writes the podcast. Checking takes another model than the writer's where the
+// provider has one, because it finds more.
 const STAGE_MODELS = {
   Google: {
-    filterModel: 'gemini-helium',
-    scoringModel: 'gemini-helium',
-    postProcessingModel: 'gemini-helium',
-    pdfModel: 'gemini-helium',
-    quickSummaryModel: 'gemini-helium',
-    briefingModel: 'gemini-helium',
-    notebookLMModel: 'gemini-helium',
+    grading: 'gemini-helium',
+    ranking: 'gemini-helium',
+    reading: 'gemini-helium',
+    writing: 'gemini-helium',
+    checking: 'gemini-helium',
   },
   Anthropic: {
-    filterModel: 'claude-haiku-5.5',
-    scoringModel: 'claude-sonnet-5.6',
-    postProcessingModel: 'claude-sonnet-5.6',
-    pdfModel: 'claude-opus-5.6',
-    quickSummaryModel: 'claude-haiku-5.5',
-    briefingModel: 'claude-opus-5.6',
-    notebookLMModel: 'claude-opus-5.6',
+    grading: 'claude-sonnet-5.6',
+    ranking: 'claude-opus-5.6',
+    reading: 'claude-opus-5.6',
+    writing: 'claude-opus-5.6',
+    checking: 'claude-sonnet-5.6',
   },
   OpenAI: {
-    filterModel: 'gpt-6-luna',
-    scoringModel: 'gpt-6.2-sol',
-    postProcessingModel: 'gpt-6.2-sol',
-    pdfModel: 'gpt-6.2-sol',
-    quickSummaryModel: 'gpt-6-luna',
-    briefingModel: 'gpt-6.2-sol',
-    notebookLMModel: 'gpt-6.2-sol',
+    grading: 'gpt-6.2-sol',
+    ranking: 'gpt-6.2-sol',
+    reading: 'gpt-6.2-sol',
+    writing: 'gpt-6.2-sol',
+    checking: 'gpt-6.2-sol',
   },
   xAI: {
-    filterModel: 'grok-4.3',
-    scoringModel: 'grok-4.7',
-    postProcessingModel: 'grok-4.7',
-    pdfModel: 'grok-4.7',
-    quickSummaryModel: 'grok-4.3',
-    briefingModel: 'grok-4.7',
-    notebookLMModel: 'grok-4.7',
+    grading: 'grok-4.7',
+    ranking: 'grok-4.7',
+    reading: 'grok-4.7',
+    writing: 'grok-4.7',
+    checking: 'grok-4.7',
   },
   OpenRouter: {
-    filterModel: 'openrouter/meta/muse-ember-1.1',
-    scoringModel: 'openrouter/meta/muse-spark-1.3',
-    postProcessingModel: 'openrouter/meta/muse-spark-1.3',
-    pdfModel: 'openrouter/meta/muse-spark-1.3',
-    quickSummaryModel: 'openrouter/meta/muse-ember-1.1',
-    briefingModel: 'openrouter/meta/muse-spark-1.3',
-    notebookLMModel: 'openrouter/meta/muse-spark-1.3',
+    grading: 'openrouter/meta/muse-spark-1.3',
+    ranking: 'openrouter/meta/muse-spark-1.3',
+    reading: 'openrouter/meta/muse-spark-1.3',
+    writing: 'openrouter/meta/muse-spark-1.3',
+    checking: 'openrouter/meta/muse-spark-1.3',
   },
 };
-
-// The default for every slot on a fresh install, and the fallback wherever a
-// request or a saved session names no usable model.
-const DEFAULT_STAGE_MODELS = STAGE_MODELS.Google;
-const DEFAULT_MODEL_ID = DEFAULT_STAGE_MODELS.briefingModel;
 
 // The same entries as a lookup by user-facing id, for the server and the cost
 // estimates, and as an ordered list, for the Settings menus.
@@ -345,15 +297,12 @@ const NAMED_MODELS = {
     label: 'OpenRouter',
     inputPerMTok: null,
     outputPerMTok: null,
-    description:
-      'Named in .env.local. It reads the text of a paper without its figures, and its cost shows after the run',
   },
   'own-server/': {
     provider: 'Own-server',
     label: 'your server',
     inputPerMTok: 0,
     outputPerMTok: 0,
-    description: 'Runs at the address in .env.local. Aparture counts its cost as $0',
   },
 };
 
@@ -411,28 +360,8 @@ const effectivePricing = (entry, now = new Date()) => {
   return { inputPerMTok: entry.inputPerMTok, outputPerMTok: entry.outputPerMTok, promo: false };
 };
 
-// Export for both CommonJS and ES modules
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = {
-    AVAILABLE_MODELS,
-    DEFAULT_MODEL_ID,
-    DEFAULT_STAGE_MODELS,
-    effectivePricing,
-    getModel,
-    MODEL_REGISTRY,
-    providerForModel,
-    providerKeyForModel,
-    registryEntryByApiId,
-    STAGE_MODELS,
-    supportsAdaptiveThinkingByApiId,
-  };
-}
-
-// ES module exports
 export {
   AVAILABLE_MODELS,
-  DEFAULT_MODEL_ID,
-  DEFAULT_STAGE_MODELS,
   effectivePricing,
   getModel,
   MODEL_REGISTRY,

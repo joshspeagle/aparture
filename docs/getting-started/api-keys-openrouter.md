@@ -1,12 +1,12 @@
 # OpenRouter API key
 
-[OpenRouter](https://openrouter.ai) passes each request on to a company that hosts the model you chose. One OpenRouter key therefore reaches models from Meta, DeepSeek, Mistral, Qwen, Moonshot, and many others. If you have not chosen a provider yet, start with [Google AI](/getting-started/api-keys-google), because Aparture's default model slots all use Gemini Helium.
+[OpenRouter](https://openrouter.ai) passes each request on to a company that hosts the model you chose. One OpenRouter key therefore reaches models from Meta, DeepSeek, Mistral, Qwen, Moonshot, and many others.
 
 Check these properties before you start:
 
 - **Credit is bought in advance:** OpenRouter charges the hosting company's price for each request. It adds a fee of 5.5% (at least $0.80) when you buy credit with a card.
 - **Two companies see each request:** OpenRouter and the host both receive the papers, your research profile, and your notes. Aparture restricts which hosts qualify, as described [below](#data-handling).
-- **Aparture has not been compared on these models:** No test of its scoring or briefings on them exists yet. Compare a few runs with your usual models before you rely on them.
+- **Aparture has not been compared on these models:** No test of its grades or briefings on them exists yet. Compare a few runs with your usual models before you rely on them.
 
 ## 1. Sign up and add credit
 
@@ -29,23 +29,28 @@ Restart `npm run dev` if the server is already running so Next.js loads the upda
 
 ## 4. Verify
 
-1. Open the **Settings** panel and assign an OpenRouter model to at least one slot.
-2. In the Control Panel, run the [API Setup Check](/getting-started/verify-setup#step-0-api-setup-check-free). It looks up the key and the model at no cost, and reports whether a host of that model can hold replies to a JSON schema.
-3. Run the [Minimal API Test](/getting-started/verify-setup) to exercise real requests.
+1. Start or restart `npm run dev` and log in.
+2. Open **Settings**, and check that the steps show the models that you want.
+3. Click **Check the keys and models, free**. Aparture looks up the key and the models at no cost, and reports whether a host of each model can hold replies to a JSON schema.
 
 ## 5. Recommended models
 
-| Stage                                      | Model                            |
-| ------------------------------------------ | -------------------------------- |
-| Filter (`filterModel`)                     | `openrouter/meta/muse-ember-1.1` |
-| Scoring (`scoringModel`)                   | `openrouter/meta/muse-spark-1.3` |
-| Review Model (`postProcessingModel`)       | `openrouter/meta/muse-spark-1.3` |
-| PDF analysis (`pdfModel`)                  | `openrouter/meta/muse-spark-1.3` |
-| Briefing (`briefingModel`)                 | `openrouter/meta/muse-spark-1.3` |
-| Quick summaries (`quickSummaryModel`)      | `openrouter/meta/muse-ember-1.1` |
-| Podcast script or plan (`notebookLMModel`) | `openrouter/meta/muse-spark-1.3` |
+These are the defaults when OpenRouter is the provider that Aparture uses:
 
-Meta describes Muse Ember as its model for high-volume work. `openrouter/deepseek/deepseek-v4.1-flash-1214` costs less than Muse Spark and can fill any slot. Set the Review Model as well, because it stays on `gemini-helium` when you change the other slots.
+| Step                  | Model                            |
+| --------------------- | -------------------------------- |
+| Grading (`grading`)   | `openrouter/meta/muse-spark-1.3` |
+| Ranking (`ranking`)   | `openrouter/meta/muse-spark-1.3` |
+| Reading (`reading`)   | `openrouter/meta/muse-spark-1.3` |
+| Writing (`writing`)   | `openrouter/meta/muse-spark-1.3` |
+| Checking (`checking`) | `openrouter/meta/muse-spark-1.3` |
+| Podcast, by default   | `openrouter/meta/muse-spark-1.3` |
+
+Aparture uses the first provider that has a key, in the order Google, Anthropic, OpenAI, xAI, and OpenRouter. If this is your only key, or the first in that order, every step uses its models without a change. Otherwise, choose the models in **Settings**.
+
+The card for [podcasts](/add-ons/podcast) starts at `gemini-helium`. Choose another model there when you have no Google key.
+
+`openrouter/deepseek/deepseek-v4.1-flash-1214` costs less than Muse Spark and can take any step. Meta describes `openrouter/meta/muse-ember-1.1` as its model for high-volume work, which fits grading.
 
 ### Other models on OpenRouter
 
@@ -55,10 +60,9 @@ Name any other model in `.env.local`, as OpenRouter writes it, with commas betwe
 APARTURE_OPENROUTER_MODELS=qwen/qwen4-max,z-ai/glm-5.4
 ```
 
-After a restart, the models appear at the end of every model menu in Settings and on the Podcast card. Two things differ from the models in the table:
+After a restart, the models appear at the end of every model menu in Settings and on the Podcast card.
 
-- **Text only:** Aparture sends the text of a paper without page images, because it does not know whether the model accepts images. The briefing marks these papers _text only_.
-- **No estimate before a run:** The review gates show no projected cost for these models.
+Aparture has no price for these models before a call. The spending limit counts what OpenRouter charged for the calls that are finished, and it cannot hold back a call that would pass the limit.
 
 ## 6. Cost estimate
 
@@ -70,28 +74,16 @@ After a restart, the models appear at the end of every model menu in Settings an
 | `openrouter/deepseek/deepseek-v4.1-flash-1214` |          $0.15 |           $0.60 | 1M      |
 | `openrouter/meta/muse-ember-1.1`               |          $0.07 |           $0.35 | 1M      |
 
-Many companies host DeepSeek V4.1 Flash at different prices. The table gives DeepSeek's own price, which Aparture uses for its estimates. After a run, the Download Report card adds up what OpenRouter charged in each stage.
+Many companies host DeepSeek V4.1 Flash at different prices. The table gives DeepSeek's own price, which Aparture uses to estimate a call before it is sent. After the call, Aparture counts what OpenRouter charged.
 
-### Worked calculation: 100 input papers (Muse lineup)
+A run stops before its spending limit, and [API keys](/getting-started/api-keys#cost) gives planning figures for a whole run.
 
-The reference run fetches 100 papers, scores and reviews 50, and reads 20 in full. With the models recommended above, it costs about **$1.23** before reasoning tokens:
+Reasoning tokens are billed as output. Aparture asks the Muse models for high reasoning effort. DeepSeek V4.1 Flash keeps its own default.
 
-| Stage                       | Model          |       Cost |
-| --------------------------- | -------------- | ---------: |
-| Filter (100 abstracts)      | Muse Ember 1.1 |      $0.01 |
-| Scoring (50 abstracts)      | Muse Spark 1.3 |      $0.09 |
-| Post-processing (50 papers) | Muse Spark 1.3 |      $0.07 |
-| PDF analysis (20 papers)    | Muse Spark 1.3 |      $0.88 |
-| Quick summaries (20)        | Muse Ember 1.1 |      $0.01 |
-| Briefing synthesis + audit  | Muse Spark 1.3 |      $0.18 |
-| **Total**                   |                | **~$1.23** |
+Two things can make your account differ from what Aparture counts:
 
-With `openrouter/deepseek/deepseek-v4.1-flash-1214` in every slot, the same run costs about $0.17. Reasoning tokens are billed as output. Aparture asks the Muse models for low reasoning effort on the filter and quick summaries, and for high effort on the other stages. DeepSeek V4.1 Flash keeps its own default.
-
-Two things can make the account differ from these figures:
-
-- **Credit set aside:** OpenRouter reserves credit for the longest reply a call may give, which Aparture limits to 64,000 tokens for the models in the table. Models you add yourself have no such limit, so a low balance can stop a stage with HTTP 402 before the credit is used up.
-- **Provider keys attached to your OpenRouter account:** Aparture shows what OpenRouter charged. It does not add what the provider bills you directly.
+- **Credit set aside:** OpenRouter reserves credit for the longest reply a call may give, which Aparture limits to 64,000 tokens for the models in the table. Models you add yourself have no such limit, so a low balance can stop a run with HTTP 402 before the credit is used up.
+- **Provider keys attached to your OpenRouter account:** Aparture counts what OpenRouter charged. It does not add what the provider bills you directly.
 
 ## Data handling
 

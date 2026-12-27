@@ -6,21 +6,13 @@ import {
 } from '../../../lib/notebooklm/podcastLength.js';
 
 describe('podcast length presets', () => {
-  it('keeps preset ids and maps legacy minute counts', () => {
+  it('keeps preset ids', () => {
     expect(PODCAST_LENGTH_IDS).toEqual(['short', 'default', 'long']);
     for (const id of PODCAST_LENGTH_IDS) expect(resolvePodcastLength(id)).toBe(id);
-    expect([5, 10, 15, 20, 30].map(resolvePodcastLength)).toEqual([
-      'short',
-      'default',
-      'default',
-      'default',
-      'long',
-    ]);
-    expect(resolvePodcastLength('20')).toBe('default');
   });
 
   it('falls back to Default for anything unrecognised', () => {
-    for (const v of [undefined, null, '', 'huge', 0, -3, {}]) {
+    for (const v of [undefined, null, '', 'huge', 0, 'toString', {}]) {
       expect(resolvePodcastLength(v)).toBe('default');
     }
   });

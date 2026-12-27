@@ -7,7 +7,7 @@ import {
   silence,
 } from '../../../lib/podcast/wav.js';
 import { providerPost } from '../../../lib/llm/providerPost.js';
-import { DEFAULT_MODEL_ID, MODEL_REGISTRY } from '../../../utils/models.js';
+import { STAGE_MODELS, MODEL_REGISTRY } from '../../../utils/models.js';
 import { chapterParts, joinChapters, voicePart } from '../../../lib/podcast/voiceChapter.js';
 import { resolveSpeechService } from '../../../lib/podcast/speechService.js';
 import { estimateEpisodeCost, episodeCost } from '../../../lib/podcast/cost.js';
@@ -406,7 +406,7 @@ describe('episode cost', () => {
 
   it('prices the voices at 25 tokens a second, before and after the January change', () => {
     const saved = {
-      textModel: DEFAULT_MODEL_ID,
+      textModel: STAGE_MODELS.Google.writing,
       textUsage: [{ tokensIn: 0, tokensOut: 0 }],
       speechModel: 'gemini-3.8-flash-tts',
       speechUsage: { tokensIn: 0, tokensOut: 600 * 25 },
@@ -420,7 +420,7 @@ describe('episode cost', () => {
 
   it("prices ElevenLabs' voices by the character", () => {
     const saved = {
-      textModel: DEFAULT_MODEL_ID,
+      textModel: STAGE_MODELS.Google.writing,
       textUsage: [],
       speechModel: 'eleven_v3',
       speechUsage: { tokensIn: 0, tokensOut: 0, characters: 11_000 },
@@ -429,7 +429,11 @@ describe('episode cost', () => {
     expect(episodeCost({ ...saved, speechModel: 'own-service' })).toBe(0);
 
     // 12.5 minutes at 150 words a minute and 6 characters a word
-    const args = { length: 'default', paperCount: 5, textModel: DEFAULT_MODEL_ID };
+    const args = {
+      length: 'default',
+      paperCount: 5,
+      textModel: STAGE_MODELS.Google.writing,
+    };
     const script = estimateEpisodeCost({ ...args, speechModel: 'own-service' });
     expect(estimateEpisodeCost({ ...args, speechModel: 'eleven_v3' }) - script).toBeCloseTo(0.9);
   });
@@ -437,8 +441,12 @@ describe('episode cost', () => {
   it('is null when a price is unknown', () => {
     const args = { length: 'default', paperCount: 5, speechModel: 'gemini-3.8-flash-tts' };
     expect(estimateEpisodeCost({ ...args, textModel: 'no-such-model' })).toBeNull();
-    expect(estimateEpisodeCost({ ...args, textModel: DEFAULT_MODEL_ID })).toBeGreaterThan(0);
-    expect(episodeCost({ textModel: DEFAULT_MODEL_ID, textUsage: undefined })).toBeNull();
+    expect(
+      estimateEpisodeCost({ ...args, textModel: STAGE_MODELS.Google.writing })
+    ).toBeGreaterThan(0);
+    expect(
+      episodeCost({ textModel: STAGE_MODELS.Google.writing, textUsage: undefined })
+    ).toBeNull();
   });
 
   it('charges a longer script to the text model too', () => {
@@ -466,6 +474,6 @@ describe('episode cost', () => {
       });
     const { inputPerMTok, cachedInputPerMTok } = MODEL_REGISTRY['claude-sonnet-5.6'];
     expect(cost('claude-sonnet-5.6')).toBeCloseTo(5 * inputPerMTok + 10 * cachedInputPerMTok);
-    expect(cost(DEFAULT_MODEL_ID)).toBe(0);
+    expect(cost(STAGE_MODELS.Google.writing)).toBe(0);
   });
 });

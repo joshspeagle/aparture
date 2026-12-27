@@ -3,7 +3,6 @@
    lenient and silently accepted them at the bottom). */
 @import './tokens.css';
 @import './shell.css';
-@import './briefing.css';
 @import './podcast.css';
 
 /* Tailwind supplies Preflight and the few utilities the components use
@@ -22,8 +21,7 @@
   }
 
   /* v4 sets opacity: 1 on form controls, which cancels the browser's dimming
-     of a disabled select: the only cue on a model picker locked by a run or
-     by the refusal policy. */
+     of a disabled select, the only cue that it is locked. */
   select:disabled {
     opacity: 0.7;
   }

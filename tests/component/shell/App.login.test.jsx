@@ -2,69 +2,94 @@
 // the server counts each as a wrong guess and then refuses the right one too.
 
 import { it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { decodePasswordHeader } from '../../../lib/auth/passwordHeader.js';
-import { useAnalyzerStore, initialState } from '../../../stores/analyzerStore.js';
+import { useAppStore, initialState } from '../../../stores/appStore.js';
 import App from '../../../components/shell/App.jsx';
+
+const ANSWERS = {
+  '/api/named-models': { models: ['own-server/qwen3.8:27b'] },
+  '/api/daily?view=runs': { runs: [], missing: null },
+  '/api/daily?view=briefings': { briefings: [] },
+  '/api/memory': {
+    memory: {
+      dir: '/work/memory',
+      exists: true,
+      settings: { categories: ['stat.ME'], fullReads: 12, models: {} },
+      defaults: {},
+      profile: 'I study stars.',
+      learned: '',
+      history: [],
+      runs: 0,
+      newestRun: null,
+      reactions: 0,
+      pastBriefings: 0,
+    },
+  },
+};
 
 let sent;
 beforeEach(() => {
   window.localStorage.clear();
-  useAnalyzerStore.setState(initialState());
+  useAppStore.setState(initialState());
   sent = [];
-  vi.spyOn(global, 'fetch').mockImplementation(async (_url, init = {}) => {
-    const header = init.headers?.['x-aparture-password'];
-    if (header) sent.push(decodePasswordHeader(header));
-    const { password } = init.body ? JSON.parse(init.body) : {};
-    if (password) sent.push(password);
-    return { ok: true, status: 200, json: async () => ({ ids: [], entries: [] }) };
+  vi.spyOn(global, 'fetch').mockImplementation(async (url, init) => {
+    const password = decodePasswordHeader(init.headers['x-aparture-password']);
+    sent.push(password);
+    if (password !== 'secret') {
+      return { ok: false, status: 401, json: async () => ({ error: 'Invalid password' }) };
+    }
+    return { ok: true, status: 200, json: async () => ANSWERS[url] };
   });
 });
 afterEach(() => vi.restoreAllMocks());
 
-it('a wrong password is not reported as an error of a run after the login', async () => {
-  const { container } = render(<App />);
-  const answer = global.fetch.getMockImplementation();
-  global.fetch.mockImplementationOnce(async () => ({ ok: false, status: 401 }));
-  fireEvent.change(container.querySelector('input[type="password"]'), {
-    target: { value: 'wrong' },
-  });
-  fireEvent.click(screen.getByRole('button', { name: /unlock/i }));
-  expect(await screen.findByText(/^Invalid password/)).toBeInTheDocument();
-
-  global.fetch.mockImplementation(answer);
-  fireEvent.click(screen.getByRole('button', { name: /unlock/i }));
-  expect(await screen.findByRole('button', { name: 'Settings' })).toBeInTheDocument();
-  expect(screen.queryByText(/The Pipeline page shows/)).not.toBeInTheDocument();
-});
+const input = () => screen.getByLabelText('Password');
+const submit = (value) => {
+  fireEvent.change(input(), { target: { value } });
+  fireEvent.submit(input());
+};
+const menu = () => screen.findByRole('navigation', { name: 'Main' });
 
 it('sends the password once the reader has submitted it', async () => {
-  const { container } = render(<App />);
-  const input = container.querySelector('input[type="password"]');
+  render(<App />);
+  await screen.findByLabelText('Password');
   for (const value of ['s', 'se', 'sec', 'secret']) {
-    fireEvent.change(input, { target: { value } });
+    fireEvent.change(input(), { target: { value } });
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
   expect(sent).toEqual([]);
 
   fireEvent.click(screen.getByRole('button', { name: /unlock/i }));
-  await waitFor(() => expect(useAnalyzerStore.getState().reactContext.seenPapersReady).toBe(true));
+  await menu();
   expect(new Set(sent)).toEqual(new Set(['secret']));
+  expect(window.localStorage.getItem('aparture-password')).toBe('secret');
+});
+
+it('lets the reader in when the storage of the browser is full', async () => {
+  vi.spyOn(window.Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new window.DOMException('full', 'QuotaExceededError');
+  });
+  render(<App />);
+  await screen.findByLabelText('Password');
+  submit('secret');
+  expect(await menu()).toBeInTheDocument();
 });
 
 it('reports a failed login on the login page alone, to screen readers too', async () => {
-  const input = () => screen.getByLabelText('Password');
   render(<App />);
+  await screen.findByLabelText('Password');
   expect(input()).toHaveFocus();
-  fetch.mockImplementationOnce(async () => ({ ok: false, status: 401, json: async () => ({}) }));
-  fireEvent.change(input(), { target: { value: 'bad' } });
-  fireEvent.submit(input());
-  expect(await screen.findByRole('alert')).toHaveTextContent('Invalid password');
+  submit('bad');
+  expect(await screen.findByRole('alert')).toHaveTextContent(/^Invalid password/);
+  expect(window.localStorage.getItem('aparture-password')).toBeNull();
+  fetch.mockImplementationOnce(async () => ({ ok: false, status: 500, json: async () => ({}) }));
+  submit('secret');
+  expect(await screen.findByText(/could not be checked: HTTP 500/)).toBeInTheDocument();
 
-  fireEvent.change(input(), { target: { value: 'good' } });
-  fireEvent.submit(input());
-  const nav = await screen.findByRole('navigation', { name: 'Main' });
-  expect(useAnalyzerStore.getState().processing.errors).toEqual([]);
+  submit('secret');
+  const nav = await menu();
+  expect(screen.queryByRole('alert')).toBeNull();
 
   // The shell names its regions and says which page and theme are on.
   expect(screen.getByRole('main')).toBeInTheDocument();
@@ -78,17 +103,35 @@ it('reports a failed login on the login page alone, to screen readers too', asyn
 });
 
 it('offers the models named in .env.local after the login', async () => {
-  const answer = fetch.getMockImplementation();
-  fetch.mockImplementation(async (url, init) =>
-    String(url).includes('/api/named-models')
-      ? { ok: true, status: 200, json: async () => ({ models: ['own-server/qwen3.8:27b'] }) }
-      : answer(url, init)
-  );
   render(<App />);
-  expect(fetch.mock.calls.flat()).not.toContain('/api/named-models');
-  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'good' } });
-  fireEvent.submit(screen.getByLabelText('Password'));
-  fireEvent.click(await screen.findByRole('button', { name: 'Settings' }));
+  await screen.findByLabelText('Password');
+  expect(fetch).not.toHaveBeenCalled();
+  submit('secret');
+  fireEvent.click(within(await menu()).getByRole('button', { name: 'Settings' }));
   const options = await screen.findAllByRole('option', { name: /qwen3\.8:27b \(your server\)/ });
   expect(options.length).toBeGreaterThan(1);
+});
+
+it('takes over the password that an older version saved, until the reader logs out', async () => {
+  const old = { password: 'secret', config: { selectedCategories: ['stat.ME'] } };
+  window.localStorage.setItem('arxivAnalyzerState', JSON.stringify(old));
+  window.localStorage.setItem('aparture-arxiv-cache', '{}');
+  render(<App />);
+  const nav = await menu();
+  expect(JSON.parse(window.localStorage.getItem('arxivAnalyzerState'))).toEqual({
+    config: old.config,
+  });
+  expect(window.localStorage.getItem('aparture-arxiv-cache')).toBeNull();
+
+  fireEvent.click(within(nav).getByRole('button', { name: 'Settings' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Log out' }));
+  expect(input()).toHaveValue('');
+  expect(window.localStorage.getItem('aparture-password')).toBeNull();
+});
+
+it('asks again when a saved password is no longer right', async () => {
+  window.localStorage.setItem('aparture-password', 'earlier');
+  render(<App />);
+  expect(await screen.findByLabelText('Password')).toHaveValue('');
+  expect(sent).toEqual(['earlier']);
 });

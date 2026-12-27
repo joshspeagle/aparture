@@ -1,50 +1,15 @@
 // Text that restates code or other text, where nothing else fails when one
-// side changes: the prompts that share a rule, the headless runner's page in
-// the docs, and the files that the agent skill (.claude/skills/aparture/)
-// names. The skill's own commands are checked in tests/skill/ with pytest.
+// side changes: the headless runner's page in the docs, and the files that the
+// agent skill (.claude/skills/aparture/) names. The skill's own commands are checked in tests/skill/ with pytest.
 
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import { BriefingV2Schema } from '../../lib/briefing/v2/schema.js';
 
 const ROOT = path.resolve(__dirname, '../..');
 const SKILL_DIR = path.join(ROOT, '.claude/skills/aparture');
 const RUNNER_PAGE = readFileSync(path.join(ROOT, 'docs/add-ons/headless-runner.md'), 'utf8');
-
-const prompt = (name) => readFileSync(path.join(ROOT, 'prompts', name), 'utf8');
-
-describe('rules that several prompts share', () => {
-  // CLAUDE.md harmony rule 2.
-  it.each(['rubric-scoring.md', 'rubric-pdf.md', 'rubric-rescoring.md'])(
-    '%s calibrates Quality to the profile',
-    (file) => {
-      expect(prompt(file)).toContain('**Calibrate Quality strictness to the profile.**');
-    }
-  );
-
-  it('the rubrics that restate the score formula give it the same weights', () => {
-    const FORMULA = /Research Alignment × ([\d.]+)\)? \+ \(?Paper Quality × ([\d.]+)/g;
-    const weights = ['rubric-scoring.md', 'rubric-pdf.md'].flatMap((file) =>
-      [...prompt(file).matchAll(FORMULA)].map((m) => `${m[1]}+${m[2]}`)
-    );
-    expect(weights).toHaveLength(2);
-    expect(new Set(weights).size).toBe(1);
-  });
-
-  // CLAUDE.md harmony rule 5: change all of them or none.
-  it.each([
-    'synthesis.md',
-    'analyze-pdf-quick.md',
-    'rubric-pdf.md',
-    '../.claude/skills/aparture/podcast/format.md',
-  ])('%s names the banned words', (file) => {
-    for (const word of ['novel', 'breakthrough', 'paradigm-shift']) {
-      expect(prompt(file)).toContain(word);
-    }
-  });
-});
 
 describe('the headless runner and its page in the docs', () => {
   const help = execFileSync(process.execPath, ['bin/aparture.mjs', 'help'], {
@@ -71,25 +36,26 @@ describe('the headless runner and its page in the docs', () => {
     }
   });
 
-  it('the commands in the example run use flags that exist', () => {
+  it('the commands on the page use flags that exist', () => {
     const calls = [...RUNNER_PAGE.matchAll(/node bin\/aparture\.mjs ([a-z]+)([^\n`]*)/g)];
-    expect(calls.map((m) => m[1])).toEqual(
-      expect.arrayContaining(['fetch', 'enrich', 'validate', 'render', 'record'])
-    );
+    expect(calls.map((m) => m[1])).toContain('brief');
     for (const [, command, rest] of calls) {
+      if (command === 'help') continue;
       for (const flag of flagsIn(rest)) {
         expect(inHelp.get(command)?.has(flag), `${command} ${flag}`).toBe(true);
       }
     }
   });
-
-  it('the example briefing.json fits the schema', () => {
-    const example = JSON.parse(RUNNER_PAGE.match(/```json\n([\s\S]*?)```/)[1]);
-    expect(BriefingV2Schema.safeParse(example).error).toBeUndefined();
-  });
 });
 
 describe('skill files', () => {
+  it('the podcast format names the banned words', () => {
+    const format = readFileSync(path.join(SKILL_DIR, 'podcast/format.md'), 'utf8');
+    for (const word of ['novel', 'breakthrough', 'paradigm-shift']) {
+      expect(format).toContain(word);
+    }
+  });
+
   it('every file of the skill that its instructions name exists', () => {
     const text = readdirSync(SKILL_DIR, { recursive: true })
       .filter((file) => file.endsWith('.md'))
