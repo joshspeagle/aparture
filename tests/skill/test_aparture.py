@@ -107,10 +107,11 @@ def test_sets():
 
 class Fake:
     def __init__(self, pages):
-        self.pages, self.urls = pages, []
+        self.pages, self.urls, self.calls = pages, [], []
 
-    def get(self, url, wait):
+    def get(self, url, wait, max_bytes=None, allowed_origin=None):
         self.urls.append(url)
+        self.calls.append((url, wait, max_bytes, allowed_origin))
         return self.pages.pop(0)
 
 
