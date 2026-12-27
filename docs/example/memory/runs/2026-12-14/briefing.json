@@ -1,0 +1,39 @@
+{
+  "format": "briefing-2",
+  "headline": "Stacked redshift distributions are too wide by the size of the errors",
+  "lede": "Stacked redshift distributions are too wide by the size of the errors. This earlier briefing of the example is shortened.",
+  "gaps": [],
+  "themes": [
+    {
+      "title": "Stacked redshift distributions are too wide by the size of the errors",
+      "intro": "An invented theme.",
+      "papers": [
+        {
+          "id": "0000.00201",
+          "short": "Deconvolving stacked redshift distributions",
+          "pitch": "Population of redshifts from noisy measurements.",
+          "text": "An invented entry.",
+          "more": "",
+          "for_reader": "",
+          "earlier": [],
+          "because": null
+        },
+        {
+          "id": "0000.00202",
+          "short": "Kernel choice and the damping time of quasars",
+          "pitch": "Gaussian process kernels for time series.",
+          "text": "An invented entry.",
+          "more": "",
+          "for_reader": "",
+          "earlier": [],
+          "because": null
+        }
+      ]
+    }
+  ],
+  "also": [],
+  "missed": [],
+  "visuals": [],
+  "edit": null,
+  "question": null
+}

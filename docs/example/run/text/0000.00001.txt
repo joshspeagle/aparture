@@ -1,0 +1,7 @@
+We fit the distribution of stellar mass with a normal distribution whose mean and width are free. A galaxy enters the catalog when its mass is above 10.0 in units of log solar masses. The simulated population has a mean of 10.20 and a width of 0.50, so 66 percent of its galaxies are detected.
+
+A fit that ignores the limit returns a mean of 10.48 and a width of 0.34, because the detected galaxies are the massive part of the population.
+
+Each likelihood term is divided by the detection probability of a galaxy drawn from the population, and this single change removes the bias. We estimate this probability from 50,000 injected sources. The corrected fit returns a mean of 10.20 with an error of 0.03 for 2,000 galaxies.
+
+The correction extrapolates the assumed shape below the limit, so a second population that hides there cannot be found. When fewer than 5 percent of the galaxies are detected, the error of the mean exceeds the width of the population.

@@ -1,0 +1,5 @@
+The classifier is a small network with three hidden layers. It sees the redshift, brightness and size of an injected galaxy and predicts whether the pipeline detected it. We train it on 400,000 injected galaxies.
+
+One evaluation takes 0.2 milliseconds on a laptop, so the detection probability can be averaged over the population at every step of a fit. The estimated mean redshift changes by less than 0.003 when the classifier replaces direct injections, which is a tenth of the statistical error.
+
+For galaxies larger than any in the training set, the classifier reports a high detection probability although the pipeline misses most of them. We advise users to compare the sizes in their population with the training set before every fit.

@@ -1,0 +1,5 @@
+Red noise can look periodic for a few cycles. We simulate quasar light curves with a damped random walk and with a damped oscillator, observe them at the dates of a real survey, and compute the Bayes factor between the two kernels.
+
+With 3 observed cycles the Bayes factor prefers the wrong kernel in 38 percent of the light curves. The share is 17 percent for 5 cycles and 4 percent for 10 cycles. Denser sampling within a cycle hardly helps, because the evidence comes from the number of cycles.
+
+Published candidates with fewer than 5 cycles should be tested again with both kernels before anyone fits an orbit to them. Our simulations assume the same noise for every observation.

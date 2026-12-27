@@ -1,0 +1,29 @@
+{
+  "format": "briefing-2",
+  "headline": "A Gaussian process separates supernovae from quasars after three weeks",
+  "lede": "A Gaussian process separates supernovae from quasars after three weeks. This earlier briefing of the example is shortened.",
+  "gaps": [],
+  "themes": [
+    {
+      "title": "A Gaussian process separates supernovae from quasars after three weeks",
+      "intro": "An invented theme.",
+      "papers": [
+        {
+          "id": "0000.00401",
+          "short": "Early classification of transients with Gaussian processes",
+          "pitch": "Gaussian processes for time series.",
+          "text": "An invented entry.",
+          "more": "",
+          "for_reader": "",
+          "earlier": [],
+          "because": null
+        }
+      ]
+    }
+  ],
+  "also": [],
+  "missed": [],
+  "visuals": [],
+  "edit": null,
+  "question": null
+}
