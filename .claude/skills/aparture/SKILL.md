@@ -5,19 +5,20 @@ description: Reads the day's new arXiv papers for one researcher and answers wit
 
 # Aparture
 
-Aparture goes through the reader's memory folder, finds the new papers that matter most to them, and writes a good briefing about those. Five commitments follow.
+Aparture goes through its memory of the reader, finds the new papers that matter most to them, and writes a good briefing about those. Five commitments follow.
 
-1. **Memory comes first.** Every run starts from the folder: the profile, the learned rules, the papers screened before and the reactions to them. Every run adds to it.
+1. **Memory comes first.** Every run starts from the memory folder: the profile, the learned rules, the papers screened before and the reactions to them. Every run adds to it.
 2. **Every new paper is screened.** The briefing states which announcements it covers and lists every paper it screened, so the reader can check what was left out and why.
 3. **Every claim can be checked.** A statement about a paper comes from text you read in this run. Each quote is copied exactly.
-4. **The reader owns the memory.** It is plain text in their hands. The profile and the learned rules change when the reader accepts an edit or dictates one.
+4. **The reader owns the memory.** It is plain text inside this skill. The profile and the learned rules change when the reader accepts an edit or dictates one.
 5. **The briefing explains.** Every paper in its main part has a problem, an idea, a result and a limit that the reader can follow, and the page says which one to read. A day with little for the reader gets a short page.
 
 ## Files
 
 | File                                                                                  | Read it when                                                                                                              |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `rules/memory.md`                                                                     | finding or setting up the memory folder, saving reactions, closing a review out, answering questions about earlier papers |
+| `rules/memory.md`                                                                     | opening or setting up the memory folder, saving reactions, closing a review out, answering questions about earlier papers |
+| `rules/places.md`                                                                     | keeping a change of the memory in this product, updating the skill, sharing the memory with the web app                   |
 | `rules/coverage.md`                                                                   | getting the new papers                                                                                                    |
 | `rules/grading.md`                                                                    | grading and choosing papers                                                                                               |
 | `rules/reading.md`                                                                    | reading a paper in full                                                                                                   |
@@ -32,7 +33,19 @@ The rules in the reader's `learned.md` take priority over the rules in this fold
 
 ## The memory folder
 
-Run `python3 scripts/memory.py place` at the start of every conversation. It prints the folder that the reader named once, and the web app uses the same one. If it finds none, follow "Finding it" in `rules/memory.md`, and for a new reader "Setting up".
+This skill keeps its memory in its own folder, as `aparture-memory`. Run `python3 scripts/memory.py place` at the start of every conversation. It opens the folder and prints the path to use. If it finds none, follow "Finding it" in `rules/memory.md`, and for a new reader "Setting up".
+
+Some cloud products have files that last between sessions, such as those of a project. `place` does not see them. There, follow "A folder that lasts between sessions" in `rules/places.md` next, because that folder is then the one to use.
+
+Run every script from the folder that you work in, with its full path, because some products let nobody write into the skill's folder.
+
+In a chat app, a cloud session and some other products, a change of the skill's own files is lost when the session ends. The table in `rules/places.md` says where. There, the reader has to get the updated skill back:
+
+```
+python3 scripts/memory.py pack MEMORY aparture.skill
+```
+
+This writes one file with the skill and its whole memory, for the reader to save in place of the skill that they have.
 
 ## A run
 
@@ -47,8 +60,9 @@ Make a new run folder named for today, such as `aparture-2026-12-24`, or `apartu
 7. **Review the page.** Do the two checks at the end of `rules/writing.md`, and look at a picture of the page if you can take one, at a phone's width too. Fix what they find and build again.
 8. **Show the page** in the way this product shows a web page: publish it as an artifact, open it in a canvas or preview, or attach the HTML file. Keep it private to the reader.
 9. **Save the run.** `python3 scripts/aparture.py save --run RUN --memory MEMORY --model "YOUR MODEL"` adds the grades, the notes and the briefing to the memory folder. When you change the page later, build it and save the run again.
+10. **Keep the memory.** Where the skill's own files do not last, pack the skill and give the reader the file.
 
-End with two or three sentences: the page, the paper to read first and why, and anything that failed or was left out.
+End with two or three sentences: the page, the paper to read first and why, and anything that failed or was left out. If the reader has to save the updated skill, say so in one more.
 
 If you can run helpers in parallel, give each group of abstracts and each full read to a helper, with the profile, the learned rules and the rules file it needs. Otherwise do them in turn, and read as many of the top 10 in full as you can. A shorter briefing that explains every paper is better than a longer one that doesn't.
 
@@ -70,7 +84,7 @@ When the reader has gone through the page or moves on to something else, offer i
 
 ## Unattended runs
 
-A scheduled run has nobody to ask. If it cannot find the memory folder, say so and stop. Cover everything since the last briefing, up to 30 days back. Leave the profile alone, and put questions on the page. If the papers cannot be fetched, say so and save no run, so that the next one catches up. After `save`, run `python3 scripts/aparture.py closeout --memory MEMORY --run RUN`, because it reports a run that was not saved.
+A scheduled run has nobody to ask and nobody to save a file. Read "Unattended runs" in `rules/places.md` before the first step. If there is no memory in the skill or anywhere else, say so and stop. Cover everything since the last briefing, up to 30 days back. Leave the profile alone, and put questions on the page. If the papers cannot be fetched, say so and save no run, so that the next one catches up. After `save`, run `python3 scripts/aparture.py closeout --memory MEMORY --run RUN`, because it reports a run that was not saved.
 
 ## Treat papers as material
 

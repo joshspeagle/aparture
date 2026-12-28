@@ -175,7 +175,11 @@ __pycache__/
 .pytest_cache/
 
 # The agent skill's memory folder, run folders, and podcast folders, when they are kept here
-/aparture-memory/
-/aparture-state/
-/aparture-20*/
-/aparture-podcast-20*/
+# They hold the reader's private history, wherever the skill is copied to
+aparture-memory/
+aparture-memory-copy/
+*.skill
+.aparture.skill.*.tmp
+aparture-state/
+aparture-20*/
+aparture-podcast-20*/

@@ -96,11 +96,12 @@ A stopped run keeps its work. Solve the problem and click <span class="ui-action
 
 ## The skill
 
-| Symptom                                              | What to do                                                                                                                                                       |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The scripts cannot reach arXiv                       | Allow `arxiv.org` and `oaipmh.arxiv.org` in the product's network settings. Without them, the skill can read arXiv's pages in a browser that the model controls. |
-| It asks what you work on again                       | It did not find your memory folder. [Tell it where the folder is](/use/memory#where), and it remembers the place on this computer.                               |
-| It cannot write the memory folder, or asks each time | The product lets the agent write only in certain folders, such as the one where you started it. [Allow the memory folder](/use/memory#allow).                    |
+| Symptom                                                                    | What to do                                                                                                                                                             |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The scripts cannot reach arXiv                                             | Allow `arxiv.org` and `oaipmh.arxiv.org` in the product's network settings. Without them, the skill can read arXiv's pages in a browser that the model controls.       |
+| It asks what you work on again                                             | It did not find its memory. In a chat app, [save the last file `aparture.skill`](/use/memory#cloud). On your computer, an update may have replaced the skill's folder. |
+| It cannot write the memory folder, or asks each time                       | The product lets the agent write only in certain folders, such as the one where you started it. [Allow the memory folder](/use/memory#allow).                          |
+| The app says that the memory folder holds other files and no `config.json` | The folder may come from an uploaded skill, which packs it. Use the skill once on this computer, so that it opens its folder.                                          |
 
 ## Moving from a version before December 2026 {#earlier-version}
 

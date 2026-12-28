@@ -107,6 +107,8 @@ def read_memory(folder):
         page template.
     """
     folder = Path(folder)
+    if memory.is_packed(folder):
+        raise ApartureError(memory.PACKED.format(folder))
     config = load_json(folder / "config.json")
     if config.get("format") != memory.FORMAT:
         raise ApartureError(

@@ -1,8 +1,10 @@
 # Aparture memory folder, format 1
 
-One folder of plain files that the skill and the web app read and write. Both keep the reader's profile, rules, settings, reactions and runs in it. The reader can open, edit and move it. Every file is UTF-8.
+One folder of plain files that the skill and the web app read and write. Both keep the reader's profile, rules, settings, reactions and runs in it. The reader can open, edit and move it. Its usual place is `aparture-memory` inside the skill's folder. Every file is UTF-8.
 
-The file `.aparture/memory-folder` in the reader's home folder holds the path of the memory folder in one line. The skill (`memory.py place`) and the app (Settings) read and write it. When `APARTURE_MEMORY_DIR` is set, both use the folder that it names.
+The file `.aparture/memory-folder` in the reader's home folder holds the path of the memory folder in one line. The skill (`memory.py place`) and the app (Settings) read and write it. The skill uses the folder inside it first, and this path when it holds none. When `APARTURE_MEMORY_DIR` is set, both use the folder that it names.
+
+In a skill that `memory.py pack` wrote for an upload, the file `history.tar.gz` holds everything but `profile.md`, `learned.md`, `feedback.jsonl` and `README.md`. `memory.py place` puts the files back and removes it. Until then, the folder has no `config.json`, and programs leave it alone.
 
 | Path                        | Holds                                                                                                      | Changed by                           |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------ |

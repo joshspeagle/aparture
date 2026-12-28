@@ -25,9 +25,9 @@ Then ask for "my arXiv briefing". Products that look for skills in `.agents/skil
 - **Call it by name:** Type `/aparture` in Claude Code and Cursor, or `$aparture` in Codex.
 - **Allow it:** Gemini CLI asks you before it uses a skill. GitHub Copilot uses skills in agent mode and in its CLI.
 - **Allow network access:** Some products block it for commands, or ask each time. Codex blocks it by default, and `codex -c 'sandbox_workspace_write.network_access=true'` allows it for one session.
-- **Name your memory folder once.** The skill keeps your [memory folder](/use/memory#where) where you want it, and finds it from any folder that you start in.
+- **Allow the skill's folder:** The skill keeps your [memory](/use/memory#where) inside its own folder and changes it after every run.
 - **Use it from any folder:** Copy `.claude/skills/aparture` into `~/.claude/skills/` for Claude Code, or into `~/.agents/skills/` for the others.
-- **Update it:** Run `git pull` in the repository. If you copied the folder, copy it again.
+- **Update it:** Run `git pull` in the repository. If you copied the folder, [copy the new files over the old ones](/use/memory#update), because your memory is in that folder.
 
 In the repository, `.agents/skills/aparture` is a link to `.claude/skills/aparture`. Git does not always create this link on Windows. If your product does not find the skill, copy the folder `.claude/skills/aparture` into `.agents/skills/`.
 
@@ -58,7 +58,7 @@ Then upload it where your app keeps its skills, and allow network access to the 
 - **Gemini app:** Its skills cannot use the internet ([Google's help page](https://support.google.com/gemini/answer/17094296)), so use the Gemini CLI or [Aparture's own app](/start/app).
 - **Other chat apps:** The app has to accept an uploaded skill, run Python, and reach the two arXiv addresses.
 
-The skill updates your [memory folder](/use/memory) after every run and every review, so the folder needs a place that outlasts the chat. That can be a folder on your computer that the app may open, the files of a project, or a connected drive. [Tell the skill which one to use](/use/memory#cloud) when it asks on the first run.
+The skill keeps your [memory](/use/memory) inside itself. After every run and every review, it gives you the updated skill as one file, `aparture.skill`. [Save it in place of the old one](/use/memory#cloud), because the next chat starts from the skill that you saved last.
 
 ## Use it with a local model {#local}
 
@@ -70,7 +70,7 @@ Several coding agents can use a model on your own computer. Ollama describes the
 
 ## Your first briefing {#first-briefing}
 
-1. **Describe your work.** The skill asks what you work on, drafts a profile, suggests arXiv categories, and asks where to keep your memory folder. Correct the draft until it fits.
+1. **Describe your work.** The skill asks what you work on, drafts a profile, and suggests arXiv categories. Correct the draft until it fits.
 2. **Let it run.** It grades every paper of the newest arXiv announcement against your profile, and reads up to 12 papers in full.
 3. **Read the page.** It names the paper to open first, explains each paper that was read, and lists every other paper with the reason it was left out. The [example briefing](/aparture/example-briefing.html){target="_self"} shows such a page. In a terminal, the page is the file `aparture-<date>.html` in the run's folder, such as `aparture-2026-12-24`, where you started the product.
 
