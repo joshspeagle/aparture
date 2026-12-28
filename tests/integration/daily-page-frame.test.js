@@ -198,7 +198,14 @@ async function readPage() {
   });
   const papers = [paper('2612.00001'), paper('2612.00002')];
   const lede = 'What the day shows.\n\nRead [the second](2612.00002) first, because it is short.';
-  const data = { ...DATA, lede, themes: [{ title: 'Theme', intro: 'Intro.', papers }], also: [] };
+  const all = [['2612.00001', 'Title', 8, 6, 'Reason']];
+  const data = {
+    ...DATA,
+    lede,
+    themes: [{ title: 'Theme', intro: 'Intro.', papers }],
+    also: [],
+    all,
+  };
   let y = 0;
   // The window of jsdom is 1,024 pixels wide, where the page would have no bar.
   const narrow = fillTemplate(TEMPLATE, data).replaceAll('(min-width: 1000px)', 'print');
@@ -209,7 +216,11 @@ async function readPage() {
     beforeParse(page) {
       const placeOf = (el) => [...page.document.querySelectorAll('article')].indexOf(el);
       page.HTMLElement.prototype.getBoundingClientRect = function () {
-        if (this.matches('.dock')) return { top: 700, bottom: 768, height: 68 };
+        // The bar is higher while its panel is open.
+        if (this.matches('.dock')) {
+          const height = page.document.querySelector('#ap-panel').hidden ? 68 : 168;
+          return { top: 768 - height, bottom: 768, height };
+        }
         const top = 1000 + placeOf(this) * 1000 - y;
         return { top, bottom: top + 1000 };
       };
@@ -336,6 +347,48 @@ it('keeps what the Tab key reaches clear of the bar, and stays in place for the 
   window.HTMLInputElement.prototype.getBoundingClientRect = () => ({ top: 700, bottom: 744 });
   await press('article [data-act="note"]');
   expect(window.scrollBy).toHaveBeenLastCalledWith(0, 52);
+});
+
+it('keeps a field clear of the bar while the reader types in it', async () => {
+  const { find, press, window } = await readPage();
+  const type = (field, kind) => {
+    window.scrollBy.mockClear();
+    field.getBoundingClientRect = () => ({ top: 640, bottom: 724 });
+    field.dispatchEvent(new window.Event(kind, { bubbles: true }));
+    return window.scrollBy.mock.lastCall?.[1];
+  };
+  await press('#ap-next');
+  await press('article [data-act="skip"]');
+  for (const field of ['#ap-comment', '.why input', '#find'].map(find)) {
+    expect([type(field, 'click'), type(field, 'input')]).toEqual([32, 32]);
+  }
+  // A slider of a figure stays under the finger.
+  const slider = window.document.createElement('input');
+  slider.type = 'range';
+  find('article').append(slider);
+  expect(type(slider, 'input')).toBeUndefined();
+
+  // The message about a refused copy makes the bar higher before the text gets its place.
+  const text = find('#ap-text');
+  text.getBoundingClientRect = () => ({ top: 500, bottom: 620 });
+  window.scrollBy.mockClear();
+  await press('.dock .go');
+  expect(find('#ap-panel').hidden).toBe(false);
+  expect(window.scrollBy).toHaveBeenLastCalledWith(0, 28);
+  type(find('#ap-comment'), 'input');
+  expect(find('#ap-panel').hidden).toBe(true); // Typing makes room again.
+});
+
+it('never lets the reasons for a skip or a field grow higher than half the window', async () => {
+  const { find, press } = await readPage();
+  const css = find('style').textContent;
+  expect(css).toMatch(/\n\.panel \{[^}]*max-height: 50vh;[^}]*overflow-y: auto;/);
+  expect(css).toMatch(/\n {2}\.yours textarea \{ max-height: 50vh; \}/);
+  await press('#ap-next');
+  const panel = find('#ap-panel');
+  panel.scrollTop = 80;
+  await press('.dock [data-act="skip"]');
+  expect([panel.scrollTop, panel.firstChild.textContent]).toEqual([0, 'Skipped paper 1. Why?']);
 });
 
 it('takes a finished message off the bar after a while, and keeps one that needs the reader', async () => {

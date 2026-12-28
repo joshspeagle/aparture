@@ -190,7 +190,8 @@ summary::-webkit-details-marker { display: none; }
 .dock .row > button[aria-pressed='true'] .star { fill: currentColor; }
 .dock .row > [data-act='skip'][aria-pressed='true'] { color: var(--ink); background: var(--surface); }
 .dock .row > .go:not(:disabled) { background: var(--fill); color: #fff; font-weight: 600; }
-.panel { max-width: 680px; margin: 0 auto; padding: 12px 16px; border-bottom: 1px solid var(--line); font: 0.9375rem/1.4 var(--sans); }
+/* With very large text the reasons scroll, so that the question above them stays within reach. */
+.panel { max-width: 680px; max-height: 50vh; margin: 0 auto; overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px; border-bottom: 1px solid var(--line); font: 0.9375rem/1.4 var(--sans); }
 .panel .acts { margin-top: 10px; }
 @media (max-height: 460px) { .dock .row > button { flex-direction: row; min-height: 44px; } }
 
@@ -222,8 +223,11 @@ footer { margin-top: 64px; padding-bottom: 40px; font: 0.875rem/1.55 var(--sans)
 footer p + p { margin-top: 8px; }
 .railed { display: none; }
 
-/* In a tall window, the last papers can still reach the top, where the bar takes them as the ones in view. */
-@media (max-width: 999px) { .page { padding-bottom: max(0px, calc(100vh - 900px)); } }
+@media (max-width: 999px) {
+  /* In a tall window, the last papers can still reach the top, where the bar takes them as the ones in view. */
+  .page { padding-bottom: max(0px, calc(100vh - 900px)); }
+  .yours textarea { max-height: 50vh; } /* The whole field fits above the bar. */
+}
 @media (min-width: 1000px) {
   html { scroll-padding-top: 28px; }
   body { font-size: 1.125rem; }
@@ -650,14 +654,18 @@ const markSent = (sent, lines) => {
 // Where the reactions go. The app and a Claude page change it below.
 let way = { button: '#copy', act: 'Copy', done: 'Copied' };
 const say = (t) => { for (const el of document.querySelectorAll('.said')) el.textContent = t; };
+const openPanel = (id, html) => {
+  const panel = $('#ap-panel');
+  panel.dataset.id = id; panel.innerHTML = html; panel.hidden = false; panel.scrollTop = 0;
+  return panel;
+};
 // What went well leaves the bar by itself after a while. It still stands in "Your reactions".
 let leaving;
 const tell = (t, isDone) => {
   say(t);
   clearTimeout(leaving);
-  const panel = $('#ap-panel'); if (!panel || !t) return;
-  panel.dataset.id = ''; panel.hidden = false;
-  panel.replaceChildren(Object.assign(document.createElement('p'), { textContent: t }));
+  if (!$('#ap-panel') || !t) return;
+  const panel = openPanel('', `<p>${esc(t)}</p>`);
   if (isDone) leaving = setTimeout(() => { if (!panel.dataset.id) closePanel(); }, 6000);
 };
 const snapshot = () => ({ state: JSON.parse(JSON.stringify(S)), lines: words() });
@@ -696,9 +704,7 @@ const openWhy = (row, act) => {
 const rowOf = (id) => document.getElementById(`p-${id}`)?.querySelector('.acts');
 // The bar's Skip asks for the reason right above it, within reach of the thumb.
 const askWhy = (id) => {
-  const panel = $('#ap-panel');
-  panel.hidden = false; panel.dataset.id = id;
-  panel.innerHTML = `<p role="status">Skipped paper ${numberOf.get(id)}. Why?</p><div class="acts" data-id="${esc(id)}">${reasons()}<button type="button" class="act" data-other>Another reason</button></div>`;
+  openPanel(id, `<p role="status">Skipped paper ${numberOf.get(id)}. Why?</p><div class="acts" data-id="${esc(id)}">${reasons()}<button type="button" class="act" data-other>Another reason</button></div>`);
 };
 // The browser scrolls to what the Tab key reaches, but it does not know that the bar covers the end
 // of the window. A scroll-padding for it would move the page whenever the bar itself has the focus.
@@ -708,6 +714,13 @@ const clearBar = (el) => {
   if (hidden > 0) scrollBy(0, hidden);
 };
 addEventListener('keydown', (e) => { if (e.key === 'Tab') requestAnimationFrame(() => clearBar(document.activeElement)); });
+// A field that the reader types in comes clear of the bar too, once the press on it is over.
+// Typing closes the panel, which could leave too little room for the field.
+for (const kind of ['click', 'input']) document.addEventListener(kind, ({ target }) => {
+  if (!target.matches('textarea, .why input, .find')) return;
+  if (kind === 'input') closePanel();
+  clearBar(target);
+});
 const closePanel = () => { const panel = $('#ap-panel'); if (panel) panel.hidden = true; };
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
@@ -732,7 +745,7 @@ $('#ap-comment')?.addEventListener('input', (e) => { S.comment = e.target.value;
 const copied = (state, lines) => { markSent(state, lines); paint(false); tell('Copied. Paste it into the chat.', true); };
 $('#copy').addEventListener('click', () => {
   const { state, lines } = snapshot();
-  const byHand = () => { const t = $('#ap-text'); t.hidden = false; t.focus({ preventScroll: true }); t.select(); t.scrollIntoView({ block: 'center' }); tell('Your browser did not allow the copy. Copy the text from its field, and paste it into the chat.'); };
+  const byHand = () => { const t = $('#ap-text'); t.hidden = false; t.focus({ preventScroll: true }); t.select(); tell('Your browser did not allow the copy. Copy the text from its field, and paste it into the chat.'); t.scrollIntoView({ block: 'center' }); clearBar(t); };
   try { navigator.clipboard.writeText(message(lines)).then(() => copied(state, lines), byHand); } catch { byHand(); }
 });
 // The reader copied the whole text by hand. The page changes the field only after the browser has read it.
