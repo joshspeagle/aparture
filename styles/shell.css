@@ -104,16 +104,25 @@
   padding: var(--aparture-space-2) var(--aparture-space-4);
 }
 
-.briefing-frame {
-  display: block;
+/* The podcast opens in the place of the page, which keeps its size meanwhile. */
+.briefing-view {
+  position: relative;
   flex: 1;
-  width: 100%;
   min-height: 0;
+}
+
+.briefing-view > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.briefing-frame {
   border: 0;
 }
 
 .briefing-podcast {
-  flex: 1;
   overflow-y: auto;
   padding: 0 var(--aparture-space-4) var(--aparture-space-6);
 }

@@ -49,9 +49,9 @@ footer: arXiv asks products that use its data to show that text.
 [hidden] { display: none !important; }
 /* Sizes are in rem, so that they follow the reader's own text size. iPhones and iPads give
    theirs through the system font. */
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding: 16px 0 96px; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: 16px; }
 @supports (-webkit-touch-callout: none) { html { font: -apple-system-body; } }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 1.0625rem/1.6 var(--serif); overflow-x: clip; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1.0625rem/1.6 var(--serif); overflow-x: clip; overflow-wrap: break-word; }
 h1, h2, h3, h4, p, figure, blockquote, ul, ol, table { margin: 0; padding: 0; }
 a { color: inherit; text-decoration-color: var(--mute); text-underline-offset: 3px; }
 a:hover { text-decoration-color: var(--accent); }
@@ -65,8 +65,8 @@ svg.icon { width: 22px; height: 22px; flex: none; fill: none; stroke: currentCol
 
 /* The page is one column. From 1000 pixels the contents stand beside it, and from 1240 a margin too. */
 .page { padding: 0 max(20px, calc((100vw - 680px) / 2)); }
-.mast { display: flex; gap: 4px 20px; align-items: center; justify-content: space-between; padding-top: 14px; font: 0.9375rem/1.4 var(--sans); color: var(--mute); }
-.brand { font: 700 1.4375rem/1 var(--serif); color: var(--ink); }
+.mast { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: center; justify-content: space-between; padding-top: 14px; font: 0.9375rem/1.4 var(--sans); color: var(--mute); }
+.brand { flex: none; font: 700 1.4375rem/1 var(--serif); color: var(--ink); }
 .brand svg { display: block; }
 /* The app shows the logo in its sidebar. */
 .in-app .brand { display: none; }
@@ -85,14 +85,16 @@ h1 { margin-top: 26px; font: 700 clamp(1.8125rem, 5vw, 2.75rem)/1.12 var(--serif
 .toc { margin-top: 34px; font: 0.96875rem/1.4 var(--sans); }
 .toc .part { padding: 16px 0 6px; font: 600 0.96875rem/1.4 var(--sans); }
 .toc .cols { display: flex; justify-content: flex-end; gap: 10px; font-size: 0.8125rem; color: var(--mute); }
-.toc .cols span, .toc .grade { flex: 0 0 34px; text-align: right; }
-.toc .cols span + span, .toc .grade + .grade { flex-basis: 54px; }
+.toc .grades { display: flex; flex: none; gap: 10px; }
+.toc .cols span, .toc .grade { flex: none; width: 2.125rem; text-align: right; }
+.toc .cols span + span, .toc .grade + .grade { width: 3.375rem; }
 .toc .cols + .part { padding-top: 0; }
 .toc ol { list-style: none; }
-.toc a { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 0; border-top: 1px solid var(--line); text-decoration: none; }
+.toc a { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 10px; min-height: 48px; padding: 6px 0; border-top: 1px solid var(--line); text-decoration: none; }
 .toc a:hover .name { text-decoration: underline; text-decoration-color: var(--accent); }
 .toc .n { flex: 0 0 1.5em; color: var(--mute); font-variant-numeric: tabular-nums; }
-.toc .name { flex: 1; }
+/* With large text, the grades go below the name. */
+.toc .name { flex: 1 1 min(5rem, 50%); }
 .toc .grade { color: var(--mute); font-variant-numeric: tabular-nums; }
 .toc .mark { color: var(--mute); font-size: 0.8125rem; font-weight: 600; }
 .toc .mark[data-is='star'] { color: var(--accent); }
@@ -223,14 +225,14 @@ footer p + p { margin-top: 8px; }
 /* In a tall window, the last papers can still reach the top, where the bar takes them as the ones in view. */
 @media (max-width: 999px) { .page { padding-bottom: max(0px, calc(100vh - 900px)); } }
 @media (min-width: 1000px) {
-  html { scroll-padding: 28px 0 28px; }
+  html { scroll-padding-top: 28px; }
   body { font-size: 1.125rem; }
   .page { display: grid; grid-template-columns: 250px minmax(0, 1fr); column-gap: 52px; max-width: 1046px; margin: 0 auto; padding: 0 32px; }
   .opening, .body { grid-column: 2; }
   .page > .toc { grid-column: 1; grid-row: 1 / span 2; align-self: start; position: sticky; top: 0; max-height: 100vh; margin: 0; padding: 26px 8px 20px 0; overflow-y: auto; font-size: 0.90625rem; }
   .page > .toc .part { font-size: 0.875rem; padding-top: 18px; color: var(--mute); }
   .page > .toc a { min-height: 32px; padding: 6px 0; border: 0; align-items: baseline; }
-  .page > .toc .cols, .page > .toc .grade { display: none; }
+  .page > .toc .cols, .page > .toc .grades { display: none; }
   .page > .toc .after, .page > .toc.few { display: block; }
   .railed { display: block; position: sticky; bottom: -20px; margin-top: 14px; padding: 14px 0 20px; background: var(--bg); border-top: 1px solid var(--line); }
   .railed .solid { width: 100%; }
@@ -468,7 +470,7 @@ const first = numberOf.has(firstId) ? opening.pop() : null;
 
 const sections = [[also.length, 'also', 'Also worth knowing'], [missed.length, 'missed', 'Nearly made it'], [D.question || D.edit, 'ask', D.edit ? 'A change I suggest' : 'A question for you'], [true, 'yours', 'Your reactions'], [D.all?.length, 'all', 'Everything screened']].filter(([is]) => is);
 const titleOf = Object.fromEntries(sections.map(([, id, title]) => [id, title]));
-const contents = () => `${main.some((p) => p.fit != null) ? '<p class="cols" aria-hidden="true"><span>Fit</span><span>Strength</span></p>' : ''}${themes.map((t) => `<p class="part">${inline(t.title)}</p><ol>${t.papers.map((p) => `<li><a href="${hash(p.id)}"><span class="n">${numberOf.get(p.id)}</span><span class="name">${inline(short(p))}</span><span class="mark" data-mark="${esc(p.id)}"></span>${p.fit == null ? '' : `<span class="grade"><span class="sr">Fit </span>${grade(p.fit)}</span><span class="grade"><span class="sr">Strength </span>${grade(p.strength)}</span>`}</a></li>`).join('')}</ol>`).join('')}<div class="after"><p class="part">${main.length ? 'After the papers' : 'On this page'}</p><ol>${sections.map(([, id, title]) => `<li><a href="#${id}"><span class="name">${title}</span></a></li>`).join('')}</ol></div>`;
+const contents = () => `${main.some((p) => p.fit != null) ? '<p class="cols" aria-hidden="true"><span>Fit</span><span>Strength</span></p>' : ''}${themes.map((t) => `<p class="part">${inline(t.title)}</p><ol>${t.papers.map((p) => `<li><a href="${hash(p.id)}"><span class="n">${numberOf.get(p.id)}</span><span class="name">${inline(short(p))}</span><span class="mark" data-mark="${esc(p.id)}"></span>${p.fit == null ? '' : `<span class="grades"><span class="grade"><span class="sr">Fit </span>${grade(p.fit)}</span><span class="grade"><span class="sr">Strength </span>${grade(p.strength)}</span></span>`}</a></li>`).join('')}</ol>`).join('')}<div class="after"><p class="part">${main.length ? 'After the papers' : 'On this page'}</p><ol>${sections.map(([, id, title]) => `<li><a href="#${id}"><span class="name">${title}</span></a></li>`).join('')}</ol></div>`;
 
 $('#page').innerHTML = `
 <main class="page">
@@ -506,10 +508,14 @@ for (const f of document.querySelectorAll('[data-visual]')) {
 const style = (href) => document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href }));
 style('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&display=swap');
 // A table or an equation that is wider than the column shows it, and takes the arrow keys.
-const measure = (el = document) => {
-  const boxes = [...el.querySelectorAll('.math, .wide')], cuts = boxes.map((w) => w.scrollWidth > w.clientWidth + 1);
+const measure = () => {
+  const boxes = [...document.querySelectorAll('.math, .wide')].filter((w) => !w.closest('details:not([open])')), cuts = boxes.map((w) => w.scrollWidth > w.clientWidth + 1);
   boxes.forEach((w, i) => { w.classList.toggle('cut', cuts[i]); if (cuts[i]) w.tabIndex = 0; else w.removeAttribute('tabindex'); });
 };
+// The window, the notes, and the styles and fonts that arrive late all change a width. Safari has
+// no event for the fonts, so this watches the boxes and what they hold (KaTeX sets it in .base).
+const widths = globalThis.ResizeObserver && new ResizeObserver(measure);
+const watch = () => { for (const el of document.querySelectorAll('.math, .math .base, .wide, .wide table')) widths?.observe(el); };
 // The notes hold most of the equations. They are set when the notes are opened.
 const setMath = (el) => {
   if (globalThis.katex) for (const m of el.querySelectorAll('[data-tex]')) {
@@ -517,7 +523,7 @@ const setMath = (el) => {
     try { katex.render(m.dataset.tex, m, { displayMode: m.classList.contains('math'), throwOnError: true }); } catch {}
     delete m.dataset.tex;
   }
-  measure(el);
+  watch();
 };
 if ($('[data-tex]')) {
   style('https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css');
@@ -527,8 +533,7 @@ if ($('[data-tex]')) {
   document.head.append(katexScript);
 }
 document.addEventListener('toggle', (e) => { if (e.target.open) setMath(e.target); }, true);
-addEventListener('resize', () => measure());
-measure();
+watch();
 
 // Everything screened, filled when it is opened.
 const box = $('#all details');
@@ -577,7 +582,7 @@ const message = (lines = words()) => `My reactions to the aparture briefing of $
 let keep = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 // The reader can change S while a message is on its way, so sent and lines are what went.
 // S.done holds the lines that went, so that the button counts the new ones.
-const markSent = (sent = S, lines = words()) => {
+const markSent = (sent, lines) => {
   for (const p of order) {
     const active = ['star', 'skip'].find((act) => act in (sent[p.id] ?? {}));
     if (active) (S.sent ??= {})[p.id] = active;
@@ -590,7 +595,16 @@ const markSent = (sent = S, lines = words()) => {
 // Where the reactions go. The app and a Claude page change it below.
 let way = { button: '#copy', act: 'Copy', done: 'Copied' };
 const say = (t) => { for (const el of document.querySelectorAll('.said')) el.textContent = t; };
-const tell = (t) => { say(t); const panel = $('#ap-panel'); if (panel && t) { panel.dataset.id = ''; panel.hidden = false; panel.innerHTML = ''; panel.append(Object.assign(document.createElement('p'), { textContent: t })); } };
+// What went well leaves the bar by itself after a while. It still stands in "Your reactions".
+let leaving;
+const tell = (t, isDone) => {
+  say(t);
+  clearTimeout(leaving);
+  const panel = $('#ap-panel'); if (!panel || !t) return;
+  panel.dataset.id = ''; panel.hidden = false;
+  panel.replaceChildren(Object.assign(document.createElement('p'), { textContent: t }));
+  if (isDone) leaving = setTimeout(() => { if (!panel.dataset.id) closePanel(); }, 6000);
+};
 const snapshot = () => ({ state: JSON.parse(JSON.stringify(S)), lines: words() });
 const MARK = { star: 'Starred', skip: 'Skipped', knew: 'Known' };
 const VERB = { star: 'Starred', skip: 'Skipped', knew: 'Already knew', read: 'To read in full', note: 'Note on' };
@@ -620,7 +634,7 @@ const openWhy = (row, act) => {
   const w = $('.why', row); w.hidden = false;
   w.innerHTML = `${act === 'skip' ? reasons() : ''}<input aria-label="${act === 'skip' ? 'Reason' : 'Note'}" enterkeyhint="done" placeholder="${act === 'skip' ? 'Or your own reason' : 'Your note on this paper'}">`;
   const input = $('input', w), have = S[row.dataset.id]?.[act] ?? '';
-  input.value = WHY.includes(have) ? '' : have; if (act === 'note') input.focus();
+  input.value = WHY.includes(have) ? '' : have; if (act === 'note') { input.focus(); clearBar(input); }
   input.addEventListener('input', () => { const mine = (S[row.dataset.id] ??= {}); if (act === 'note' && !input.value.trim()) delete mine.note; else mine[act] = input.value.trim(); if (act === 'skip') delete mine.star; paint(); });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
 };
@@ -631,13 +645,21 @@ const askWhy = (id) => {
   panel.hidden = false; panel.dataset.id = id;
   panel.innerHTML = `<p role="status">Skipped paper ${numberOf.get(id)}. Why?</p><div class="acts" data-id="${esc(id)}">${reasons()}<button type="button" class="act" data-other>Another reason</button></div>`;
 };
+// The browser scrolls to what the Tab key reaches, but it does not know that the bar covers the end
+// of the window. A scroll-padding for it would move the page whenever the bar itself has the focus.
+const clearBar = (el) => {
+  const bar = $('.dock')?.getBoundingClientRect(); if (!bar?.height || !el.closest('.page')) return;
+  const { top, bottom } = el.getBoundingClientRect(), hidden = Math.min(bottom + 8 - bar.top, top - 16);
+  if (hidden > 0) scrollBy(0, hidden);
+};
+addEventListener('keydown', (e) => { if (e.key === 'Tab') requestAnimationFrame(() => clearBar(document.activeElement)); });
 const closePanel = () => { const panel = $('#ap-panel'); if (panel) panel.hidden = true; };
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  if ('close' in b.dataset) { const d = b.closest('details'); d.open = false; d.scrollIntoView({ block: 'nearest' }); $('summary', d).focus({ preventScroll: true }); return; }
+  if ('close' in b.dataset) { const d = b.closest('details'); d.open = false; d.scrollIntoView({ block: 'nearest' }); $('summary', d).focus({ preventScroll: true }); clearBar($('summary', d)); return; }
   const row = b.closest('.acts[data-id]'), ask = b.closest('[data-ask]');
   const fromBar = Boolean(b.closest('.dock'));
-  if (row && 'other' in b.dataset) { const own = rowOf(row.dataset.id); closePanel(); openWhy(own, 'skip'); paint(); $('input', own).focus(); }
+  if (row && 'other' in b.dataset) { const own = rowOf(row.dataset.id); closePanel(); openWhy(own, 'skip'); paint(); $('input', own).focus(); clearBar($('input', own)); }
   else if (row && b.dataset.why) { const mine = (S[row.dataset.id] ??= {}); mine.skip = b.dataset.why; delete mine.star; paint(); if (fromBar) closePanel(); }
   else if (row && b.dataset.act) {
     const id = row.dataset.id, act = b.dataset.act, mine = (S[id] ??= {}), own = rowOf(id), why = $('.why', own);
@@ -652,12 +674,16 @@ document.addEventListener('click', (e) => {
   } else if (ask && b.dataset.say) { const k = ask.dataset.ask; if (S[k]?.say === b.dataset.say) delete S[k]; else S[k] = { say: b.dataset.say, to: asked[k] }; paint(); }
 });
 $('#ap-comment')?.addEventListener('input', (e) => { S.comment = e.target.value; paint(); });
-$('#copy')?.addEventListener('click', () => {
-  const copy = message();
-  markSent();
-  paint(false);
-  const byHand = () => { const t = $('#ap-text'); t.value = copy; t.hidden = false; t.focus(); t.select(); tell('Copy the text at the end of the page, and paste it into the chat.'); };
-  try { navigator.clipboard.writeText(copy).then(() => tell('Copied. Paste it into the chat.'), byHand); } catch { byHand(); }
+const copied = (state, lines) => { markSent(state, lines); paint(false); tell('Copied. Paste it into the chat.', true); };
+$('#copy').addEventListener('click', () => {
+  const { state, lines } = snapshot();
+  const byHand = () => { const t = $('#ap-text'); t.hidden = false; t.focus({ preventScroll: true }); t.select(); t.scrollIntoView({ block: 'center' }); tell('Your browser did not allow the copy. Copy the text from its field, and paste it into the chat.'); };
+  try { navigator.clipboard.writeText(message(lines)).then(() => copied(state, lines), byHand); } catch { byHand(); }
+});
+// The reader copied the whole text by hand. The page changes the field only after the browser has read it.
+$('#ap-text').addEventListener('copy', ({ target }) => {
+  const { state, lines } = snapshot();
+  if (target.selectionEnd - target.selectionStart === target.value.length) setTimeout(() => copied(state, lines));
 });
 // The bar and the contents have one button, which does what fits here. A click has to reach the
 // other button within the same event, because browsers allow a copy or a message only then.
@@ -720,7 +746,7 @@ addEventListener('message', (e) => {
       markSent(saving.state, saving.lines);
       if (S.comment === saving.state.comment) { delete S.comment; $('#ap-comment').value = ''; keep(); } // The memory folder has it now, so the field starts empty.
     }
-    saving = null; paint(false); tell(e.data.words); return;
+    saving = null; paint(false); tell(e.data.words, e.data.done); return;
   }
   if (e.data.state) { S = e.data.state; pruneState(); }
   if (inApp) { paint(false); return; } // Another tab changed S. Sending it back could undo a newer change there.
@@ -746,7 +772,7 @@ Promise.resolve(globalThis.claude?.use?.('room')).then(async (room) => {
   const send = $('#send'), deliver = 'userActivation' in MessageEvent.prototype ? 'send' : 'stage';
   way = { button: '#send', act: 'Send', done: 'Sent' };
   send.hidden = false; $('#copy').className = 'plain';
-  send.onclick = () => { say(''); const { state, lines } = snapshot(); room.sendToClaudeSession({ text: message() }, { deliver }).then(() => { markSent(state, lines); paint(false); tell('Check the chat.'); }, () => tell('This may not have reached Claude. Copy it instead, at the end of the page.')); };
+  send.onclick = () => { say(''); const { state, lines } = snapshot(); room.sendToClaudeSession({ text: message(lines) }, { deliver }).then(() => { markSent(state, lines); paint(false); tell('Check the chat.', true); }, () => tell('This may not have reached Claude. Copy it instead, at the end of the page.')); };
   paint(false);
 }).catch(() => {});
 paint();

@@ -139,7 +139,12 @@ export default function DailyPage({ run, view, act, error, onBack, theme }) {
         const answer = await act({ action: 'react', text: data.text });
         // The page waits for a word, whatever came back.
         const saved = Array.isArray(answer?.unread) ? answer : null;
-        tell({ saved: saved !== null, words: saved ? describeSaved(saved) : 'Not saved.' });
+        tell({
+          saved: saved !== null,
+          // The words stay when they tell of a change to the profile or of a line that was not understood.
+          done: saved !== null && saved.unread.length === 0 && !saved.edit,
+          words: saved ? describeSaved(saved) : 'Not saved.',
+        });
       }
     };
     window.addEventListener('message', receive);
@@ -192,26 +197,28 @@ export default function DailyPage({ run, view, act, error, onBack, theme }) {
           )}
         </p>
       )}
-      {isPodcast && (
-        <div className="briefing-podcast">
-          <Podcast run={run} view={view} />
-        </div>
-      )}
-      {body && (
-        <iframe
-          ref={frame}
-          title={`Briefing of ${run}`}
-          srcDoc={body.html}
-          onLoad={() => {
-            clearTimeout(silentTimer.current);
-            silentTimer.current = setTimeout(() => setIsSilent(!hasSpoken.current), SILENT_MS);
-          }}
-          sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
-          className="briefing-frame"
-          // Hidden while the podcast is open, because a new frame would start at the top again.
-          style={isPodcast ? { display: 'none' } : undefined}
-        />
-      )}
+      <div className="briefing-view">
+        {body && (
+          <iframe
+            ref={frame}
+            title={`Briefing of ${run}`}
+            srcDoc={body.html}
+            onLoad={() => {
+              clearTimeout(silentTimer.current);
+              silentTimer.current = setTimeout(() => setIsSilent(!hasSpoken.current), SILENT_MS);
+            }}
+            sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+            className="briefing-frame"
+            // Under the podcast it keeps its size. Without one, Chrome puts it back at its top.
+            style={isPodcast ? { visibility: 'hidden' } : undefined}
+          />
+        )}
+        {isPodcast && (
+          <div className="briefing-podcast">
+            <Podcast run={run} view={view} />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

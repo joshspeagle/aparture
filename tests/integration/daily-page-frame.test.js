@@ -163,14 +163,27 @@ it('copies what the page held, and shows the text when the browser refuses the c
     configurable: true,
     value: { writeText: () => Promise.reject(new Error('denied')) },
   });
+  const field = window.document.querySelector('#ap-text');
+  field.scrollIntoView = vi.fn();
   star.click();
   window.document.querySelector('#copy').click();
   await settle();
+  expect([field.hidden, field.scrollIntoView.mock.calls.length]).toEqual([false, 1]);
+  expect(window.document.querySelector('.go').textContent).toBe('Copy 1 reaction');
+  expect(window.document.querySelector('#said').textContent).toContain('did not allow');
+
+  // A copy by hand counts once it holds the whole text.
+  const copyByHand = async () => {
+    field.dispatchEvent(new window.Event('copy', { bubbles: true }));
+    await settle();
+    return window.document.querySelector('.go').textContent;
+  };
+  field.setSelectionRange(0, 5);
+  expect(await copyByHand()).toBe('Copy 1 reaction');
+  field.select();
+  expect(await copyByHand()).toBe('Copied');
   star.click();
-  window.document.querySelector('#copy').click();
-  await settle();
-  expect(window.document.querySelector('#ap-text').hidden).toBe(false);
-  expect(window.document.querySelector('#ap-text').value).toContain('unstar 1 (2612.00001)');
+  expect(field.value).toContain('unstar 1 (2612.00001)');
 });
 
 /** A page with two papers in themes, in a window whose layout is one paper every 1,000 pixels. */
@@ -187,16 +200,20 @@ async function readPage() {
   const lede = 'What the day shows.\n\nRead [the second](2612.00002) first, because it is short.';
   const data = { ...DATA, lede, themes: [{ title: 'Theme', intro: 'Intro.', papers }], also: [] };
   let y = 0;
-  const { window } = new JSDOM(fillTemplate(TEMPLATE, data), {
+  // The window of jsdom is 1,024 pixels wide, where the page would have no bar.
+  const narrow = fillTemplate(TEMPLATE, data).replaceAll('(min-width: 1000px)', 'print');
+  const { window } = new JSDOM(narrow, {
     runScripts: 'dangerously',
     pretendToBeVisual: true,
     url: 'https://example.test/',
     beforeParse(page) {
       const placeOf = (el) => [...page.document.querySelectorAll('article')].indexOf(el);
       page.HTMLElement.prototype.getBoundingClientRect = function () {
+        if (this.matches('.dock')) return { top: 700, bottom: 768, height: 68 };
         const top = 1000 + placeOf(this) * 1000 - y;
         return { top, bottom: top + 1000 };
       };
+      page.scrollBy = vi.fn();
       page.Element.prototype.scrollIntoView = function () {
         y = 1000 + placeOf(this) * 1000;
         page.dispatchEvent(new page.Event('scroll'));
@@ -210,7 +227,7 @@ async function readPage() {
     find(selector).click();
     await settle();
   };
-  return { find, press };
+  return { find, press, settle, window };
 }
 
 it('shows the paper to read first apart from the rest of the opening', async () => {
@@ -286,4 +303,135 @@ it('drops a kept state that it cannot read', async () => {
   const state = { done: 3, sent: 'x', comment: { a: 1 }, '2612.00002': 'star' };
   await tell({ state: { ...state, '2612.00001': { star: '' } } });
   expect(find('#ap-text').value.split('\n').slice(1)).toEqual(['star 1 (2612.00001)']);
+});
+
+it('keeps what the Tab key reaches clear of the bar, and stays in place for the bar itself', async () => {
+  const { find, press, settle, window } = await readPage();
+  // This would move the page whenever a button of the bar gets the focus.
+  expect(find('style').textContent).not.toMatch(/scroll-padding(-bottom)?:/);
+  const tabTo = async (el, top, bottom) => {
+    window.scrollBy.mockClear();
+    el.getBoundingClientRect = () => ({ top, bottom });
+    el.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    el.focus();
+    await settle();
+    expect(window.document.activeElement).toBe(el);
+    return window.scrollBy.mock.lastCall?.[1];
+  };
+  await press('#ap-next');
+  const summary = find('article summary');
+  expect(await tabTo(find('.dock [data-act="star"]'), 705, 760)).toBeUndefined();
+  expect(await tabTo(summary, 600, 650)).toBeUndefined();
+  expect(await tabTo(summary, 720, 770)).toBe(78);
+  expect(await tabTo(summary, 100, 900)).toBe(84); // The top of a tall one stays in view.
+
+  // Closing the notes leaves their heading in view too.
+  window.scrollBy.mockClear();
+  summary.getBoundingClientRect = () => ({ top: 720, bottom: 770 });
+  await press('[data-close]');
+  expect(window.scrollBy).toHaveBeenLastCalledWith(0, 78);
+
+  // So does the field for a note, which opens with the focus in it.
+  window.scrollBy.mockClear();
+  window.HTMLInputElement.prototype.getBoundingClientRect = () => ({ top: 700, bottom: 744 });
+  await press('article [data-act="note"]');
+  expect(window.scrollBy).toHaveBeenLastCalledWith(0, 52);
+});
+
+it('takes a finished message off the bar after a while, and keeps one that needs the reader', async () => {
+  const { find, press, window } = await readPage();
+  let copy = () => Promise.resolve();
+  Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: () => copy() } });
+  const later = vi.spyOn(window, 'setTimeout');
+  const stop = vi.spyOn(window, 'clearTimeout');
+  const leaving = () => later.mock.calls.findLastIndex(([, ms]) => ms > 1000);
+  const wait = () => later.mock.calls[leaving()][0]();
+  const panel = find('#ap-panel');
+  await press('#ap-next');
+  await press('.dock [data-act="star"]');
+  await press('.dock .go');
+  expect([panel.hidden, panel.textContent]).toEqual([false, 'Copied. Paste it into the chat.']);
+  await press('.dock [data-act="skip"]');
+  wait();
+  expect(panel.hidden).toBe(false); // It asks for the reason by now.
+  await press('.dock .go');
+  wait();
+  expect(panel.hidden).toBe(true);
+
+  await press('.dock .go');
+  const timer = later.mock.results[leaving()].value;
+  later.mockClear();
+  copy = () => Promise.reject(new Error('denied'));
+  await press('.dock .go');
+  expect(panel.textContent).toContain('did not allow');
+  expect([stop.mock.lastCall, leaving()]).toEqual([[timer], -1]);
+});
+
+it('keeps a message of the app about reactions that it did not understand', async () => {
+  const { page, tell, find } = await openPage();
+  await tell({ state: { '2612.00001': { star: '' } } });
+  const later = vi.spyOn(page, 'setTimeout');
+  await tell({ saved: true, done: false, words: 'Saved 0. Not understood: x' });
+  expect([find('#ap-panel').hidden, later.mock.calls.length]).toEqual([false, 0]);
+  await tell({ saved: true, done: true, words: 'Saved 1.' });
+  expect(later).toHaveBeenCalledTimes(1);
+});
+
+it('counts a reaction that the reader adds while a copy is on its way as new', async () => {
+  const { find, press, settle, window } = await readPage();
+  let finish;
+  const writeText = () => new Promise((resolve) => (finish = resolve));
+  Object.defineProperty(window.navigator, 'clipboard', { value: { writeText } });
+  const stars = [...window.document.querySelectorAll('article [data-act="star"]')];
+  stars[0].click();
+  await press('.dock .go');
+  stars[1].click();
+  finish();
+  await settle();
+  expect(find('.dock .go').textContent).toBe('Copy 1');
+});
+
+it('measures equations and tables again when what they hold changes its width', async () => {
+  const text = 'Text.\n\n$$x = 1$$\n\n| a |\n|---|\n| b |';
+  const themes = [{ title: 'Theme', papers: [{ ...line('2612.00004'), text }] }];
+  const seen = new Set();
+  let report;
+  const { window } = new JSDOM(fillTemplate(TEMPLATE, { ...DATA, themes }), {
+    runScripts: 'dangerously',
+    beforeParse(page) {
+      page.katex = { render: (_, el) => (el.innerHTML = '<span class="base">x = 1</span>') };
+      page.ResizeObserver = class {
+        constructor(callback) {
+          report = callback;
+        }
+        observe(el) {
+          seen.add(el);
+        }
+      };
+    },
+  });
+  const find = (selector) => window.document.querySelector(selector);
+  find('script[src*="katex"]').onload();
+  const watched = ['.math', '.math .base', '.wide', '.wide table'];
+  expect(watched.filter((selector) => !seen.has(find(selector)))).toEqual([]);
+
+  const equation = find('.math');
+  let width = 900;
+  Object.defineProperty(equation, 'scrollWidth', { get: () => width });
+  report();
+  expect([equation.className, equation.tabIndex]).toEqual(['math cut', 0]);
+  width = 0;
+  report();
+  expect([equation.className, equation.hasAttribute('tabindex')]).toEqual(['math', false]);
+});
+
+it('has room for long words and for large text in the contents', async () => {
+  const { find } = await readPage();
+  const css = find('style').textContent;
+  expect(css).toMatch(/\nbody \{[^}]*overflow-wrap: break-word/);
+  // The columns of the grades grow with the reader's text size, as their headings do, and
+  // they go below the name where a line cannot hold both.
+  const columns = css.match(/^\.toc \.cols span.*$/gm).join('\n');
+  expect(columns).toMatch(/width: [\d.]+rem;[^]*width: [\d.]+rem;/);
+  expect(css).toMatch(/\n\.toc a \{[^}]*flex-wrap: wrap/);
 });

@@ -235,7 +235,7 @@ describe('DailyView', () => {
     say({ aparture: 'reactions', text: 'star 1' });
     await waitFor(() =>
       expect(told).toHaveBeenLastCalledWith(
-        { aparture: 'app', saved: true, words: 'Saved 2.' },
+        { aparture: 'app', saved: true, done: true, words: 'Saved 2.' },
         '*'
       )
     );
@@ -244,7 +244,7 @@ describe('DailyView', () => {
     say({ aparture: 'reactions', text: 'accept the profile edit' });
     await waitFor(() =>
       expect(told).toHaveBeenLastCalledWith(
-        { aparture: 'app', saved: true, words: 'Changed your profile. Saved 2.' },
+        { aparture: 'app', saved: true, done: false, words: 'Changed your profile. Saved 2.' },
         '*'
       )
     );
@@ -252,7 +252,7 @@ describe('DailyView', () => {
     say({ aparture: 'reactions', text: 'star 1' });
     await waitFor(() =>
       expect(told).toHaveBeenLastCalledWith(
-        { aparture: 'app', saved: false, words: 'Not saved.' },
+        { aparture: 'app', saved: false, done: false, words: 'Not saved.' },
         '*'
       )
     );
@@ -297,6 +297,7 @@ describe('DailyView', () => {
     await press('Podcast');
     expect(await screen.findByRole('heading', { name: 'Podcast' })).toBeVisible();
     expect(frame).not.toBeVisible();
+    expect(frame.style.display).toBe(''); // Without a box, Chrome scrolls the page to its top.
     await press('Podcast');
     expect(screen.queryByRole('heading', { name: 'Podcast' })).toBeNull();
     expect(screen.getByTitle('Briefing of 2026-12-23')).toBe(frame);
