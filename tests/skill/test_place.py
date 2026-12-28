@@ -53,11 +53,11 @@ def test_a_place_is_named_once_and_found_from_any_folder(tmp_path, home, capsys,
 
 def test_a_folder_near_the_work_or_in_the_skill_is_found(tmp_path, home):
     folder = make_memory(tmp_path)
-    below = home / "skills/aparture/aparture-memory"
-    shutil.copytree(folder, below)
-    assert memory.find_place()[0] == below.resolve()
     shutil.copytree(folder, home / "aparture-memory")
     assert memory.find_place()[0] == (home / "aparture-memory").resolve()
+    own = home / "skills/aparture/aparture-memory"
+    shutil.copytree(folder, own)
+    assert memory.find_place()[0] == own
 
 
 def test_a_named_folder_that_is_missing_is_not_replaced_by_another(tmp_path, home, capsys):
@@ -102,7 +102,7 @@ def test_the_app_and_the_skill_name_the_place_for_each_other(tmp_path, home, mon
         return done.stdout.strip() or done.stderr
 
     folder = make_memory(tmp_path)
-    assert app() == str(ROOT / "aparture-memory")
+    assert app() == str(ROOT / "aparture-memory"), "A memory in this clone's skill would come first."
     place(folder)
     assert app() == str(folder)
     other = home / "notes/aparture-memory"
@@ -110,6 +110,11 @@ def test_the_app_and_the_skill_name_the_place_for_each_other(tmp_path, home, mon
     assert app("~/notes/aparture-memory") == str(other)
     assert memory.find_place()[0] == other
     assert "no memory folder at" in app(tmp_path / "none").lower()
+    # The folder of an uploaded skill, before the skill opened it.
+    packed = home / "packed/aparture-memory"
+    shutil.copytree(folder, packed)
+    (packed / "config.json").rename(packed / "history.tar.gz")
+    assert "no config.json" in app(packed)
     # A setting comes first on both sides.
     assert app(APARTURE_MEMORY_DIR=str(folder)) == str(folder)
     monkeypatch.setenv("APARTURE_MEMORY_DIR", str(folder))

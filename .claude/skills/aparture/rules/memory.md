@@ -2,48 +2,28 @@
 
 One folder of plain files holds what aparture knows about the reader: the profile, the learned rules, every paper screened with its grades and reason, the notes on papers read, past briefings and every reaction. `FORMAT.md` describes each file.
 
-Every run and every reaction changes the files in the folder itself, so the reader never has to send it or fetch it.
+The folder is `aparture-memory` inside this skill, so the skill and its memory stay together. Every run and every reaction changes the files in it. `rules/places.md` says how a change lasts in each product, and how the web app uses the same folder.
 
 ## Finding it
 
-`python3 scripts/memory.py place` looks at `APARTURE_MEMORY_DIR`, then at the place that the reader named once, which the web app uses too, and then for a folder `aparture-memory` in or above the working folder and this skill's folder.
+`python3 scripts/memory.py place` opens the memory folder and prints its path. Use the printed path as `MEMORY`.
 
-When it finds none, look where this product keeps things for the reader: this conversation, the instructions and files of the project, the text of the scheduled task, and the drives that are connected. If a folder turns up on this computer, save its place with `python3 scripts/memory.py place FOLDER`. Set up a new folder only when none turns up, and ask first whether the reader has one.
+- **In the skill:** This folder comes first. An uploaded skill carries its past runs and notes in one packed file, and `place` unpacks it. If the skill's folder cannot be changed here, `place` makes a working copy in the folder that you work in.
+- **Elsewhere:** When the skill holds no memory, `place` looks at the folder that the reader named for the app, and then for a folder `aparture-memory` in or above the working folder and this skill's folder. `APARTURE_MEMORY_DIR` comes before all of these.
 
-When the reader names another place, save it in the same way. If both places hold runs, `python3 scripts/memory.py join FOLDER OTHER` adds the runs, notes and reactions that only `OTHER` holds to `FOLDER`. It replaces nothing, and it names everything that differs or was left out. Pass that on to the reader.
+When it finds none, look where this product keeps things for the reader: this conversation, the files of the project, and the drives that are connected. Set up a new folder only when none turns up, and ask first whether the reader has one.
 
-## Choosing a place
-
-The place has to last after the conversation ends, and the next run has to reach it. Agree on it with the reader once, at the setup.
-
-- **On the reader's computer:** an ordinary folder, such as `~/aparture-memory` or one in a synced folder. If the web app is installed, use its folder. A product can ask before it writes outside the working folder, and then the reader allows this folder once. A folder inside this skill also works where the skill's own files can be changed, but an update that replaces the skill would delete it, and some products keep skills read-only.
-- **In a cloud session or a chat:** the files of the project, a repository that the session saves to, or this skill's own folder if the product keeps the changes that a session makes there. `place` cannot help when each session gets a new computer. Write the place where the next session reads it: the project's instructions, this product's own memory, or the text of the scheduled task.
-- **On a connected drive:** the folder stays on the drive, and the run works on a copy. See "With a connected drive".
-
-When this product offers no such place, say so before the first run. Name what would give it one, such as a project, a connected drive, or an agent on the reader's computer.
-
-### With a connected drive
-
-1. Before the run, bring the files that changed on the drive since the last copy into a folder that the scripts can read. A first copy needs all of them. Older runs never change, so later ones need `feedback.jsonl`, `profile.md`, `learned.md`, `config.json`, and the runs and notes that are new.
-2. After the run and after each closeout, put the changed files back on the drive: the ones that `closeout` lists for the run, `run.json` last, and `feedback.jsonl`, `profile.md`, `learned.md` and `profile-history/` when they differ from the drive's. Replace a file only if the drive still has the version that you copied.
-3. If somebody changed `feedback.jsonl` meanwhile, fetch it again under another name, run `python3 scripts/memory.py join FOLDER THAT-FILE`, and put the result back. If it was the profile or the rules, show the reader both versions and ask.
+When `place` names a second memory folder, `python3 scripts/memory.py join MEMORY OTHER` adds the runs, notes and reactions that only `OTHER` holds to `MEMORY`. `OTHER` can also be a packed skill. It replaces nothing, and it names everything that differs or was left out. Pass that on to the reader.
 
 ## Setting up
 
 1. Ask what the reader works on, in a few sentences, or for a link or file that shows it, such as a publication list. If they already gave you one, draft at once.
 2. Draft `profile.md` in 100 to 400 words, in the first person, from what the reader told you or showed you. Name topics, methods and objects as the field names them. Separate what they work on now from what they follow, and say what to leave out.
 3. Suggest the arXiv categories. Show the draft, and ask what they follow outside their own work.
-4. Agree on the place, by "Choosing a place". When they agree to all of it, make the folder there with these files:
+4. When they agree, copy `memory-template` to `aparture-memory` in this skill's folder, or in the working folder if the skill cannot be changed here. Add `profile.md`, and put the categories in `config.json`.
+5. Run `place` again. It has to print the new folder. On the reader's computer, run `python3 scripts/memory.py place MEMORY` too, so that the web app finds it. Then read `rules/places.md`, and tell the reader in one line how the memory will be kept in this product.
 
-```
-aparture-memory/
-  config.json      {"format": 1, "categories": ["astro-ph.GA", "stat.ME"], "fullReads": 12}
-  profile.md
-  learned.md       the headings ## Selection, ## Writing and ## Podcast, with nothing under them
-  feedback.jsonl   empty
-```
-
-Save its place with `python3 scripts/memory.py place FOLDER`. The first briefing covers the newest announcement.
+The first briefing covers the newest announcement.
 
 A folder from an earlier aparture, such as `aparture-state`, has no `format` in its `config.json`. Leave that folder as it is, and make a new one with a copy of its `profile.md`, its rules in `learned.md` and its categories. Its old runs are not converted.
 
@@ -85,5 +65,5 @@ A plain statement from the reader, such as "no more simulation-only papers", is 
 1. Save every reaction and answer of the conversation that is not saved yet.
 2. Compare what the reader said with the profile and the rules. Look for a statement that holds beyond today's papers, and for a pattern by "Learning from reactions". Show each change with its exact words and its file, and ask once whether to make them. Make the ones that the reader accepts, and record a clear no with `--declined`. Leave a change that they did not answer unrecorded. If nothing should change, say so.
 3. Run `python3 scripts/aparture.py closeout --memory MEMORY --run RUN`. It checks that the folder holds the run as the reader saw it, names an edit or a question that still waits, and lists the files of the run. In a later conversation without `RUN`, run `python3 scripts/memory.py check MEMORY`.
-4. With a connected drive, put the changed files back.
-5. Tell the reader in one or two sentences what was saved, and where.
+4. Keep the change, as `rules/places.md` says for this product.
+5. Tell the reader in one or two sentences what was saved, and what they have to do to keep it, if anything.

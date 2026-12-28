@@ -2,9 +2,10 @@
 """Check, search and write an Aparture memory folder (see FORMAT.md).
 
 Commands:
-    place  Show where the memory folder is, or save its place.
-    check  Test a folder against the format.
+    place  Open the memory folder and show where it is, or save its place.
+    pack   Write the skill with the memory folder inside as one file.
     join   Add what another copy of the folder holds.
+    check  Test a folder against the format.
     find   Search every paper ever screened.
     seen   List the papers that need no second screening.
 
@@ -14,6 +15,7 @@ Needs Python 3.10 or later and no other packages.
 import argparse
 import collections
 import datetime
+import gzip
 import hashlib
 import io
 import json
@@ -22,13 +24,27 @@ import pathlib
 import re
 import shutil
 import sys
+import tarfile
 import tempfile
 import time
+import zipfile
+import zlib
 from typing import Any
 
 FORMAT = 1
+SKILL_NAME = "aparture"
 FOLDER_NAME = "aparture-memory"
 SKILL_DIR = pathlib.Path(__file__).resolve().parent.parent
+# Everything but the files that a reader opens, in one file for an upload.
+HISTORY = "history.tar.gz"
+LOOSE = ("README.md", "feedback.jsonl", "learned.md", "profile.md")
+PACKED = "{} is still packed. Run `memory.py place`, and use the folder that it prints."
+# A working copy, where the product lets nobody change the skill's own folder.
+COPY_NAME = "aparture-memory-copy"
+# The smallest limits known for an uploaded skill, both Claude's. The first is
+# the text of its error message, and the second is in the guide to its API.
+MAX_FILES = 200
+MAX_MB = 30
 VERDICTS = frozenset({"YES", "MAYBE", "NO", None})
 SCALES = {
     "fit-strength": ("fit", "strength"),
@@ -132,16 +148,22 @@ def is_memory(folder: pathlib.Path) -> bool:
     return (read_object(folder / "config.json") or {}).get("format") == FORMAT
 
 
-def nearby() -> list[pathlib.Path]:
-    """Return the memory folders in or above the working folder and the skill.
+def holds_memory(folder: pathlib.Path) -> bool:
+    """Return whether a folder holds any of a reader's memory.
 
-    A folder of the usual name counts with any `config.json`, because a damaged
-    one still holds the reader's history.
+    It counts when it is packed, or lacks a sound `config.json`, because a new
+    folder in its place would overwrite the reader's history. So does a link to
+    a folder that is not there now, such as one on a drive.
     """
+    return (folder.is_symlink() and not folder.exists()) or any((folder / name).exists() for name in ("config.json", HISTORY, "runs", *LOOSE[1:]))
+
+
+def nearby() -> list[pathlib.Path]:
+    """Return the memory folders in or above the working folder and the skill."""
     here = pathlib.Path.cwd()
     bases = [here, *here.parents, SKILL_DIR, *SKILL_DIR.parents]
-    places = [base / FOLDER_NAME for base in bases]
-    places = [place for place in places if (place / "config.json").exists()]
+    places = [*(base / FOLDER_NAME for base in bases), working_copy()]
+    places = [place for place in places if holds_memory(place)]
     if is_memory(here):
         places.insert(0, here)
     return list(dict.fromkeys(place.resolve() for place in places))
@@ -155,10 +177,12 @@ def find_place() -> tuple[pathlib.Path | None, str]:
         that the reader named is returned even when it is missing now, because
         another one would split their history in two.
     """
-    # The order is the same as in the app (`getMemoryDir`).
     setting = os.environ.get("APARTURE_MEMORY_DIR")
     if setting:
         return with_home(setting).absolute(), "APARTURE_MEMORY_DIR names it."
+    own = SKILL_DIR / FOLDER_NAME
+    if holds_memory(own):
+        return own, "It is inside this skill."
     saved = saved_place()
     if saved:
         return saved, f"{place_file()} names it, for the skill and the app."
@@ -468,6 +492,265 @@ def _append_events(folder: pathlib.Path, events: list[Record]) -> int:
     return len(lines)
 
 
+# --- Packing ---------------------------------------------------------------
+
+
+def is_packed(folder: pathlib.Path) -> bool:
+    """Return whether the history of a memory folder is still in one file."""
+    return (folder / HISTORY).is_file()
+
+
+def read_history(folder: pathlib.Path) -> dict[str, bytes]:
+    """Return the files in the packed history of a folder.
+
+    Raises:
+        FileNotFoundError: If there is no packed history.
+        ValueError: If it is damaged.
+    """
+    packed = (folder / HISTORY).read_bytes()
+    files = {}
+    try:
+        # All at once, because only the end of the file shows whether it is sound.
+        with tarfile.open(fileobj=io.BytesIO(gzip.decompress(packed))) as archive:
+            for member in archive:
+                name = pathlib.PurePosixPath(member.name)
+                outside = name.is_absolute() or ".." in name.parts
+                if os.name == "nt":
+                    outside = outside or bool({"\\", ":"} & {*member.name})
+                content = archive.extractfile(member) if member.isfile() else None
+                if content and not outside:
+                    files[str(name)] = content.read()
+    except (OSError, EOFError, zlib.error, tarfile.TarError) as err:
+        raise ValueError(f"{folder / HISTORY} is damaged ({err}).") from err
+    return files
+
+
+def unpack(folder: pathlib.Path) -> list[str]:
+    """Put the history of a packed memory folder back into its files.
+
+    The packed file goes last, so that an interrupted unpacking can be
+    repeated. A folder that already holds other versions of the files is
+    joined with the history, and keeps its own. The packed file then moves next
+    to the folder.
+
+    Returns:
+        What the reader has to know about files that differ, one line each.
+
+    Raises:
+        OSError: If the folder cannot be changed.
+        ValueError: If the packed file is damaged.
+    """
+    lines: list[str] = []
+    if not is_packed(folder):
+        return lines
+    try:
+        files = read_history(folder)
+    except FileNotFoundError:  # Another process has just finished.
+        return lines
+    differ = [n for n, content in files.items() if (folder / n).exists() and (folder / n).read_bytes() != content]
+    if differ:
+        write_files(folder, {name: files[name] for name in files if name == "config.json"})
+        with tempfile.TemporaryDirectory() as place:
+            write_files(pathlib.Path(place), files)
+            lines = join(folder, pathlib.Path(place))
+        kept, number = folder.parent / f"{SKILL_NAME}-{HISTORY}", 1
+        while kept.exists():
+            number += 1
+            kept = folder.parent / f"{SKILL_NAME}-{number}-{HISTORY}"
+        os.replace(folder / HISTORY, kept)
+        lines = [
+            f"The packed history differs from {len(differ)} files here, such as {differ[0]}. It was joined, "
+            f"and is kept as {kept} until the reader has settled what differs.",
+            *(line.replace(place, str(kept)) for line in lines),
+        ]
+    else:
+        write_files(folder, files)
+        (folder / HISTORY).unlink(missing_ok=True)
+    return lines
+
+
+def write_files(folder: pathlib.Path, files: dict[str, bytes]) -> None:
+    """Write files into a memory folder, unless they are there already.
+
+    `config.json` goes last, because it makes the folder count as a memory folder.
+    """
+    for name in sorted(files, key=lambda name: name == "config.json"):
+        if not (folder / name).exists():
+            write_bytes(folder / name, files[name])
+
+
+def working_copy() -> pathlib.Path:
+    """Return the place of the copy for a skill that cannot be changed here."""
+    return pathlib.Path.cwd() / COPY_NAME
+
+
+def can_change(folder: pathlib.Path) -> bool:
+    """Return whether files can be made in a folder, by making one."""
+    try:
+        with tempfile.TemporaryFile(dir=folder):
+            return True
+    except OSError:
+        return False
+
+
+def opened(folder: pathlib.Path) -> tuple[pathlib.Path, list[str]]:
+    """Return a memory folder that can be read and changed.
+
+    Args:
+        folder: The memory folder, packed or not.
+
+    Returns:
+        `folder`, or a working copy where `folder` cannot be changed, and the
+        lines of `unpack`. A copy that an earlier conversation made in this
+        working folder is used again.
+
+    Raises:
+        OSError: If the folder cannot be opened, or no copy can be made.
+        ValueError: If the packed history is damaged.
+    """
+    if can_change(folder):
+        return folder, unpack(folder)
+    copy = working_copy()
+    if not is_memory(copy):
+        write_files(copy, lasting_files(folder))
+    return copy, unpack(copy)
+
+
+def lasting_files(folder: pathlib.Path) -> dict[str, bytes]:
+    """Return the files of a folder by their path in it.
+
+    Hidden files, temporary ones, and packed skills are left out.
+    """
+    return {
+        path.relative_to(folder).as_posix(): path.read_bytes()
+        for path in sorted(folder.rglob("*"))
+        if path.is_file()
+        and path.suffix not in (".tmp", ".skill")
+        and not any(part.startswith((".", "__")) for part in path.relative_to(folder).parts)
+    }
+
+
+def history_of(files: dict[str, bytes]) -> bytes:
+    """Return files as one compressed file. The same files always give the same bytes."""
+    buffer = io.BytesIO()
+    with (
+        gzip.GzipFile(filename="", fileobj=buffer, mode="wb", mtime=0) as zipped,
+        tarfile.open(fileobj=zipped, mode="w") as archive,
+    ):
+        for name, content in files.items():
+            member = tarfile.TarInfo(name)
+            member.size = len(content)
+            archive.addfile(member, io.BytesIO(content))
+    return buffer.getvalue()
+
+
+def pack(folder: pathlib.Path, file: pathlib.Path) -> list[str]:
+    """Write this skill with a memory folder inside as one file for an upload.
+
+    Args:
+        folder: The memory folder.
+        file: The ZIP file to write, by custom with the ending `.skill`.
+
+    Returns:
+        What the file holds, read back from it, one line each.
+
+    Raises:
+        ValueError: If there are more files than products accept, or the file
+            does not give the memory back.
+    """
+    # Run folders and the memory begin with the skill's name too.
+    contents = {
+        name: content
+        for name, content in lasting_files(SKILL_DIR).items()
+        if not name.startswith(SKILL_NAME)
+    }
+    history = {}
+    for name, content in lasting_files(folder).items():
+        if name in LOOSE:
+            contents[f"{FOLDER_NAME}/{name}"] = content
+        else:
+            history[name] = content
+    # `config.json` is in the history too, so that no program, old or new,
+    # takes a packed folder for one without runs.
+    contents[f"{FOLDER_NAME}/{HISTORY}"] = history_of(history)
+    # Some products count the folders too.
+    folders = {parent for name in contents for parent in pathlib.PurePosixPath(name).parents}
+    count = len(contents) + len(folders)
+    if count > MAX_FILES:
+        raise ValueError(
+            f"The skill holds {count} files and folders, and some products accept only {MAX_FILES}. "
+            f"Move what does not belong to it out of {SKILL_DIR}."
+        )
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, content in contents.items():
+            entry = zipfile.ZipInfo(f"{SKILL_NAME}/{name}")
+            entry.external_attr = 0o644 << 16
+            archive.writestr(entry, content, zipfile.ZIP_DEFLATED)
+    with tempfile.TemporaryDirectory() as place:
+        trial = pathlib.Path(place) / "trial"
+        trial.write_bytes(buffer.getvalue())
+        if lasting_files(opened_copy(trial, pathlib.Path(place))) != lasting_files(folder):
+            raise ValueError(f"{file} was not written, because it would not hold all of {folder}.")
+    write_bytes(file, buffer.getvalue())
+    size = sum(map(len, contents.values())) / 1e6
+    lines = [
+        f"{file} holds the skill and its memory: {describe(folder)}",
+        f"{count} files and folders, {size:.1f} MB before the compression.",
+    ]
+    if size > MAX_MB:
+        lines.append(f"Some products accept no more than {MAX_MB} MB.")
+    return lines
+
+
+def opened_copy(source: pathlib.Path, place: pathlib.Path) -> pathlib.Path:
+    """Copy the memory folder of a packed skill, and return the open copy.
+
+    Args:
+        source: A file that `pack` wrote, or a packed memory folder.
+        place: The folder to put the copy in.
+
+    Raises:
+        ValueError: If `source` is damaged or holds no memory folder.
+    """
+    if source.is_dir():
+        write_files(place / FOLDER_NAME, lasting_files(source))
+    else:
+        try:
+            with zipfile.ZipFile(source) as archive:
+                archive.extractall(place)
+        except (zipfile.BadZipFile, zlib.error, EOFError) as err:
+            raise ValueError(f"{source} is damaged ({err}).") from err
+    for folder in place.rglob(FOLDER_NAME):
+        unpack(folder)
+        if is_memory(folder):
+            return folder
+    raise ValueError(f"{source} holds no memory folder of format {FORMAT}.")
+
+
+def adds_to(source: pathlib.Path, folder: pathlib.Path) -> bool:
+    """Return whether another memory folder, packed or not, holds something that `folder` lacks.
+
+    A change of the profile or the rules leaves a reaction. So when `folder` has
+    every reaction of `source` and more, its profile and rules are the newer ones.
+    """
+    with tempfile.TemporaryDirectory() as place:
+        other = opened_copy(source, pathlib.Path(place))
+        runs, theirs = ({run_key(*run) for run in _run_records(f)[0].items()} for f in (folder, other))
+        events, their_events = read_events(folder), read_events(other)
+        if theirs - runs or any(event not in events for event in their_events):
+            return True
+        texts = ("profile.md", "learned.md", "config.json")
+        return len(events) == len(their_events) and any(_comparable(folder / n) != _comparable(other / n) for n in texts)
+
+
+def describe(folder: pathlib.Path) -> str:
+    """Return how much an open memory folder holds, as one line."""
+    runs, events = finished_runs(folder), read_events(folder)
+    newest = f", the newest {runs[-1]}" if runs else ""
+    return f"{len(runs)} runs{newest}. {len(events)} reactions."
+
+
 # --- Joining ---------------------------------------------------------------
 
 
@@ -496,7 +779,8 @@ def join(folder: pathlib.Path, other: pathlib.Path) -> list[str]:
 
     Args:
         folder: The memory folder to keep.
-        other: Another memory folder, or a copy of `feedback.jsonl` alone.
+        other: Another memory folder, a file that `pack` wrote, or a copy of
+            `feedback.jsonl` alone.
 
     Returns:
         What was added, what was left out, and what the reader has to decide,
@@ -506,6 +790,16 @@ def join(folder: pathlib.Path, other: pathlib.Path) -> list[str]:
         ValueError: If a finished run of `folder` is damaged, because the same
             run would then be added a second time.
     """
+    if is_packed(other) or other.suffix in (".skill", ".zip") or zipfile.is_zipfile(other):
+        place = pathlib.Path(tempfile.mkdtemp(prefix="aparture-"))
+        lines: list[str] = []
+        try:
+            lines = join(folder, opened_copy(other, place))
+        finally:
+            # The copy stays when the reader has to compare its profile.
+            if not any(str(place) in line for line in lines):
+                shutil.rmtree(place)
+        return lines
     if other.is_file():
         return _join_events(folder, other, {}, set())
     mine, _ = _run_records(folder)
@@ -1014,12 +1308,26 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     commands = parser.add_subparsers(dest="command", required=True)
     place = commands.add_parser(
         "place",
-        help="Show where the memory folder is, or save its place.",
-        description="Show where the memory folder is. With a folder, save it "
-        "as the place that the skill and the app use on this computer.",
+        help="Open the memory folder and show where it is, or save its place.",
+        description="Open the memory folder and show where it is. With a folder, "
+        "save its place for the app and for a skill without a memory of its own.",
     )
     place.add_argument(
         "folder", nargs="?", type=pathlib.Path, help="the folder to use from now on"
+    )
+    packed = commands.add_parser(
+        "pack",
+        help="Write the skill with the memory folder inside as one file.",
+        description="Write this skill with the memory folder inside as one file, "
+        "for a product that has to be given the skill again to keep a change.",
+    )
+    packed.add_argument("folder", type=pathlib.Path, help="the memory folder")
+    packed.add_argument(
+        "file",
+        nargs="?",
+        type=pathlib.Path,
+        default=pathlib.Path(f"{SKILL_NAME}.skill"),
+        help=f"the file to write (default: {SKILL_NAME}.skill)",
     )
     joined = commands.add_parser(
         "join",
@@ -1031,7 +1339,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     joined.add_argument(
         "other",
         type=pathlib.Path,
-        help="another memory folder, or a copy of its feedback.jsonl",
+        help="another memory folder, a file from `pack`, or a copy of feedback.jsonl",
     )
     descriptions = {
         "check": "Check a memory folder for format and consistency errors.",
@@ -1103,7 +1411,7 @@ def print_matches(matches: list[Record], limit: int) -> None:
 
 
 def show_place(folder: pathlib.Path | None) -> int:
-    """Print where the memory folder is, after saving a new place if one is given."""
+    """Open the memory folder and print where it is, after saving a new place if one is given."""
     if folder is not None:
         try:
             folder = with_home(folder).absolute()
@@ -1120,7 +1428,7 @@ def show_place(folder: pathlib.Path | None) -> int:
         except OSError as err:
             print(
                 f"{place_file()} cannot be written here ({err.strerror}). Keep the "
-                "place where the next session reads it, as rules/memory.md says.",
+                "place where the next session reads it, as rules/places.md says.",
                 file=sys.stderr,
             )
             return 1
@@ -1136,14 +1444,12 @@ def show_place(folder: pathlib.Path | None) -> int:
     if found is None:
         print(source)
         return 1
-    print(f"{found}\n{source}")
-    if folder is not None and found.resolve() != folder.resolve():
-        print(f"The place {folder} was saved, but the setting above comes first.")
-    if not is_memory(found):
-        if (found / "config.json").exists():
+    if not (is_memory(found) or is_packed(found)):
+        print(f"{found}\n{source}")
+        if found.exists() and holds_memory(found):
             print(
-                "Its config.json is damaged or of another format. Show the reader what "
-                "`check` says, and make no new folder before they answer."
+                "Its config.json is missing, damaged or of another format. Show the reader "
+                "what `check` says, and make no new folder before they answer."
             )
         else:
             print(
@@ -1151,13 +1457,43 @@ def show_place(folder: pathlib.Path | None) -> int:
                 "moved or its drive is missing, and make no new one before they answer."
             )
         return 1
-    runs, events = finished_runs(found), read_events(found)
-    newest = f", the newest {runs[-1]}" if runs else ""
-    print(f"{len(runs)} runs{newest}. {len(events)} reactions.")
-    for place in nearby():
-        if place != found.resolve():
+    others = nearby()
+    try:
+        memory, lines = opened(found)
+        behind = memory != found and adds_to(found, memory)
+    except (OSError, ValueError) as err:
+        print(
+            f"The memory folder {found} cannot be opened: {err}\nIf the skill cannot be "
+            "changed here, run this from a folder that can, with the full path of the script.",
+            file=sys.stderr,
+        )
+        return 1
+    print(f"{memory}\n{source}")
+    known = {memory.resolve()}
+    if memory != found:
+        print(f"It is a working copy, because {found} cannot be changed here. rules/places.md says how to keep it.")
+        others = [place for place in others if place != found.resolve()]
+        if behind:
+            others.append(found.resolve())
+    if folder is not None and found.resolve() != folder.resolve():
+        print(f"The place {folder} was saved for the app, but the folder above comes first in this skill.")
+    print("\n".join([describe(memory), *lines]))
+    for place in others:
+        if place not in known:
             print(f"Another memory folder is at {place}. `join` adds its contents to this one.")
+    app = app_place()
+    if app and app.resolve() not in {*known, *others}:
+        print(f"The app uses another memory folder, {app}. rules/places.md says how to make them one.")
     return 0
+
+
+def app_place() -> pathlib.Path | None:
+    """Return the folder that was named for the app, if a memory folder is there."""
+    try:
+        saved = saved_place()
+    except (OSError, ValueError):
+        return None
+    return saved if saved and is_memory(saved) else None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1172,15 +1508,22 @@ def main(argv: list[str] | None = None) -> int:
     if not args.folder.is_dir():
         print(f"{args.folder} is not a folder", file=sys.stderr)
         return 2
-    if args.command == "join":
-        if not (is_memory(args.folder) and (args.other.is_file() or is_memory(args.other))):
-            print(f"Both have to be memory folders of format {FORMAT}.", file=sys.stderr)
+    if is_packed(args.folder):
+        print(PACKED.format(args.folder), file=sys.stderr)
+        return 2
+    if args.command in ("pack", "join"):
+        folders = [args.folder]
+        if args.command == "join" and not args.other.is_file():
+            folders.append(args.other)
+        if not all(is_memory(path) or is_packed(path) for path in folders):
+            print(f"This needs a memory folder of format {FORMAT}.", file=sys.stderr)
             return 2
         try:
-            print("\n".join(join(args.folder, args.other)))
+            lines = pack(args.folder, args.file) if args.command == "pack" else join(args.folder, args.other)
         except (OSError, ValueError) as err:
             print(err, file=sys.stderr)
             return 1
+        print("\n".join(lines))
         return 0
     problems = check(args.folder)
     if args.command == "check":
