@@ -110,7 +110,7 @@ Aparture grades each paper once. Later runs leave out the papers of this first r
 
 Open <span class="ui-action">Daily briefing</span> and click <span class="ui-action">Start a run</span>. Keep the spending limit at \$5. A run with 2 full reads and 100 abstracts costs about \$0.75 to \$2.50, depending on the provider.
 
-<Shot name="app-daily" alt="The Daily briefing page of the app, with the spending limit, two options, the button Start a run, and a list of briefings." :width="1120" :height="790">
+<Shot name="app-daily" alt="The Daily briefing page of the app, with a list of briefings, the spending limit, two options, and the button Start a run." :width="1120" :height="790">
 
 The Daily briefing page. Every briefing in your memory folder is in the list, whether the app or the skill wrote it.
 

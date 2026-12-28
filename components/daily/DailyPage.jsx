@@ -1,3 +1,4 @@
+import { ChevronLeft, FileAudio } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRunView } from '../../hooks/useDailyRuns.js';
 import { useSharedStorage } from '../../hooks/useSharedStorage.js';
@@ -26,7 +27,10 @@ const describeSaved = ({ added, notNew, unread, edit }) =>
     .filter(Boolean)
     .join(' ');
 
-/** A remark on the whole briefing, which the next ones take into account. */
+/**
+ * A remark on the whole briefing, which the next ones take into account. The page has a
+ * field for it, except one that was built from an older template.
+ */
 function Comment({ run, act }) {
   const [text, setText] = useState('');
   const [isSaved, setIsSaved] = useState(false);
@@ -75,13 +79,15 @@ function Podcast({ run, view }) {
 
 /**
  * The page of a finished run, in a frame that cannot reach the app or its password.
- * The page sends its state and its reactions as messages (page/template.html).
+ * The page sends its state and its reactions as messages (page/template.html), and the
+ * app answers with the state that it keeps and with its light or dark theme.
  */
-export default function DailyPage({ run, view, act, error, onBack }) {
+export default function DailyPage({ run, view, act, error, onBack, theme }) {
   const frame = useRef(null);
   const hasSpoken = useRef(false);
   const silentTimer = useRef(null);
   const [isSilent, setIsSilent] = useState(false);
+  const [hasNoComment, setHasNoComment] = useState(false);
   const [isKept, setIsKept] = useState(true);
   const [store] = useState(() => storeOf(run, setIsKept));
   const [state, setState] = useSharedStorage(store);
@@ -94,6 +100,13 @@ export default function DailyPage({ run, view, act, error, onBack }) {
     (message) => frame.current?.contentWindow?.postMessage({ aparture: 'app', ...message }, '*'),
     []
   );
+
+  // The page follows the theme of the app, which can differ from the system's.
+  const shownTheme = useRef(theme);
+  useEffect(() => {
+    shownTheme.current = theme;
+    if (hasSpoken.current && theme) tell({ theme });
+  }, [theme, tell]);
 
   // Another tab with the same page changed it.
   useEffect(() => {
@@ -112,15 +125,21 @@ export default function DailyPage({ run, view, act, error, onBack }) {
       hasSpoken.current = true;
       clearTimeout(silentTimer.current);
       setIsSilent(false);
-      if (data.aparture === 'page') tell({ state: shown.current });
+      if (data.aparture === 'page') {
+        setHasNoComment(!data.comment);
+        const theme = shownTheme.current;
+        tell({ state: shown.current, ...(theme ? { theme } : {}) });
+      }
       if (data.aparture === 'state') {
         shown.current = data.state;
         fromFrame.add(data.state);
         setState(() => data.state);
       }
       if (data.aparture === 'reactions') {
-        const saved = await act({ action: 'react', text: data.text });
-        tell({ saved: Boolean(saved), words: saved ? describeSaved(saved) : 'Not saved.' });
+        const answer = await act({ action: 'react', text: data.text });
+        // The page waits for a word, whatever came back.
+        const saved = Array.isArray(answer?.unread) ? answer : null;
+        tell({ saved: saved !== null, words: saved ? describeSaved(saved) : 'Not saved.' });
       }
     };
     window.addEventListener('message', receive);
@@ -131,24 +150,33 @@ export default function DailyPage({ run, view, act, error, onBack }) {
   }, [act, tell, setState, fromFrame]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 80px)' }}>
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 'var(--aparture-space-2)',
-          marginBottom: 'var(--aparture-space-3)',
-        }}
-      >
-        <Button onClick={onBack}>All briefings</Button>
-        <Button onClick={() => setIsPodcast(!isPodcast)} aria-pressed={isPodcast}>
-          Podcast
+    <div className="briefing">
+      <div className="briefing-bar">
+        <Button variant="ghost" onClick={onBack}>
+          <ChevronLeft className="w-4 h-4" aria-hidden="true" /> All briefings
         </Button>
-        <Comment run={run} act={act} />
+        <Button
+          variant="ghost"
+          onClick={() => setIsPodcast(!isPodcast)}
+          aria-pressed={isPodcast}
+          style={{
+            marginLeft: 'auto',
+            ...(isPodcast
+              ? { background: 'var(--aparture-hover)', color: 'var(--aparture-ink)' }
+              : {}),
+          }}
+        >
+          <FileAudio className="w-4 h-4" aria-hidden="true" /> Podcast
+        </Button>
       </div>
-      <Alert>{loadError ?? error}</Alert>
+      {(isSilent || hasNoComment) && (
+        <div className="briefing-bar">
+          <Comment run={run} act={act} />
+        </div>
+      )}
+      <Alert style={{ margin: 0 }}>{loadError ?? error}</Alert>
       {!isKept && (
-        <Alert>
+        <Alert style={{ margin: 0 }}>
           Your browser&apos;s storage is full. Save your reactions before you leave this page, or
           they will be lost.
         </Alert>
@@ -165,7 +193,7 @@ export default function DailyPage({ run, view, act, error, onBack }) {
         </p>
       )}
       {isPodcast && (
-        <div style={{ overflowY: 'auto', flex: 1 }}>
+        <div className="briefing-podcast">
           <Podcast run={run} view={view} />
         </div>
       )}
@@ -179,13 +207,9 @@ export default function DailyPage({ run, view, act, error, onBack }) {
             silentTimer.current = setTimeout(() => setIsSilent(!hasSpoken.current), SILENT_MS);
           }}
           sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
-          style={{
-            // Hidden and not taken out, because a new frame would start at the top again.
-            display: isPodcast ? 'none' : 'block',
-            flex: 1,
-            width: '100%',
-            border: '1px solid var(--aparture-hairline)',
-          }}
+          className="briefing-frame"
+          // Hidden while the podcast is open, because a new frame would start at the top again.
+          style={isPodcast ? { display: 'none' } : undefined}
         />
       )}
     </div>

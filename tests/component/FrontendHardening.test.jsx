@@ -458,6 +458,14 @@ describe('frontend hardening fixes', () => {
       })
     );
     expect(clearSpy).not.toHaveBeenCalled();
+    // A page from an older template, which has no field for a comment.
+    fireEvent(
+      window,
+      new window.MessageEvent('message', {
+        source: frame.contentWindow,
+        data: { aparture: 'page' },
+      })
+    );
     const input = screen.getByLabelText('Comment on this briefing');
     fireEvent.change(input, { target: { value: 'Good day' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'Save' })[0]);

@@ -109,6 +109,7 @@ Write `RUN/briefing.json`. The build step adds titles, authors, grades, notes an
 ```
 
 - **Text fields** take paragraphs, `- ` lists, `**bold**`, `*italic*`, links, small tables, `$math$` and `$$display math$$`. In JSON, write a backslash twice.
+- **The last paragraph of `lede`** stands in a box of its own when it links to a paper of the page, with a button that leads there. Keep it to the paper and the reason.
 - **Figures** go where a paragraph holds only `[[v-lead]]`, with an empty line before and after it. See `page/visuals.md`.
 - `because`: set it when an earlier reaction brought the paper in, such as "You starred two papers on stream gaps last week." The reaction has to be in the memory folder.
 - `earlier`: the numbers of the earlier papers that the text uses. `build` checks the text's numbers against the memory's notes on them too. A link with the number of a paper that is not on the page opens it on arXiv.

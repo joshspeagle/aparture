@@ -86,7 +86,7 @@ Violating any of the following invariants causes corrupted output, unexpected AP
 
 `page/template.html` of the skill is the page of every briefing. `brief.js` builds the first page of a run, with the figures whose license allows a copy, and `savedPage.js` builds it again from the memory folder for the app.
 
-- The app shows the page in a sandboxed `iframe` without `allow-same-origin`, so that model-written text can reach neither the app nor its password. The two sides talk through `postMessage` with `aparture: 'page' | 'state' | 'reactions'` from the page and `aparture: 'app'` from the app. A page that sends no message was made from another template, and the app says so.
+- The app shows the page in a sandboxed `iframe` without `allow-same-origin`, so that model-written text can reach neither the app nor its password. The two sides talk through `postMessage` with `aparture: 'page' | 'state' | 'reactions'` from the page and `aparture: 'app'` from the app, with the kept state, the app's `theme`, or what became of a save. A page that sends no message was made from another template, and the app says so. A page whose first message lacks `comment: true` has no field for a comment, so the app shows its own.
 - Users can name their own copy of the template (`pageTemplate` in `config.json`), so keep the `APARTURE-DATA` and `APARTURE-VISUALS` markers, the fields that the page reads, and the messages compatible.
 - `fillTemplate` escapes `<` in the data, because the data stands inside a script element.
 
@@ -182,8 +182,9 @@ Follow these harmony rules whenever editing a prompt:
 - **Styling layers:** Design tokens live in `styles/tokens.css` (`var(--aparture-*)`), structural layout and mobile rules live in `styles/shell.css`, podcast card rules scoped to `.podcast-*` live in `styles/podcast.css`, and component-specific styling uses inline React `style={{...}}` objects, with the shared ones in `components/ui/textStyles.js`. The briefing's page has its own styles in `page/template.html`.
 - **No hardcoded palette or new Tailwind classes:** Use `className` for shell layout classes, `.podcast-*` classes, and Lucide icon sizing (`w-*`, `h-*`, `animate-spin`), and use inline styles with CSS custom properties for everything else.
 - **Safe rendering of model text:** Render it as React elements (`components/podcast/ScriptText.jsx`) or inside the sandboxed page, never via `dangerouslySetInnerHTML`.
-- **Responsive rules:** Mobile layout styles live inside the `< 768px` media query in `shell.css` (`.shell-topbar`, `.shell-scrim`, `.shell-sidebar--open`).
-- **View errors:** `ViewErrorBoundary` keeps an error in one view from blanking the app. A refused action shows its reason in a `ui/Alert.jsx`, and on the Profile and Settings pages in a `ui/PageAlert.jsx`, which stays in view.
+- **Phone and desktop:** Every page has to work well on both, at 320 pixels and at 1280. Mobile layout styles live inside the `< 768px` media query in `shell.css` (`.shell-topbar`, `.shell-scrim`, `.shell-sidebar--open`), and an open briefing fills the screen (`.briefing`). Controls are at least `--aparture-target` high, and fields use `--aparture-text-field`, because an iPhone zooms into smaller ones.
+- **One look:** The app shows the skill's page in a frame, so both have the same colors, typefaces, and control sizes. The page is one file without imports, so `tests/unit/tokens.test.js` compares the two. Change both together.
+- **View errors:** `ViewErrorBoundary` keeps an error in one view from blanking the app. A refused action shows its reason in a `ui/Alert.jsx`, and on the Daily, Profile, and Settings pages in a `ui/PageAlert.jsx`, which stays in view.
 - **Colors:** Text that reports an error uses `--aparture-danger-text`, and a warning uses `--aparture-warning-text`, because these tokens keep a contrast of at least 4.5:1 in both themes. Accent-colored text uses `--aparture-accent-text`, because `--aparture-accent` is for fills and borders. The scrim behind the menu is `rgba(0,0,0,0.5)` in both themes. Keep UI text at `12px` or larger, dim secondary text with color tokens, and never lower the opacity of muted text.
 
 ## Recipes

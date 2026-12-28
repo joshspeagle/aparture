@@ -53,34 +53,11 @@ export default function CategoriesPicker({ value, onChange, disabled }) {
         {value.length > 0 ? (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--aparture-space-2)' }}>
             {value.map((category) => (
-              <span
-                key={category}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  padding: '4px 8px',
-                  background: 'color-mix(in srgb, var(--aparture-accent) 15%, transparent)',
-                  color: 'var(--aparture-accent-text)',
-                  borderRadius: '4px',
-                  fontFamily: 'var(--aparture-font-sans)',
-                  fontSize: 'var(--aparture-text-xs)',
-                  border: '1px solid color-mix(in srgb, var(--aparture-accent) 25%, transparent)',
-                }}
-              >
+              <span key={category} className="chip">
                 {category}
                 <button
                   type="button"
                   onClick={() => remove(category)}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: 'inherit',
-                    cursor: 'pointer',
-                    padding: 0,
-                    fontSize: 'inherit',
-                    lineHeight: 1,
-                  }}
                   disabled={disabled}
                   title={getCategoryDisplayName(category)}
                   aria-label={`Remove ${category}`}
@@ -137,7 +114,7 @@ export default function CategoriesPicker({ value, onChange, disabled }) {
               border: '1px solid var(--aparture-hairline)',
               borderRadius: '4px',
               boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
-              maxHeight: '384px',
+              maxHeight: 'min(384px, 60dvh)',
               overflowY: 'auto',
             }}
           >
@@ -163,7 +140,8 @@ export default function CategoriesPicker({ value, onChange, disabled }) {
                     }
                     style={{
                       flex: 1,
-                      padding: 'var(--aparture-space-3) var(--aparture-space-4)',
+                      minHeight: 'var(--aparture-target)',
+                      padding: 'var(--aparture-space-2) var(--aparture-space-3)',
                       textAlign: 'left',
                       background: 'none',
                       border: 'none',
@@ -222,7 +200,8 @@ export default function CategoriesPicker({ value, onChange, disabled }) {
                         }}
                         style={{
                           width: '100%',
-                          padding: 'var(--aparture-space-2) var(--aparture-space-8)',
+                          minHeight: 'var(--aparture-target)',
+                          padding: 'var(--aparture-space-2) var(--aparture-space-6)',
                           textAlign: 'left',
                           background: 'none',
                           border: 'none',

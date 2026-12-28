@@ -11,8 +11,10 @@ export const quietStyle = { ...textStyle, color: 'var(--aparture-mute)' };
 export const alertStyle = { ...textStyle, color: 'var(--aparture-danger-text)' };
 export const headingStyle = {
   ...textStyle,
+  fontFamily: 'var(--aparture-font-serif)',
   fontSize: 'var(--aparture-text-xl)',
-  fontWeight: 600,
+  fontWeight: 700,
+  lineHeight: 1.2,
 };
 export const cardStyle = { borderRadius: '8px', marginBottom: 'var(--aparture-space-6)' };
 /** For a button that reads as a link. */
