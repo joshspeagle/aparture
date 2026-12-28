@@ -38,7 +38,7 @@ export default function App() {
       />
       <main className="shell-main">
         <ViewErrorBoundary view={view}>
-          {view === 'daily' && <DailyView onOpenView={openView} />}
+          {view === 'daily' && <DailyView onOpenView={openView} theme={themeState.resolvedTheme} />}
           {view === 'profile' && <ProfileView />}
           {view === 'settings' && <SettingsView onLogout={logout} />}
         </ViewErrorBoundary>

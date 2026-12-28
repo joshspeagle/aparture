@@ -14,9 +14,9 @@ The upper part of the example briefing. [Open the whole page](/aparture/example-
 
 </Shot>
 
-1. **Opening:** The headline is the day's most useful finding. The text below it covers the other themes and names the one paper to read.
+1. **Opening:** The headline is the day's most useful finding. The text covers the other themes, and a box of its own names the one paper to read and leads to it.
 2. **About this run:** This line says what was missed or failed, such as a paper whose text could not be read. It is left out when there is nothing to say.
-3. **Contents:** This list shows the explained papers by theme, with their two grades. A page that explains only one or two papers has no such list.
+3. **Contents:** This list shows the explained papers by theme, with their two grades. On a wide screen it stays beside the text, marks where you are, and shows what you starred or skipped. On a phone, the bar at the bottom opens it from anywhere.
 4. **Themes:** Each theme introduces a problem and then explains the papers that address it.
 
 The page ends with these parts:
@@ -64,7 +64,7 @@ A script compares every quote with the text of its paper, and looks for the page
 
 ## React to papers {#react}
 
-The papers on the page have these buttons:
+The papers on the page have these buttons. On a phone or in a narrow window, a bar at the bottom also has **Star** and **Skip** for the paper in view, with **Back** and **Next** to move between papers.
 
 | Button              | What it means                                                                                                                                           |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -77,7 +77,7 @@ On a page from the skill, the other papers have **Read it in full**. It asks the
 
 Press a button again to take the reaction back. To remove a note, clear its text. A star replaces a skip of the same paper and removes its reason, and a skip replaces a star.
 
-**In the app,** click <span class="ui-action">Save</span> in the bar at the bottom. You can also write a comment on the whole briefing in the field above the page. **With the skill,** click <span class="ui-action">Copy for the chat</span> and paste the text into the chat. You can also say your reactions in your own words. When you are done, say "close this out". The skill saves what is left, proposes changes to your profile and rules for you to accept, and checks that the memory folder holds everything.
+Under **Your reactions**, near the end of the page, are the list of what you pressed and a field for a comment on the whole briefing. **In the app,** click <span class="ui-action">Save</span>. **With the skill,** click <span class="ui-action">Copy for the chat</span> and paste the text into the chat. On a page that Claude published, <span class="ui-action">Send to Claude</span> can do both steps. The bar and the contents have the same button, with the number of new reactions. Until you save or send them, reactions stay in the browser where you pressed them. You can also say your reactions in your own words. When you are done, say "close this out". The skill saves what is left, proposes changes to your profile and rules for you to accept, and checks that the memory folder holds everything.
 
 You can take back a star, or a skip with its reason, after you save it. A saved note, comment, or "Already knew it" stays in the memory folder.
 

@@ -2,6 +2,7 @@
 // The left sidebar: logo, the three pages, and the theme.
 
 import { useEffect, useRef } from 'react';
+import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../../hooks/useTheme.js';
 import Wordmark from './Wordmark.jsx';
 
@@ -13,41 +14,14 @@ const PAGES = [
 
 function NavEntry({ label, isActive, onClick }) {
   return (
-    <div
-      style={{
-        padding: '6px 10px',
-        borderRadius: '4px',
-        cursor: 'pointer',
-        fontFamily: 'var(--aparture-font-sans)',
-        fontSize: 'var(--aparture-text-sm)',
-        color: 'var(--aparture-ink)',
-        background: isActive ? 'var(--aparture-sidebar-active)' : 'transparent',
-        transition: 'background 100ms ease',
-        margin: '0 var(--aparture-space-2)',
-      }}
-      onClick={onClick}
-      onMouseEnter={(e) => {
-        if (!isActive) {
-          e.currentTarget.style.background = 'var(--aparture-hover)';
-        }
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.background = isActive
-          ? 'var(--aparture-sidebar-active)'
-          : 'transparent';
-      }}
-      role="button"
+    <button
+      type="button"
+      className="shell-nav-entry"
       aria-current={isActive ? 'page' : undefined}
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onClick();
-        }
-      }}
+      onClick={onClick}
     >
       {label}
-    </div>
+    </button>
   );
 }
 
@@ -56,9 +30,11 @@ const themeButtonStyle = (pressed) => ({
   color: pressed ? 'var(--aparture-ink)' : 'var(--aparture-mute)',
   border: 'none',
   cursor: 'pointer',
-  padding: '3px 8px',
-  fontSize: '14px',
-  lineHeight: 1,
+  minWidth: 'var(--aparture-target)',
+  minHeight: 'var(--aparture-target)',
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
 });
 
 function ThemeToggle({ themeState }) {
@@ -72,7 +48,7 @@ function ThemeToggle({ themeState }) {
         display: 'inline-flex',
         alignItems: 'center',
         border: '1px solid var(--aparture-hairline)',
-        borderRadius: '12px',
+        borderRadius: '4px',
         overflow: 'hidden',
       }}
     >
@@ -83,7 +59,7 @@ function ThemeToggle({ themeState }) {
         aria-pressed={isLight}
         style={themeButtonStyle(isLight)}
       >
-        {'\u2600'}
+        <Sun className="w-5 h-5" aria-hidden="true" />
       </button>
       <button
         type="button"
@@ -92,7 +68,7 @@ function ThemeToggle({ themeState }) {
         aria-pressed={!isLight}
         style={themeButtonStyle(!isLight)}
       >
-        {'\u263e'}
+        <Moon className="w-5 h-5" aria-hidden="true" />
       </button>
     </div>
   );

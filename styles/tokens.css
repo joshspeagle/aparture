@@ -1,9 +1,13 @@
-/* Aparture design tokens, a warm palette for every page of the app.
+/* Aparture design tokens, a warm palette for every page of the app. The page of a briefing
+ * (page/template.html of the skill) has the same colors, and tests/unit/tokens.test.js
+ * compares the two.
  *
  * The dark theme follows the system until useTheme sets data-theme on <html>.
  */
 
 :root {
+  color-scheme: light;
+
   /* Palette (light). --aparture-accent is for fills that carry white text and
    * for borders; --aparture-accent-text is for text on a surface.
    * --aparture-field-border outlines text boxes and selects, and keeps 3:1 on
@@ -11,7 +15,7 @@
   --aparture-bg: #fafaf7;
   --aparture-surface: #f4f1ea;
   --aparture-ink: #1a1a1a;
-  --aparture-mute: #67645e;
+  --aparture-mute: #625f59;
   --aparture-hairline: #d8d4ca;
   --aparture-field-border: #86827a;
   --aparture-accent: #b31b1b;
@@ -32,12 +36,18 @@
 
   /* pages/_app.js sets --font-sans. The quoted name serves where it did not run. */
   --aparture-font-sans: var(--font-sans, 'Inter'), system-ui, -apple-system, sans-serif;
+  --aparture-font-serif: var(--font-serif, 'Source Serif 4'), Georgia, 'Times New Roman', serif;
 
   /* Type scale */
   --aparture-text-xs: 14px;
   --aparture-text-sm: 15px;
   --aparture-text-base: 18px;
   --aparture-text-xl: 25px;
+  /* An iPhone zooms the page when a field with smaller text gets the focus. */
+  --aparture-text-field: 16px;
+
+  /* Controls are at least this high, so that a finger can press them. */
+  --aparture-target: 44px;
 
   /* Spacing */
   --aparture-space-1: 4px;
@@ -51,20 +61,21 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
+    color-scheme: dark;
     --aparture-bg: #141211;
     --aparture-surface: #1f1c1a;
     --aparture-ink: #e8e4dc;
-    --aparture-mute: #969188;
-    --aparture-hairline: #2e2a26;
-    --aparture-field-border: #736e67;
+    --aparture-mute: #a39d92;
+    --aparture-hairline: #37322c;
+    --aparture-field-border: #7d776f;
     --aparture-accent: #cf3a3a;
-    --aparture-accent-text: #e87070;
+    --aparture-accent-text: #ec6a62;
 
     /* App-chrome tokens (dark) */
     --aparture-sidebar-bg: #1f1c1a;
     --aparture-sidebar-active: #2a2520;
     --aparture-hover: #2a2520;
-    --aparture-focus-ring: #d94545;
+    --aparture-focus-ring: #ec6a62;
 
     /* Status text (dark) */
     --aparture-warning-text: #fbbf24;
@@ -80,10 +91,11 @@
  * because a user whose OS is in dark mode clicking "light" needs the
  * light tokens to override the media query's dark tokens. */
 [data-theme='light'] {
+  color-scheme: light;
   --aparture-bg: #fafaf7;
   --aparture-surface: #f4f1ea;
   --aparture-ink: #1a1a1a;
-  --aparture-mute: #67645e;
+  --aparture-mute: #625f59;
   --aparture-hairline: #d8d4ca;
   --aparture-field-border: #86827a;
   --aparture-accent: #b31b1b;
@@ -98,18 +110,19 @@
 }
 
 [data-theme='dark'] {
+  color-scheme: dark;
   --aparture-bg: #141211;
   --aparture-surface: #1f1c1a;
   --aparture-ink: #e8e4dc;
-  --aparture-mute: #969188;
-  --aparture-hairline: #2e2a26;
-  --aparture-field-border: #736e67;
+  --aparture-mute: #a39d92;
+  --aparture-hairline: #37322c;
+  --aparture-field-border: #7d776f;
   --aparture-accent: #cf3a3a;
-  --aparture-accent-text: #e87070;
+  --aparture-accent-text: #ec6a62;
   --aparture-sidebar-bg: #1f1c1a;
   --aparture-sidebar-active: #2a2520;
   --aparture-hover: #2a2520;
-  --aparture-focus-ring: #d94545;
+  --aparture-focus-ring: #ec6a62;
   --aparture-warning-text: #fbbf24;
   --aparture-danger-text: #f87171;
   /* Type scale (theme-invariant) */

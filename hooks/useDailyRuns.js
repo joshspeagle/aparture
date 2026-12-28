@@ -105,19 +105,27 @@ export function useRunView(view, kind, name) {
  *
  * @param {(query: object) => Promise<object>} view  from `useDailyRuns`
  * @param {any} version  loads the list again when it changes
+ * @returns {{briefings: object[] | null, error: string | null}}  null until the list has loaded
  */
 export function useBriefings(view, version) {
-  const [found, setFound] = useState({ briefings: [], error: null });
+  const [found, setFound] = useState({ briefings: null, error: null });
+  const [retries, setRetries] = useState(0);
   useEffect(() => {
     if (version === null) return undefined;
     let isOver = false;
+    let timer;
     view({ view: 'briefings' }).then(
       ({ briefings }) => !isOver && setFound({ briefings, error: null }),
-      (err) => !isOver && setFound((old) => ({ ...old, error: err.message }))
+      (err) => {
+        if (isOver) return;
+        setFound((old) => ({ ...old, error: err.message }));
+        timer = setTimeout(() => setRetries((n) => n + 1), POLL_MS);
+      }
     );
     return () => {
       isOver = true;
+      clearTimeout(timer);
     };
-  }, [view, version]);
+  }, [view, version, retries]);
   return found;
 }

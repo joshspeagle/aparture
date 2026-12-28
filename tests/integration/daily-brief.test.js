@@ -254,7 +254,7 @@ describe('aparture brief', () => {
     document.querySelector('[data-say="accept"]').click();
     const said = await saveFromPage(
       path.join(dir, 'memory'),
-      document.querySelector('#text').value
+      document.querySelector('#ap-text').value
     );
     expect(said).toMatchObject({ added: 1, unread: [], edit: 'Changed your rules.' });
     expect(readText('memory/learned.md')).toContain('## Selection\n- No simulations\n');

@@ -26,6 +26,7 @@ export default function Button({
     opacity: disabled ? 0.5 : 1,
     transition: 'all 150ms ease',
     padding: '8px 16px',
+    minHeight: 'var(--aparture-target)',
     lineHeight: 1.4,
     display: 'inline-flex',
     alignItems: 'center',

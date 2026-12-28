@@ -23,7 +23,7 @@ Skip a figure that would only repeat a number from the text, and any chart of th
 - **Values come from the paper** or are computed from its formula. Check a few of them by hand.
 - **Keep a control inside the range where the formula holds,** and start it where the point is visible.
 - **The method in question gets the strongest color.** Baselines are `var(--mute)`. Label lines and points directly.
-- **It has to read at 360 pixels wide, in light and dark.** Use the page's colors: `var(--ink)`, `var(--mute)`, `var(--line)`, `var(--surface)`, and for data `var(--c1)`, `var(--c2)`, `var(--c3)` in that order. Text is 14 pixels or larger.
+- **It has to read at 360 pixels wide and at 660, in light and dark.** Use the page's colors: `var(--ink)`, `var(--mute)`, `var(--line)`, `var(--surface)`, and for data `var(--c1)`, `var(--c2)`, `var(--c3)` in that order. Text is 14 pixels or larger.
 - **Nothing is loaded from other sites.** `build` refuses their addresses. Inline SVG, HTML, CSS and a short script are enough.
 - **Nothing moves by itself.** Every control has a label, and a slider gets `aria-valuetext` when its number has no meaning alone.
 
@@ -78,7 +78,7 @@ List it in `briefing.json`, and put `[[v-shrink]]` in a paragraph of its own whe
 "visuals": [{ "id": "v-shrink", "title": "Noisy measurements are pulled toward the prior", "note": "The dot is the posterior mean for a normal prior with unit variance, computed from the standard formula." }]
 ```
 
-Keep a script inside its own element, in braces, with names that start with the figure's id.
+Keep a script inside its own element, in braces. Its names, and every `id` and `class` in the figure, start with the figure's id, because the page has names of its own.
 
 ## Figures from the paper
 

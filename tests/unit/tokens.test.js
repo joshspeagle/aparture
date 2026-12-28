@@ -17,6 +17,12 @@ const TOKENS = [
 ];
 
 describe('design tokens are defined in all four theme blocks', () => {
+  // Without it, the browser draws checkboxes, menus and scrollbars light in the dark theme.
+  it('sets the color scheme of each block', () => {
+    const schemes = [...css.matchAll(/color-scheme: (\w+);/g)].map(([, scheme]) => scheme);
+    expect(schemes).toEqual(['light', 'dark', 'light', 'dark']);
+  });
+
   it.each(TOKENS)('%s defined exactly 4 times (once per block)', (token) => {
     const count = (css.match(new RegExp(`${token}\\s*:`, 'g')) || []).length;
     expect(count).toBe(4);
@@ -39,14 +45,16 @@ function contrast(a, b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-const tokensAfter = (selector, from = 0) => {
-  const block = css.slice(css.indexOf(`${selector} {`, from)).split('}')[0];
-  return Object.fromEntries(
-    [...block.matchAll(/--aparture-([\w-]+): (#\w{6});/g)].map(([, name, hex]) => [
+const colorsOf = (block) =>
+  Object.fromEntries(
+    [...block.matchAll(/--(?:aparture-)?([\w-]+): (#\w{6});/g)].map(([, name, hex]) => [
       name,
       parse(hex),
     ])
   );
+const tokensAfter = (selector, from = 0) => {
+  const block = css.slice(css.indexOf(`${selector} {`, from)).split('}')[0];
+  return colorsOf(block);
 };
 const THEMES = {
   light: tokensAfter("[data-theme='light']"),
@@ -106,5 +114,67 @@ describe('contrast (WCAG AA)', () => {
     );
     const globals = readFileSync(resolve(here, '../../styles/globals.css'), 'utf8');
     expect(globals).toMatch(/::placeholder {\s*color: var\(--aparture-mute\);/);
+  });
+});
+
+// The app shows the skill's page of a briefing in a frame, so a color that differs would show.
+describe('the page of a briefing', () => {
+  const page = readFileSync(
+    resolve(here, '../../.claude/skills/aparture/page/template.html'),
+    'utf8'
+  );
+  const SAME = {
+    bg: 'bg',
+    surface: 'surface',
+    ink: 'ink',
+    mute: 'mute',
+    line: 'hairline',
+    field: 'field-border',
+    accent: 'accent-text',
+    fill: 'accent',
+  };
+  const blockAfter = (start) => page.slice(page.indexOf(start)).split('}')[0];
+  const light = colorsOf(blockAfter(':root {'));
+  const dark = colorsOf(blockAfter(":root[data-theme='dark']"));
+
+  it('has the colors of the app in both themes', () => {
+    expect(colorsOf(blockAfter('@media (prefers-color-scheme: dark)'))).toEqual(dark);
+    for (const [theme, colors] of Object.entries({ light, dark })) {
+      for (const [name, token] of Object.entries(SAME)) {
+        expect(colors[name], `${name} in ${theme}`).toEqual(THEMES[theme][token]);
+      }
+    }
+  });
+
+  it('has the typefaces of the app', () => {
+    for (const [name, face] of [
+      ['sans', 'Inter'],
+      ['serif', 'Source Serif 4'],
+    ]) {
+      expect(page).toMatch(new RegExp(`--${name}: '?${face}'?,`));
+      expect(css).toMatch(
+        new RegExp(`--aparture-font-${name}: var\\(--font-${name}, '${face}'\\)`)
+      );
+    }
+  });
+
+  it('has controls of the same height, and fields that do not make a phone zoom', () => {
+    const tokenOf = (name) => css.match(new RegExp(`--aparture-${name}: (\\d+)px;`))[1];
+    expect(page).toContain(`.act { min-height: ${tokenOf('target')}px;`);
+    expect(page).toContain(`font-size: max(${tokenOf('text-field')}px, 1rem)`);
+    expect(Number(tokenOf('target'))).toBeGreaterThanOrEqual(44);
+    expect(Number(tokenOf('text-field'))).toBeGreaterThanOrEqual(16);
+  });
+
+  it.each(Object.entries({ light, dark }))('keeps its contrast in the %s theme', (_, colors) => {
+    const white = parse('#ffffff');
+    for (const ground of [colors.bg, colors.surface]) {
+      for (const text of ['ink', 'mute', 'accent']) {
+        expect(contrast(colors[text], ground), text).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(contrast(colors.field, ground)).toBeGreaterThanOrEqual(3);
+    }
+    expect(contrast(white, colors.fill)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(white, colors.lead)).toBeGreaterThanOrEqual(4.5);
   });
 });

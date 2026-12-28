@@ -1,11 +1,13 @@
 import Head from 'next/head';
-import { Inter } from 'next/font/google';
+import { Inter, Source_Serif_4 } from 'next/font/google';
 import '../styles/globals.css';
 
 const inter = Inter({
   subsets: ['latin'],
   weight: ['400', '500', '600', '700'],
 });
+
+const serif = Source_Serif_4({ subsets: ['latin'], axes: ['opsz'] });
 
 export default function App({ Component, pageProps }) {
   return (
@@ -19,9 +21,9 @@ export default function App({ Component, pageProps }) {
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
       </Head>
       {/* next/font registers a hashed family name, so 'Inter' in tokens.css would
-          never match it. The name goes on :root, because the token that uses it is
+          never match it. The names go on :root, because the tokens that use them are
           declared there. */}
-      <style>{`:root { --font-sans: ${inter.style.fontFamily}; }`}</style>
+      <style>{`:root { --font-sans: ${inter.style.fontFamily}; --font-serif: ${serif.style.fontFamily}; }`}</style>
       <Component {...pageProps} />
     </>
   );

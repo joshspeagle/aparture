@@ -175,6 +175,36 @@ describe('DailyView', () => {
     expect(names).toEqual(['2026-12-28', '2026-12-26', '2026-12-25']);
   });
 
+  it('lists the newest briefings, and all of them on request', async () => {
+    briefings = Array.from({ length: 9 }, (_, i) => ({ ...BRIEFING, run: `2026-12-1${9 - i}` }));
+    await show();
+    expect(await screen.findAllByRole('listitem')).toHaveLength(6);
+    await press('Show all 9 briefings');
+    expect(screen.getAllByRole('listitem')).toHaveLength(9);
+  });
+
+  it('brings the progress of a new run into view once it is there', async () => {
+    briefings = [BRIEFING];
+    const seen = [];
+    window.HTMLElement.prototype.scrollIntoView = function () {
+      seen.push(this.textContent);
+    };
+    try {
+      await show();
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Start a run' })).toBeEnabled()
+      );
+      runs = [{ name: '2026-12-24', state: 'running', lines: [] }];
+      await press('Start a run');
+      await waitFor(() => expect(seen).toHaveLength(1));
+      expect(seen[0]).toContain('The run of 2026-12-24 is running.');
+      await press('Stop');
+      expect(seen).toHaveLength(1);
+    } finally {
+      delete window.HTMLElement.prototype.scrollIntoView;
+    }
+  });
+
   it('says so when a page cannot save reactions here', async () => {
     const frame = await openBriefing();
     vi.useFakeTimers();
@@ -205,7 +235,7 @@ describe('DailyView', () => {
     say({ aparture: 'reactions', text: 'star 1' });
     await waitFor(() =>
       expect(told).toHaveBeenLastCalledWith(
-        { aparture: 'app', saved: true, words: 'Saved 2.' },
+        { aparture: 'app', saved: true, done: true, words: 'Saved 2.' },
         '*'
       )
     );
@@ -214,7 +244,7 @@ describe('DailyView', () => {
     say({ aparture: 'reactions', text: 'accept the profile edit' });
     await waitFor(() =>
       expect(told).toHaveBeenLastCalledWith(
-        { aparture: 'app', saved: true, words: 'Changed your profile. Saved 2.' },
+        { aparture: 'app', saved: true, done: false, words: 'Changed your profile. Saved 2.' },
         '*'
       )
     );
@@ -222,14 +252,18 @@ describe('DailyView', () => {
     say({ aparture: 'reactions', text: 'star 1' });
     await waitFor(() =>
       expect(told).toHaveBeenLastCalledWith(
-        { aparture: 'app', saved: false, words: 'Not saved.' },
+        { aparture: 'app', saved: false, done: false, words: 'Not saved.' },
         '*'
       )
     );
   });
 
-  it('saves a comment on the whole briefing, and keeps its text when that fails', async () => {
-    await openBriefing();
+  it('has its own comment field for a page from an older template, and keeps the text when saving fails', async () => {
+    const { contentWindow: source } = await openBriefing();
+    const say = (data) => fireEvent(window, new window.MessageEvent('message', { data, source }));
+    say({ aparture: 'page', comment: true });
+    expect(screen.queryByLabelText('Comment on this briefing')).toBeNull();
+    say({ aparture: 'page' });
     const input = screen.getByLabelText('Comment on this briefing');
     refusal = 'No such run.';
     await userEvent.type(input, ' Shorter,  please ');
@@ -245,11 +279,25 @@ describe('DailyView', () => {
     );
   });
 
+  it('gives the page the theme of the app, and tells it when that changes', async () => {
+    briefings = [BRIEFING];
+    const { rerender } = render(<DailyView theme="dark" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Streams are wider' }));
+    const page = (await screen.findByTitle('Briefing of 2026-12-23')).contentWindow;
+    const told = vi.spyOn(page, 'postMessage').mockImplementation(() => {});
+    const data = { aparture: 'page' };
+    fireEvent(window, new window.MessageEvent('message', { data, source: page }));
+    expect(told).toHaveBeenLastCalledWith({ aparture: 'app', state: null, theme: 'dark' }, '*');
+    rerender(<DailyView theme="light" />);
+    expect(told).toHaveBeenLastCalledWith({ aparture: 'app', theme: 'light' }, '*');
+  });
+
   it('shows the podcast of the briefing, and keeps the page as it was', async () => {
     const frame = await openBriefing();
     await press('Podcast');
     expect(await screen.findByRole('heading', { name: 'Podcast' })).toBeVisible();
     expect(frame).not.toBeVisible();
+    expect(frame.style.display).toBe(''); // Without a box, Chrome scrolls the page to its top.
     await press('Podcast');
     expect(screen.queryByRole('heading', { name: 'Podcast' })).toBeNull();
     expect(screen.getByTitle('Briefing of 2026-12-23')).toBe(frame);

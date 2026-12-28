@@ -31,7 +31,7 @@ def messages(state, *later):
         let S = {{}};
         const send = (next) => {{
             S = {{ ...next, sent: S.sent }};
-            const sent = message(); markSent(); return sent;
+            const sent = message(); markSent(S, words()); return sent;
         }};
         {code}
         console.log(JSON.stringify({json.dumps([state, *later])}.map(send)));

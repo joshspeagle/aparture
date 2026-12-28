@@ -13,8 +13,10 @@
 }
 
 .shell {
+  --topbar-height: 52px;
   display: flex;
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--aparture-bg);
   color: var(--aparture-ink);
   font-family: var(--aparture-font-sans);
@@ -28,9 +30,32 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
   position: sticky;
   top: 0;
   overflow-y: auto;
+}
+
+.shell-nav-entry {
+  display: block;
+  min-height: var(--aparture-target);
+  margin: 0 var(--aparture-space-2) 2px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--aparture-ink);
+  font: 500 var(--aparture-text-sm) / 1.4 var(--aparture-font-sans);
+  text-align: left;
+}
+
+.shell-nav-entry:hover {
+  background: var(--aparture-hover);
+}
+
+.shell-nav-entry[aria-current] {
+  background: var(--aparture-sidebar-active);
+  font-weight: 600;
 }
 
 .shell-main {
@@ -38,6 +63,7 @@
   min-width: 0;
   overflow-y: auto;
   height: 100vh;
+  height: 100dvh;
 }
 
 .briefing-surface {
@@ -53,8 +79,159 @@
   padding: var(--aparture-space-8) var(--aparture-space-6);
 }
 
-/* Mobile top bar + scrim — display: none on desktop so the ≥768px layout
- * is pixel-identical to the pre-drawer shell. */
+/* The page of a briefing fills the view, under one row of buttons. */
+.briefing {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+}
+
+.briefing-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--aparture-space-2);
+  padding: 6px var(--aparture-space-4);
+  border-bottom: 1px solid var(--aparture-hairline);
+}
+
+.briefing-bar button {
+  white-space: nowrap;
+}
+
+.briefing > [role='alert'],
+.briefing > [role='status'] {
+  padding: var(--aparture-space-2) var(--aparture-space-4);
+}
+
+/* The podcast opens in the place of the page, which keeps its size meanwhile. */
+.briefing-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.briefing-view > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.briefing-frame {
+  border: 0;
+}
+
+.briefing-podcast {
+  overflow-y: auto;
+  padding: 0 var(--aparture-space-4) var(--aparture-space-6);
+}
+
+.briefing-podcast > * {
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+/* The briefings come first, and starting a run stands beside them where there is room. */
+.daily-start {
+  margin-bottom: var(--aparture-space-6);
+}
+
+.daily-runs,
+.daily-start {
+  scroll-margin-top: var(--aparture-space-4);
+}
+
+.daily-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--aparture-space-3);
+  min-height: var(--aparture-target);
+  margin-bottom: var(--aparture-space-3);
+}
+
+.daily-top h2 {
+  color: var(--aparture-mute);
+  font: 600 var(--aparture-text-sm) / 1.4 var(--aparture-font-sans);
+}
+
+.daily-list {
+  margin: 0 0 var(--aparture-space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.daily-list button {
+  display: block;
+  width: 100%;
+  min-height: var(--aparture-target);
+  padding: 14px 0;
+  border: 0;
+  border-top: 1px solid var(--aparture-hairline);
+  background: none;
+  color: var(--aparture-ink);
+  font: 600 var(--aparture-text-base) / 1.35 var(--aparture-font-serif);
+  text-align: left;
+}
+
+.daily-list li:first-child button {
+  padding-top: 4px;
+  border-top: 0;
+  font-size: clamp(25px, 4vw, 32px);
+  font-weight: 700;
+  line-height: 1.18;
+}
+
+.daily-list button:hover .daily-headline {
+  text-decoration: underline;
+  text-decoration-color: var(--aparture-accent);
+  text-underline-offset: 3px;
+}
+
+.daily-facts {
+  display: block;
+  margin-top: 6px;
+  color: var(--aparture-mute);
+  font: 400 var(--aparture-text-xs) / 1.5 var(--aparture-font-sans);
+}
+
+@media (min-width: 1100px) {
+  .daily-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: var(--aparture-space-12);
+    align-items: start;
+  }
+
+  /* The card for a new briefing already stands beside the list. */
+  .daily-new {
+    display: none;
+  }
+}
+
+/* A chosen arXiv category, with a button that takes it out */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding-left: 12px;
+  border: 1px solid color-mix(in srgb, var(--aparture-accent) 25%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--aparture-accent) 15%, transparent);
+  color: var(--aparture-accent-text);
+  font: 500 var(--aparture-text-xs) / 1 var(--aparture-font-sans);
+  white-space: nowrap;
+}
+
+.chip button {
+  min-width: var(--aparture-target);
+  min-height: var(--aparture-target);
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 18px;
+}
+
 .page-alert {
   position: sticky;
   top: 0;
@@ -63,6 +240,7 @@
   background: var(--aparture-bg);
 }
 
+/* The top bar and the scrim are for phones. The media query below shows them. */
 .shell-topbar {
   display: none;
 }
@@ -88,7 +266,7 @@
     position: sticky;
     top: 0;
     z-index: 30;
-    min-height: 48px;
+    min-height: var(--topbar-height);
     background: var(--aparture-sidebar-bg);
     border-bottom: 1px solid var(--aparture-hairline);
     padding: var(--aparture-space-1) var(--aparture-space-2);
@@ -98,8 +276,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 40px;
-    min-height: 40px;
+    min-width: var(--aparture-target);
+    min-height: var(--aparture-target);
     background: transparent;
     border: none;
     border-radius: 4px;
@@ -112,8 +290,6 @@
     position: fixed;
     top: 0;
     left: 0;
-    height: 100vh;
-    height: 100dvh;
     z-index: 50;
     transform: translateX(-100%);
     /* Keeps the closed drawer away from Tab and screen readers. The delay
@@ -148,13 +324,28 @@
     overflow-y: visible;
   }
 
+  /* Below the top bar, which stays in place. */
+  .daily-runs,
+  .daily-start {
+    scroll-margin-top: calc(var(--topbar-height) + var(--aparture-space-4));
+  }
+
+  /* An open briefing takes the whole screen, and "All briefings" leads back. */
+  .shell:has(.briefing) .shell-topbar {
+    display: none;
+  }
+
+  .briefing-bar {
+    padding: 4px var(--aparture-space-2);
+  }
+
   .briefing-surface {
     padding: var(--aparture-space-8) var(--aparture-space-4);
   }
 
   /* Below the top bar, which sticks to the same edge. */
   .page-alert {
-    top: 48px;
+    top: var(--topbar-height);
   }
 
   .config-surface {

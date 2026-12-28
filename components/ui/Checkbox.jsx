@@ -21,7 +21,8 @@ export default function Checkbox({
   const labelStyle = {
     display: 'inline-flex',
     alignItems: description ? 'flex-start' : 'center',
-    gap: '8px',
+    gap: '10px',
+    minHeight: 'var(--aparture-target)',
     fontFamily: 'var(--aparture-font-sans)',
     fontSize: 'var(--aparture-text-sm)',
     color: disabled ? 'var(--aparture-mute)' : 'var(--aparture-ink)',
@@ -31,8 +32,8 @@ export default function Checkbox({
 
   const inputStyle = {
     accentColor: 'var(--aparture-accent)',
-    width: '16px',
-    height: '16px',
+    width: '20px',
+    height: '20px',
     margin: 0,
     marginTop: description ? '2px' : 0,
     flexShrink: description ? 0 : undefined,
