@@ -99,10 +99,12 @@ describe('ingest.harvest over OAI', () => {
   });
 
   it('sorts papers by published descending', async () => {
-    const harvestOaiImpl = vi.fn().mockResolvedValueOnce([
-      { ...examplePaper('A', 'cs.AI'), published: '2026-04-28T00:00:00Z' },
-      { ...examplePaper('B', 'cs.AI'), published: '2026-04-29T00:00:00Z' },
-    ]);
+    const harvestOaiImpl = vi
+      .fn()
+      .mockResolvedValueOnce([
+        announcedPaper('A', 'cs.AI', '2026-04-27', '2026-04-29'),
+        announcedPaper('B', 'cs.AI', '2026-04-28', '2026-04-29'),
+      ]);
     const { papers } = await harvest(windowOf('cs.AI'), deps({ harvestOaiImpl }));
     expect(papers.map((p) => p.id)).toEqual(['B', 'A']);
   });

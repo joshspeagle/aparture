@@ -161,7 +161,7 @@ def make_memory(tmp, categories=("astro-ph.GA",), covered=None, screened=(), tem
     return m
 
 
-def run_fetch(tmp_path, monkeypatch, pages, latest=False, **mem):
+def run_fetch(tmp_path, monkeypatch, pages, latest=False, at=(25, 12), **mem):
     nb = make_memory(tmp_path, **mem)
     f = Fake(pages)
     monkeypatch.setattr(ap, "Client", lambda: f)
@@ -169,7 +169,7 @@ def run_fetch(tmp_path, monkeypatch, pages, latest=False, **mem):
     class D(ap.datetime):
         @classmethod
         def now(cls, tz=None):
-            return cls(2026, 12, 25, 12, tzinfo=tz)
+            return cls(2026, 12, *at, tzinfo=tz)
 
     monkeypatch.setattr(ap, "datetime", D)
     ap.fetch(types.SimpleNamespace(run=tmp_path / "run", memory=nb, latest=latest, again=None))
@@ -212,6 +212,47 @@ def test_fetch_latest_after_a_long_gap_asks_for_days_not_months(tmp_path, monkey
 def test_fetch_nothing(tmp_path, monkeypatch, capsys):
     run_fetch(tmp_path, monkeypatch, [oai(*DAY)], covered="2026-12-25")
     assert "nothing to screen" in capsys.readouterr().out and not (tmp_path / "run").exists()
+
+
+@pytest.mark.parametrize("latest", [False, True])
+def test_fetch_leaves_out_an_announcement_that_still_arrives(tmp_path, monkeypatch, capsys, latest):
+    run_fetch(tmp_path, monkeypatch, [oai(*DAY)], latest=latest, at=(25, 5, 59), covered="2026-12-23")
+    day = ap.load_json(tmp_path / "run/papers/01.json")
+    assert day["through"] == "2026-12-24" and "2612.39900" not in ids(day["papers"])
+    assert "2026-12-25 are left for the next run" in capsys.readouterr().out
+
+
+def test_fetch_makes_no_run_from_an_incomplete_announcement_alone(tmp_path, monkeypatch, capsys):
+    run_fetch(tmp_path, monkeypatch, [oai(*DAY)], at=(25, 1), covered="2026-12-24")
+    out = capsys.readouterr().out
+    assert "are left for the next run" in out and "nothing to screen" in out
+    assert not (tmp_path / "run").exists()
+
+
+def test_fetch_takes_the_announcement_once_it_is_complete(tmp_path, monkeypatch, capsys):
+    run_fetch(tmp_path, monkeypatch, [oai(*DAY)], at=(25, 6), covered="2026-12-24")
+    assert ids(ap.load_json(tmp_path / "run/papers/01.json")["papers"]) == ["2612.39900"]
+    assert "left for the next run" not in capsys.readouterr().out
+
+
+def test_fetch_keeps_an_earlier_paper_revised_while_the_new_announcement_arrives(tmp_path, monkeypatch):
+    """The next run would take it for an old paper, because it has two versions."""
+    revised = rec("2612.37800", "2026-12-25", "Tue, 22 Dec 2026 20:00:00 GMT", versions=2)
+    run_fetch(tmp_path, monkeypatch, [oai(*DAY, revised)], at=(25, 2), covered="2026-12-23")
+    day = ap.load_json(tmp_path / "run/papers/01.json")
+    assert "2612.37800" in ids(day["papers"]) and "2612.39900" not in ids(day["papers"])
+    assert (day["from"], day["through"]) == ("2026-12-24", "2026-12-24")
+
+
+def test_fetch_takes_nothing_from_an_announcement_that_begins_meanwhile(tmp_path, monkeypatch, capsys):
+    run_fetch(tmp_path, monkeypatch, [oai(*DAY)], at=(24, 23, 59), covered="2026-12-23")
+    day = ap.load_json(tmp_path / "run/papers/01.json")
+    assert day["through"] == "2026-12-24" and "2612.39900" not in ids(day["papers"])
+
+
+def test_fetch_completes_a_date_that_an_earlier_run_covered_too_soon(tmp_path, monkeypatch):
+    run_fetch(tmp_path, monkeypatch, [oai(*DAY)], at=(25, 2), covered="2026-12-25", screened=["2612.37900"])
+    assert ids(ap.load_json(tmp_path / "run/papers/01.json")["papers"]) == ["2612.39900"]
 
 
 HTML = (

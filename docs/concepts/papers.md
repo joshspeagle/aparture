@@ -11,6 +11,8 @@ arXiv announces papers on Sunday to Thursday evenings, US Eastern Time. Each ann
 - **On a first run,** the newest announcement is covered.
 - **With <span class="ui-action">Cover the newest announcement alone</span>,** or `--latest` on the command line, the announcements in between are left out for good, and the page says which.
 
+arXiv adds the papers of an announcement to its lists over some hours. It [names about 22:30 Eastern Time](https://info.arxiv.org/help/oa/index.html) for this, but papers can still come after that. A run that starts before 06:00 UTC leaves the announcement of that evening for the next run, and says so.
+
 A briefing shows the dates of its announcements in UTC, one day after the evening on which arXiv sends them. One announcement holds papers from at least two submission dates, so Aparture selects papers by announcement.
 
 ## New papers and revisions {#revisions}

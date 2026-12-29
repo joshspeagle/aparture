@@ -34,6 +34,8 @@ Any scheduler can start `brief`, as long as it starts in the repository's folder
 0 7 * * 1-5 cd /path/to/aparture && /path/to/node bin/aparture.mjs brief
 ```
 
+Choose a time after 06:00 UTC. An earlier run [leaves out](/concepts/papers) the newest announcement, because arXiv may still be adding its papers.
+
 In the Windows Task Scheduler, set the program to the full path of `node.exe`, the arguments to `bin/aparture.mjs brief`, and **Start in** to the repository's folder. If you installed Node.js with `fnm`, set the program to `fnm` and the arguments to `exec --using=22 node bin/aparture.mjs brief`. The app does not have to be open.
 
 A second run on the same day finds the day finished and ends without a call.

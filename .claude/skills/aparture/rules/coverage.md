@@ -9,6 +9,8 @@ A run covers every arXiv announcement since the last run's `coveredThrough` date
 - `RUN/papers/01.json`: every new paper, with its abstract
 - `RUN/groups/01.md` and so on: about 40 abstracts each, in random order
 
+arXiv adds the records of an announcement over some hours of the evening, in steps. Before 06:00 UTC, `fetch` leaves the announcement of that date for the next run, and says so. Pass that on to the reader.
+
 When it finds no new papers, as at weekends and on holidays, say so in one line and stop.
 
 It waits between requests, because arXiv asks for one request every three seconds. If it reports more than three announcements, ask the reader whether to cover all of them or the newest one. For the newest, run it again with `--latest`.
@@ -17,9 +19,9 @@ It waits between requests, because arXiv asks for one request every three second
 
 Use this when the script reports that it cannot reach arXiv.
 
-1. For each category and each announcement date since the last `coveredThrough`, or for the newest date on a first run, open `https://arxiv.org/catchup/CATEGORY/YYYY-MM-DD?abs=True`. The page shows full abstracts. It has no entries on days without an announcement.
+1. For each category and each announcement date since the last `coveredThrough`, or for the newest date on a first run, open `https://arxiv.org/catchup/CATEGORY/YYYY-MM-DD?abs=True`. The page shows full abstracts. It has no entries on days without an announcement. Before 06:00 UTC, leave out the page of the current UTC date, because the announcement can be incomplete.
 2. Check that the heading shows the date you asked for. Read "New submissions" and "Cross submissions" to the end, in several parts if the page is long. Stop at the heading "Replacement submissions".
-3. Compare the number of papers you read with the number that each section heading states. They have to agree.
+3. Compare the number of papers you read with the number that each section heading states. They have to agree. arXiv can also serve a stored copy of the page that is hours old, and its numbers agree too. When a category that has papers on most days shows none or far fewer on the newest date, and arXiv has no holiday, treat it as a page that you could not read.
 4. Grade the papers by `rules/grading.md`: provisional grades while you read, then one pass over the whole page to settle them.
 5. Write one file per page, `RUN/papers/01.json` and so on, and its grades in `RUN/grades/` under the same name. Leave out the papers that `python3 scripts/memory.py seen MEMORY` lists, because an earlier run screened them. Write a file with an empty `papers` list for a page without entries, and no file for a page that you could not read. Helpers can take one page each, one after the other. The script joins the files, and a paper that two pages list keeps its higher grade.
 

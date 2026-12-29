@@ -41,6 +41,30 @@ describe('buildHarvestWindow', () => {
     });
   });
 
+  it.each([
+    ['2026-10-16T00:00:00Z', null, '2026-10-15'],
+    ['2026-10-16T05:59:59Z', '2026-10-15', '2026-10-15'],
+    ['2026-10-16T06:00:00Z', '2026-10-15', '2026-10-16'],
+    // An earlier run has covered the date, or there is no announcement on it.
+    ['2026-10-16T01:00:00Z', '2026-10-16', '2026-10-16'],
+    ['2026-10-17T01:00:00Z', '2026-10-16', '2026-10-17'],
+  ])('at %s with %s covered, it reaches %s', (time, coveredThrough, today) => {
+    const window = buildHarvestWindow({
+      categories: ['stat.ML'],
+      now: new Date(time),
+      coveredThrough,
+    });
+    expect(window).toMatchObject({ until: null, today });
+  });
+
+  it('takes the whole day of an earlier time, whose announcement is complete by now', () => {
+    const window = windowFor({
+      now: new Date('2026-10-14'),
+      clock: new Date('2026-10-16T01:00:00Z'),
+    });
+    expect(window.today).toBe('2026-10-14');
+  });
+
   it('drops blank categories', () => {
     const { selectedSubcategories } = buildHarvestWindow({ categories: ['cs.LG', ' '], now });
     expect(selectedSubcategories).toEqual(['cs.LG']);

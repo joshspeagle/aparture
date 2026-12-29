@@ -135,7 +135,7 @@ describe('announcement coverage', () => {
 
   for (const [when, hour] of [
     ['morning', 'T12:00:00Z'],
-    ['late-evening', 'T04:00:00Z'],
+    ['night', 'T06:00:00Z'],
   ]) {
     it(`shows every announced paper to a weekday ${when} reader`, async () => {
       const reader = createReader({ papers });
@@ -164,6 +164,63 @@ describe('announcement coverage', () => {
     ]);
   });
 
+  for (const source of ['oai', 'atom']) {
+    it(`leaves an announcement that still arrives for the next run (${source})`, async () => {
+      // On Monday evening, 100 papers of the batch are there at 01:10 UTC, and the rest later.
+      const batch = papers.filter((p) => p.announced === '2026-11-10');
+      const slow = papers.map((p) =>
+        batch.indexOf(p) < 100 ? p : { ...p, announcedAt: p.announcedAt + 2 * HOUR }
+      );
+      const reader = createReader({ papers: slow, source });
+      await reader.run('2026-11-09T12:00:00Z');
+
+      const evening = await reader.run('2026-11-10T01:10:00Z');
+      expect(evening.kept).toEqual([]);
+      expect(evening.waiting).toBe('2026-11-10');
+
+      const morning = await reader.run('2026-11-10T12:00:00Z');
+      expect(morning.kept.map((p) => p.id).sort()).toEqual(batch.map((p) => p.id).sort());
+    });
+  }
+
+  it('completes a date that an earlier run covered too soon', async () => {
+    const memory = { seen: {}, covered: '2026-11-10' };
+    const reader = createReader({ papers, memory });
+    const { kept, waiting } = await reader.run('2026-11-10T01:10:00Z');
+    expect(waiting).toBeNull();
+    expect(kept.length).toBeGreaterThan(0);
+  });
+
+  it('keeps an earlier paper that was revised while the new announcement arrives', async () => {
+    const paper = papers.find((p) => p.announced === '2026-11-20');
+    const editedAt = Date.parse('2026-12-04T01:30:00Z');
+    const edited = papers.map((p) => (p === paper ? { ...p, editedAt, revised: true } : p));
+    const memory = { seen: {}, covered: '2026-11-19' };
+    const reader = createReader({ papers: edited, memory });
+    const { kept, coverage } = await reader.run('2026-12-04T02:00:00Z');
+    expect(kept.map((p) => p.id)).toContain(paper.id);
+    expect(coverage.through).toBe('2026-12-03');
+  });
+
+  it('takes nothing from an announcement that begins during the harvest', async () => {
+    // In summer, the first records come at 00:00 UTC.
+    const early = papers.map((p) => ({ ...p, announcedAt: p.announcedAt - HOUR - 60e3 }));
+    const reader = createReader({ papers: early });
+    await reader.run('2026-11-09T12:00:00Z');
+    const { kept, waiting } = await reader.run('2026-11-09T23:59:30Z');
+    expect([kept, waiting]).toEqual([[], '2026-11-10']);
+  });
+
+  for (const source of ['oai', 'atom']) {
+    it(`shows every paper once to an evening reader (${source})`, async () => {
+      const reader = createReader({ papers, source });
+      await runWeekdays(reader, '2026-11-09T01:30:00Z', '2026-12-11T01:30:00Z', { skip });
+      expect(
+        neverShown(papers, reader.seen, { after: '2026-11-06', before: '2026-12-10' })
+      ).toEqual([]);
+    });
+  }
+
   it('can fetch the newest announcement alone after a gap', async () => {
     const reader = createReader({ papers });
     await reader.run('2026-11-20T12:00:00Z');
@@ -186,10 +243,10 @@ describe('announcement coverage', () => {
     const batch = papers.filter((p) => p.announced === '2026-11-19');
     const late = new Set(batch.slice(0, -10).map((p) => p.id));
     const staggered = papers.map((p) =>
-      late.has(p.id) ? { ...p, announcedAt: p.announcedAt + 3 * HOUR } : p
+      late.has(p.id) ? { ...p, announcedAt: p.announcedAt + 6 * HOUR } : p
     );
     const reader = createReader({ papers: staggered });
-    const first = await reader.run('2026-11-19T02:00:00Z');
+    const first = await reader.run('2026-11-19T06:00:00Z');
     expect(first.kept).toHaveLength(10);
     const second = await reader.run('2026-11-20T12:00:00Z');
     expect(second.kept.filter((p) => late.has(p.id))).toHaveLength(late.size);

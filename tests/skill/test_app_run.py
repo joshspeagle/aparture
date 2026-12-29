@@ -123,3 +123,8 @@ def test_the_run_that_stopped_goes_on_at_once(tmp_path):
     assert save_in_app(folder, key="k2")[0].returncode == 1
     assert save_in_app(folder, key="k1")[0].stdout.strip() == "2026-12-24"
     assert sorted(path.name for path in place.iterdir()) == ["briefing.json", "papers.jsonl", "run.json"]
+
+
+def test_both_wait_until_the_same_time_for_an_announcement():
+    window = (ROOT / "lib/arxiv/window.js").read_text(encoding="utf-8")
+    assert f"COMPLETE_FROM = '{ap.COMPLETE_FROM:%H:%M}'" in window

@@ -40,6 +40,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
+from datetime import time as clock
 from decimal import Decimal
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
@@ -65,6 +66,12 @@ SHORTLIST_ABSTRACTS = 30  # So many of the best are ranked from their abstracts.
 SHORTLIST_MIN_FIT = 3.0
 FIRST_LOOKBACK_DAYS = 7  # Holds at least one announcement, also over holidays.
 MAX_CATCH_UP_DAYS = 30
+# UTC time from which the records of an announcement count as complete on its
+# date. arXiv sends it at 20:00 Eastern Time and says that OAI-PMH has it at
+# about 22:30, which is 03:30 UTC in winter (info.arxiv.org/help/oa). On
+# 2026-12-29, papers still came until 04:49 UTC, in steps with up to half an hour
+# between them, so the time has a margin. The app's window.js has the same one.
+COMPLETE_FROM = clock(6)
 SEEN_DAYS = 90
 MAX_HOLD_DAYS = 30  # arXiv's moderators can hold a paper for weeks.
 MIN_QUOTE_CHARS = 40
@@ -517,6 +524,29 @@ def announcement_dates(papers, after):
     return dates
 
 
+def without_arriving(records, last):
+    """Leaves out the papers of an announcement after `last`, which still arrives.
+
+    A paper of an earlier announcement that was revised since carries the later
+    date too. It is kept with the date `last`, because the next run would take
+    it for an old one.
+
+    Returns:
+        The other records, and the date of the announcement or None.
+    """
+    kept = [r for r in records if date.fromisoformat(r["announced"]) <= last]
+    top = max((id_key(r["id"]) for r in kept), default=(0, 0))
+    waiting = None
+    for record in records:
+        if date.fromisoformat(record["announced"]) <= last:
+            continue
+        if record["versions"] > 1 and id_key(record["id"]) <= top:
+            kept.append({**record, "announced": last.isoformat()})
+        else:
+            waiting = max(waiting or "", record["announced"])
+    return kept, waiting
+
+
 def harvest_category(client, category, start):
     """Fetches the records of one category that changed since `start`."""
     papers = {}
@@ -569,9 +599,13 @@ def fetch(args):
     if args.again:
         fetch_again(args.run, args.again, settings)
         return
-    today = datetime.now(timezone.utc).date()
+    now = datetime.now(timezone.utc)
+    today = now.date()
     oldest = today - timedelta(days=MAX_CATCH_UP_DAYS)
     covered = settings["covered"]
+    # While the announcement of today still arrives, the run ends a day earlier.
+    # One that has covered today already asks for the papers that came since.
+    arriving = today.weekday() < 5 and now.time() < COMPLETE_FROM and (covered is None or covered < today)
     known = frozenset(memory.seen(settings["folder"], SEEN_DAYS, today))
     recent = today - timedelta(days=FIRST_LOOKBACK_DAYS)
     newest_only = covered is None or (args.latest and covered < recent)
@@ -582,6 +616,12 @@ def fetch(args):
 
     # Records from before `covered` show where the earlier announcements ended.
     records = harvest(Client(), settings["categories"], covered - timedelta(days=5))
+    records, waiting = without_arriving(records, today - timedelta(days=1) if arriving else today)
+    if waiting:
+        print(
+            f"arXiv's records of an announcement are usually complete by {COMPLETE_FROM:%H:%M} UTC. "
+            f"The papers of {waiting} are left for the next run."
+        )
     dates = announcement_dates(records, covered)
     if dates and (newest_only or args.latest):
         covered = dates[-2] if len(dates) > 1 else dates[-1] - timedelta(days=1)
