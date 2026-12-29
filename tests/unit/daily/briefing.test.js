@@ -419,7 +419,11 @@ describe('openWriter', () => {
       long
     );
     await writer.review(briefing);
-    const prompts = asked(ask, 'fact_check').map(({ prompt }) => prompt);
+    // The calls run side by side, so either can be the first to reach the model.
+    const isFirst = (prompt) => prompt.includes('"where": "theme 1"');
+    const prompts = asked(ask, 'fact_check')
+      .map(({ prompt }) => prompt)
+      .sort((a, b) => isFirst(b) - isFirst(a));
     const sources = prompts.map((prompt) =>
       [...prompt.matchAll(/<paper id="([^"]+)">/g)].map(([, id]) => id)
     );
