@@ -17,12 +17,12 @@ A change takes effect without a restart of the app, unless a table below says ot
 | `daily-choose.md`     | The ranking, and the papers to read in full       | `rules/grading.md`: "Ranking" and "Choosing"                  |
 | `daily-notes.md`      | Notes on one paper                                | `rules/reading.md`: "Reading" and "Notes"                     |
 | `daily-briefing.md`   | The briefing                                      | `rules/writing.md`: "The page, from top to bottom" to "Style" |
-| `daily-fact-check.md` | Errors in the briefing, compared with its sources | Nothing                                                       |
-| `daily-cold-read.md`  | What a new reader understands from the page       | Nothing                                                       |
+| `daily-fact-check.md` | Errors in the briefing, compared with its sources | `rules/checking.md`: "Fact check"                             |
+| `daily-cold-read.md`  | What a new reader understands from the page       | `rules/checking.md`: "Cold read"                              |
 | `daily-fix.md`        | Corrections, field by field                       | The same as `daily-briefing.md`                               |
 | `daily-suggest.md`    | One proposed edit, or one question                | Nothing                                                       |
 
-To change what a grade means or how a briefing is written, edit the file in `rules/`. Keep its headings, because the code finds each section by its heading, and a run stops when one is missing.
+To change what a grade means, how a briefing is written, or what the checks look for, edit the file in `rules/`. The lengths in `rules/writing.md` also stand in `rules/lengths.json`, which the scripts and the app measure with. Change both, and restart the app afterward. Keep the headings of the files in `rules/`, because the code finds each section by its heading, and a run stops when one is missing.
 
 Every prompt except `daily-cold-read.md` also gets your profile. Grading, ranking, and the notes get your rules under **Selection**. The briefing, its corrections, and the fact check get those under **Writing**.
 

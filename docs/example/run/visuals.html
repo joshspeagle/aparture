@@ -64,7 +64,7 @@
           `<line x1="12" x2="${W - 12}" y1="${base}" y2="${base}" stroke="var(--line)"/>` +
           `<path d="M${line(walk)}" fill="none" stroke="var(--mute)" stroke-width="2.5"/>` +
           `<path d="M${line(wave)}" fill="none" stroke="var(--c1)" stroke-width="2.5"/>` +
-          `<text x="${x(1.35)}" y="58" font-size="14">Damped oscillator</text>` +
+          `<text x="${Math.min(x(1.35), W - 124)}" y="58" font-size="14">Damped oscillator</text>` +
           `<text x="14" y="88" font-size="14" class="mute">Damped random walk</text>` +
           `<text x="${W - 12}" y="${base + 22}" font-size="14" text-anchor="end" class="mute">Higher frequency →</text>` +
           `<text x="12" y="18" font-size="14" class="mute">↑ More power</text>`;

@@ -46,7 +46,7 @@ With one key, every step uses a model of that provider. With several, Aparture [
 
 Reading is the most expensive step, because the model receives the whole text of each chosen paper.
 
-<Fig name="cost" alt="A bar for each provider shows the estimated cost of one run, divided into reading, writing, and the steps of grading, ranking and checking. The totals are 4.95 dollars for Anthropic, 2.84 for OpenAI, 2.20 for xAI, 2.13 for Google and 1.45 for OpenRouter.">
+<Fig name="cost" alt="A bar for each provider shows the estimated cost of one run, divided into reading, writing, and the steps of grading, ranking and checking. The totals are 5.30 dollars for Anthropic, 3.19 for OpenAI, 2.47 for xAI, 2.39 for Google and 1.63 for OpenRouter.">
 
 The estimated cost of one run with the default models of each provider, for 100 new abstracts and 12 papers read in full. The table gives every step.
 
@@ -60,19 +60,19 @@ The estimated cost of one run with the default models of each provider, for 100 
 | Ranking, 1 call                     |     $0.33 |     $0.12 |     $0.16 |      $0.08 |     $0.12 |
 | Reading, 12 calls                   |     $2.64 |     $0.99 |     $1.32 |      $0.70 |     $1.08 |
 | Writing and one correction, 2 calls |     $1.25 |     $0.47 |     $0.62 |      $0.31 |     $0.46 |
-| Checking, 2 calls                   |     $0.33 |     $0.25 |     $0.33 |      $0.17 |     $0.25 |
-| **Total**                           | **$4.95** | **$2.13** | **$2.84** |  **$1.45** | **$2.20** |
+| Checking, 4 calls                   |     $0.68 |     $0.51 |     $0.68 |      $0.35 |     $0.52 |
+| **Total**                           | **$5.30** | **$2.39** | **$3.19** |  **$1.63** | **$2.47** |
 
 :::
 
 Providers charge by the token (a piece of a word). The estimates use list prices of December 2026 and these assumptions:
 
 - Each paper has 30,000 tokens, and 60 papers are ranked.
-- The briefing needs one round of corrections. A second round and a proposed edit to your profile add a call each.
-- The memory folder has no notes on similar papers yet. Later, these notes make the prompts for writing and checking longer, which can add up to 15 percent.
+- The briefing needs one round of corrections. A second round adds two calls, and a proposed edit to your profile adds one.
+- The memory folder has no notes on similar papers yet. Later, these notes make the prompts for writing and checking longer, which can add up to 18 percent.
 - Each reply uses its full allowance of 5,000 to 20,000 tokens. Your cost is lower when replies are shorter, and higher when a model reasons for longer than its allowance.
 
-To spend less, read fewer papers, choose a cheaper model for reading, or move a step to your own server. The app's [spending limit](/reference/settings#spending-limit) is \$5 for each run by default, and the list of briefings shows what each run cost.
+To spend less, read fewer papers, choose a cheaper model for reading, or move a step to your own server. The app's [spending limit](/reference/settings#spending-limit) is \$5 for each run by default, and the list of briefings shows what each run cost. With Anthropic's default models, 12 full reads of long papers can come close to it. The run then reads fewer papers, or stops before it reads when the limit pays for fewer than 10. You can continue it with a higher limit.
 
 ## What to know about each provider {#notes}
 

@@ -1,0 +1,17 @@
+[
+  {
+    "where": "theme 1",
+    "quote": "Together they show that the likelihood is the most precise choice whenever the detection probability can be computed.",
+    "what": "Only 0000.00003 compares two of the three ways, the likelihood and the simulator, and it does so on simulated catalogs. No paper compares the classifier with them on precision."
+  },
+  {
+    "where": "opening",
+    "quote": "A stellar-mass function fitted to detected galaxies alone comes out with a mean of 10.48 when the true mean is 10.20",
+    "what": "These are the values of one simulated population with a limit of 10.0, and the sentence tells them as a general result."
+  },
+  {
+    "where": "0000.00002",
+    "quote": "Injecting new sources for each one would take far longer than the fit.",
+    "what": "The paper says that the usual way needs a new set of injections for every population, and gives no time for it."
+  }
+]

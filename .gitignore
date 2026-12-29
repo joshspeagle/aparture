@@ -183,3 +183,6 @@ aparture-memory-copy/
 aparture-state/
 aparture-20*/
 aparture-podcast-20*/
+
+# The sheets that `check` writes for the readers of the example briefing hold local paths.
+docs/example/run/checks/*/*.md

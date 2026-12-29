@@ -39,9 +39,10 @@ npm run docs:build    # also finds links to missing pages
 
 - **Diagrams:** The files in `docs/.vitepress/theme/figures/` draw the diagrams. Some take their numbers from the example briefing, and the one on costs takes them from the prices in `utils/models.js`. The words in the others, such as the memory folder's table, need an edit when the code changes.
 - **Providers and products:** Write for a user of any provider, of a local model, and of any product that reads skills. Put steps that differ side by side, and check each against that product's own documentation.
-- **Example briefing:** `docs/example/` holds the run and the memory folder behind it, with invented papers. After a change there, or in the skill's page template, build the page again:
+- **Example briefing:** `docs/example/` holds the run and the memory folder behind it, with invented papers. After a change there, or in the skill's page template, build the page again. When you changed a text of the briefing, `check` first asks for the short check in `rules/checking.md`:
 
   ```bash
+  python3 .claude/skills/aparture/scripts/aparture.py check --run docs/example/run --memory docs/example/memory
   python3 .claude/skills/aparture/scripts/aparture.py build --run docs/example/run --memory docs/example/memory
   mv docs/example/run/aparture-2026-12-17.html docs/public/example-briefing.html
   ```

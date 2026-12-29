@@ -37,7 +37,7 @@ def react(folder, lines, header="2026-12-24, run 2026-12-24"):
     before = len(memory.read_events(folder))
     file = folder.parent / "message.txt"
     file.write_text(f"My reactions to the aparture briefing of {header}:\n{lines}\n")
-    ap.react(types.SimpleNamespace(memory=folder, file=file))
+    ap.react(types.SimpleNamespace(memory=folder, file=file, chat=False))
     events, _ = memory.parse_jsonl(folder / "feedback.jsonl")
     return [event["type"] for event in events[before:]]
 
@@ -125,7 +125,7 @@ def test_new_papers_in_the_same_folder_make_a_new_run(tmp_path, monkeypatch):
     first = ap.name_run(run, folder, "2026-12-25")
     assert ap.name_run(run, folder, "2026-12-25") == first
     monkeypatch.setattr(ap, "Client", lambda: Fake([oai(*DAY)]))
-    ap.fetch(types.SimpleNamespace(run=run, memory=folder, latest=False))
+    ap.fetch(types.SimpleNamespace(run=run, memory=folder, latest=False, again=None))
     assert ap.name_run(run, folder, "2026-12-25")["key"] != first["key"]
 
 
@@ -176,7 +176,7 @@ def test_a_page_that_a_browser_could_not_read_is_covered_by_the_next_run(tmp_pat
 
     lost = rec("2612.38500", "2026-12-25", "Wed, 23 Dec 2026 10:00:00 GMT", versions=2)
     monkeypatch.setattr(ap, "Client", lambda: Fake([oai(*DAY), oai(*DAY, lost)]))
-    ap.fetch(types.SimpleNamespace(run=tmp_path / "next", memory=folder, latest=False))
+    ap.fetch(types.SimpleNamespace(run=tmp_path / "next", memory=folder, latest=False, again=None))
     found = ap.load_day(tmp_path / "next")["papers"]
     assert list(found) == ["2612.38500"] and "late" not in found["2612.38500"]
 

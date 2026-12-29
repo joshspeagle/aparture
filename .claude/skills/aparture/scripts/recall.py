@@ -17,7 +17,9 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 
 TITLE_WEIGHT = 3
-MIN_SIMILARITY = 0.03  # Low, because a reader judges every match.
+# Below this, most pairs share only common words. Of 75 pairs judged by hand, 19 were on
+# the same question. This value keeps 20 pairs, and 16 of those are on the same question.
+MIN_SIMILARITY = 0.08
 STOP_WORDS = frozenset(
     """a about across all also an and any approach are as at based be been between both but by can
     data demonstrate different do does each existing find first for from further has have here how however in

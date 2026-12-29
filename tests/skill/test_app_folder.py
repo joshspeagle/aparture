@@ -64,7 +64,7 @@ def test_the_skill_reads_what_the_app_copied(tmp_path):
     # A skip on the skill's page, then a later star in the app.
     message = tmp_path / "message.txt"
     message.write_text("My reactions to the aparture briefing of 2026-06-02:\nskip 1 (2606.00004)\n")
-    ap.react(types.SimpleNamespace(memory=folder, file=message))
+    ap.react(types.SimpleNamespace(memory=folder, file=message, chat=False))
     copy_from_app(folder, [event("star", "2606.00004", 10_000_000)])
     assert memory.check(folder) == []
     standing = memory.standing_reactions(memory.read_events(folder))["2606.00004"]

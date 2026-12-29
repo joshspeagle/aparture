@@ -40,7 +40,7 @@ export function stepsFigure({ papers }, isWide) {
       'One page about the papers that were read',
       'Only papers that were read are explained',
     ],
-    ['Check', 0, 'A script, and two calls to a model', 'What stays wrong is named on the page'],
+    ['Check', 0, 'A script, and calls to a model', 'What stays wrong is named on the page'],
     ['Propose', 0, 'One edit to your profile or rules', 'Only when your reactions give a reason'],
     ['Save', 0, 'Grades, notes and briefing', 'The next run starts from them'],
   ];

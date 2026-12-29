@@ -38,15 +38,20 @@ The run stops when arXiv cannot be reached for more than half of the papers, or 
 
 The writing model gets your profile, your rules under **Writing**, the notes, the abstracts of up to 20 further papers, and earlier notes on similar papers. It explains only papers that were read.
 
+The open part of the page takes at most 15 minutes to read, and less on a quiet day. At most eight papers get a full entry, and the others in the themes get a brief one.
+
 ## 6. Check and correct {#checks}
 
 | Check                     | What it compares                                                     | What it finds                                                                       |
 | ------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | A script                  | Numbers, quotes, and arXiv IDs with the sources                      | Those that no source holds, and empty fields. It skips single digits without a unit |
+| The same script           | The length of the page and of its texts with their limits            | Texts to shorten, when the briefing is corrected                                    |
 | A fact check by a model   | The briefing with the notes and abstracts                            | Dropped qualifiers, numbers on the wrong thing, claims stronger than their source   |
 | A reading without sources | The page itself, read by a model that sees no sources and no profile | Passages that a new reader could not follow                                         |
 
-The writing model corrects the passages with a problem, in up to two rounds. After each correction, the script checks the text again, and the two model checks are not repeated. Aparture then removes any quote that is still not in its source. "About this run" names every other problem that remains and every check that could not run.
+The fact check takes one call for every eight papers, because a model finds more errors when it compares fewer papers at once.
+
+The writing model corrects the passages with a problem, in up to two rounds. After each correction, the script checks the text again, and the changed texts get one more fact check. Aparture then removes any quote that is still not in its source. "About this run" names every other problem that remains, except a text or a page over its length, and every check that could not run.
 
 ## 7. Propose a change
 
@@ -61,6 +66,7 @@ Aparture builds the page, and saves the grades, the notes, and the briefing in t
 - **Model:** The model of the product that runs the skill does every step.
 - **Coverage:** When arXiv's interface for lists fails, the skill can read arXiv's pages in a browser, and the app uses arXiv's search interface.
 - **Spending:** The skill has no spending limit, because the product bills the work under your plan.
-- **Checks:** A script checks the quotes and numbers before it builds the page. Then helpers (separate copies of the model) that have not seen the work compare the page with the notes and read it as new readers. Where the product has no helpers, the model does both itself.
+- **Checks:** The skill's script writes the material for the fact check and for the reading without sources, and builds no page before both are done and every remark is settled. Helpers (separate copies of the model) that have not seen the work do these checks, and they can also open the whole text of a paper. Where the product has no helpers, the model does both itself. The app has two rounds of corrections, and the page names what remains.
 - **Figures:** Both show figures from the papers. The skill can also draw new ones for the page, as in the example.
+- **Repeats:** The skill can read a finished day once more, as a run with a name of its own.
 - **Afterward:** You can ask it to read one more paper and add its entry to the page.

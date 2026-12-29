@@ -493,11 +493,17 @@ const day = (iso, opts) => new Date(`${iso}T12:00:00Z`).toLocaleDateString(undef
 const out = (href, t) => `<a href="${esc(href)}" target="_blank" rel="noopener">${t}</a>`;
 const links = (p) => `<p class="links">${out(abs(p.id), 'Abstract')}${out(`https://arxiv.org/pdf/${encodeURI(p.id)}`, 'PDF')}${p.html === false ? '' : out(`https://arxiv.org/html/${encodeURI(p.id)}`, 'Web version')}${out(`https://www.alphaxiv.org/abs/${encodeURI(p.id)}`, 'alphaXiv')}</p>`;
 const figure = (id, title, note) => `<figure class="viz" data-visual="${esc(id)}"><h4>${inline(title)}</h4><div class="slot"></div><figcaption class="cap">${inline(note)}</figcaption></figure>`;
+// http://creativecommons.org/licenses/by/4.0/ is CC BY 4.0. A license in other words stays as it is.
+const licenseName = (url) => {
+  const [, kind, name, version] = String(url).match(/creativecommons\.org\/(licenses|publicdomain)\/([a-z-]+)\/(\d\.\d)/i) ?? [];
+  if (!kind) return esc(url);
+  return kind === 'licenses' ? `CC ${name.toUpperCase()} ${version}` : name === 'zero' ? `CC0 ${version}` : 'Public domain';
+};
 const place = (p) => (id) => {
   const v = (D.visuals ?? []).find((x) => x.id === id), f = p?.figure;
   if (v) return figure(v.id, v.title, v.note);
   if (f?.id !== id) return '';
-  return `<figure class="viz">${f.data ? `<img src="${esc(f.data)}" alt="${esc(f.caption)}">` : ''}<figcaption class="cap">${esc(f.label ?? 'Figure')} of the paper. ${inline(f.caption)} ${out(f.href ?? `https://arxiv.org/html/${p.id}`, f.data ? 'Source' : 'See it on arXiv')}${f.license ? ` (${esc(f.license)})` : ''}</figcaption></figure>`;
+  return `<figure class="viz">${f.data ? `<img src="${esc(f.data)}" alt="${esc(f.caption)}">` : ''}<figcaption class="cap">${esc(f.label ?? 'Figure')} of the paper. ${inline(f.caption)} ${out(f.href ?? `https://arxiv.org/html/${p.id}`, f.data ? 'Source' : 'See it on arXiv')}${f.license ? ` (${/^https?:/.test(f.license) ? out(f.license.replace(/^http:/, 'https:'), licenseName(f.license)) : esc(f.license)})` : ''}</figcaption></figure>`;
 };
 const icon = (d, name = '') => `<svg class="icon ${name}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const ICON = {
@@ -536,7 +542,7 @@ $('#page').innerHTML = `
 <header class="opening">
 <div class="mast"><span class="brand">${document.getElementById('logo').innerHTML.trim() || 'Ap<b>ar</b>ture'}</span><span>${esc(span)}</span></div>
 <h1>${inline(D.headline)}</h1>
-<p class="status">${main.length} papers explained from ${Number(D.counts.screened)} screened. About ${total} minutes. Written by an AI${D.updated ? `, updated ${day(D.updated, { month: 'long', day: 'numeric', year: 'numeric' })}` : ''}.</p>
+<p class="status">${main.length} papers explained from ${Number(D.counts.screened)} screened. About ${total} minutes. Written by an AI${D.again ? `, as a new run of the briefing of ${day(D.again.slice(0, 10), { month: 'long', day: 'numeric' })}` : ''}${D.updated ? `, updated ${day(D.updated, { month: 'long', day: 'numeric', year: 'numeric' })}` : ''}.</p>
 ${first ? `<section class="first" aria-label="The paper to read first">${text(first, place())}<a class="open" href="${hash(firstId)}">Go to paper ${numberOf.get(firstId)}${ICON.down}</a></section>` : ''}
 <div class="lede text">${text(opening.join('\n\n'), place())}</div>
 ${D.gaps?.length ? `<p class="gaps">About this run: ${D.gaps.map(inline).join(' ')}</p>` : ''}
@@ -713,7 +719,12 @@ const clearBar = (el) => {
   const { top, bottom } = el.getBoundingClientRect(), hidden = Math.min(bottom + 8 - bar.top, top - 16);
   if (hidden > 0) scrollBy(0, hidden);
 };
-addEventListener('keydown', (e) => { if (e.key === 'Tab') requestAnimationFrame(() => clearBar(document.activeElement)); });
+// Safari can finish its own scroll after the next frame, so the page looks again whenever it scrolls
+// in the moment after a Tab.
+let tabbed = -Infinity;
+const clearFocus = () => clearBar(document.activeElement);
+addEventListener('keydown', (e) => { if (e.key === 'Tab') { tabbed = performance.now(); requestAnimationFrame(clearFocus); setTimeout(clearFocus, 150); } });
+addEventListener('scroll', () => { if (performance.now() - tabbed < 300) clearFocus(); }, { passive: true });
 // A field that the reader types in comes clear of the bar too, once the press on it is over.
 // Typing closes the panel, which could leave too little room for the field.
 for (const kind of ['click', 'input']) document.addEventListener(kind, ({ target }) => {

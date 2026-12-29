@@ -336,6 +336,19 @@ it('keeps what the Tab key reaches clear of the bar, and stays in place for the 
   expect(await tabTo(summary, 720, 770)).toBe(78);
   expect(await tabTo(summary, 100, 900)).toBe(84); // The top of a tall one stays in view.
 
+  // Safari can end its own scroll after that, which leaves the element behind the bar again.
+  await tabTo(summary, 600, 650);
+  summary.getBoundingClientRect = () => ({ top: 655, bottom: 705 });
+  window.dispatchEvent(new window.Event('scroll'));
+  expect(window.scrollBy).toHaveBeenLastCalledWith(0, 13);
+  // A scroll of the reader's own, a while after a Tab, stays as it is.
+  window.scrollBy.mockClear();
+  const now = window.performance.now();
+  const clock = vi.spyOn(window.performance, 'now').mockReturnValue(now + 1_000);
+  window.dispatchEvent(new window.Event('scroll'));
+  expect(window.scrollBy).not.toHaveBeenCalled();
+  clock.mockRestore();
+
   // Closing the notes leaves their heading in view too.
   window.scrollBy.mockClear();
   summary.getBoundingClientRect = () => ({ top: 720, bottom: 770 });

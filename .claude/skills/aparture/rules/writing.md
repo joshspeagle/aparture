@@ -1,6 +1,6 @@
 # Writing the briefing
 
-The web app gives its models the sections from "The page" to "Style" word for word. Commands and file names belong in "Two checks before the page goes out" and "The file".
+The web app gives its models the sections from "The page" to "Style" word for word. Commands and file names belong in "The file".
 
 The reader opens the page to find out what changed in their field today and which papers deserve their time. Someone who follows the subject loosely should be able to say, after two minutes with a paper's entry, what problem it takes on, what the authors did, what they found and where it stops working.
 
@@ -10,26 +10,30 @@ The reader opens the page to find out what changed in their field today and whic
 2. **Opening,** 120 to 200 words. The first paragraph gives that finding with its number, its cause and the case where it holds least. The second gives the strongest result of the other themes. The last names the one paper to read and says why. When nothing connects the day's papers, say so.
 3. **Two to five themes,** the most important first. The title makes a claim that all its papers support. The introduction takes 40 to 80 words. It explains the problem that the papers share, and says what they show together that none shows alone. When they show nothing together, say what still separates them.
 4. **Papers inside the themes,** in reading order. Every paper here was read in full or in large part.
-5. **Also worth knowing.** Five to ten papers known from their abstracts, one or two full sentences each. Start with the ones nearest the reader's own field.
+5. **Also worth knowing.** Five to ten papers known from their abstracts, one or two full sentences each, up to 50 words. Start with the ones nearest the reader's own field.
 6. **Nearly made it.** The next papers in the ranking, each with the reason it stopped there.
 7. **Everything screened.** The page lists it from the grades.
 
-A usual day has about 10 papers in the themes, and a full one has 20. The visible part should take 10 to 15 minutes. A quiet day gets a short page.
+A usual day has about 10 papers in the themes, and a full one has 15. The open part takes 10 to 15 minutes, which is at most 3,450 words. It is the opening, the introductions, the list of "Also worth knowing", and the `pitch`, `text` and `for_reader` of every paper. A quiet day gets a short page.
 
 ## One paper
 
+At most eight papers get a full entry: the ones that this reader is most likely to open. The others in the themes get a brief one, whose `text` has 50 to 80 words. There, `pitch` gives the result, and `text` gives the problem, the idea and the limit without repeating it. What a brief entry leaves out can go into `more`.
+
+With 15 papers, a full entry has about 200 words and a brief one about 115, counting `pitch`, `text` and `for_reader`. With fewer papers, each one can have more.
+
 Each entry has layers. The reader sees the first and opens the others.
 
-| Field        | Length                                | What it holds                                                                             |
-| ------------ | ------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `short`      | 3 to 9 words                          | a plain heading. The page puts the paper's own title under it                             |
-| `pitch`      | 1 sentence                            | what the paper found, with its main limit when that limit changes the decision to read it |
-| `text`       | 100 to 200 words, in short paragraphs | the problem with a concrete case, the idea, the result with its number, the limit         |
-| `for_reader` | 1 to 3 sentences                      | something specific that the reader could do, check or connect                             |
-| `more`       | 90 to 180 words                       | how it works, for someone who opens it                                                    |
-| notes        | 400 to 700 words                      | what was written down while reading the paper                                             |
+| Field        | Length                                         | What it holds                                                                             |
+| ------------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `short`      | 3 to 9 words                                   | a plain heading. The page puts the paper's own title under it                             |
+| `pitch`      | 1 sentence, up to 40 words                     | what the paper found, with its main limit when that limit changes the decision to read it |
+| `text`       | full: 100 to 200 words. Brief: 50 to 80        | the problem with a concrete case, the idea, the result with its number, the limit         |
+| `for_reader` | 1 to 3 sentences, up to 60 words               | something specific that the reader could do, check or connect                             |
+| `more`       | 90 to 180 words, or up to 250 in a brief entry | how it works, for someone who opens it                                                    |
+| notes        | 400 to 700 words                               | what was written down while reading the paper                                             |
 
-The day's first paper gets 300 to 400 words of `text`, with its figure in view, and no `more`. Every other theme gets one figure in view. Further figures go in `more`.
+The day's first paper gets 300 to 400 words of `text` in short paragraphs, with its figure in view, and no `more`. Every other theme gets one figure in view. Further figures go in `more`.
 
 `for_reader` needs a real connection. "Your isochrone fits use the same extinction curve, so this correction applies to them" is one. "This directly matches your interest in inference" tells the reader nothing, so leave the field empty in such a case.
 
@@ -48,7 +52,7 @@ The day's first paper gets 300 to 400 words of `text`, with its figure in view, 
 
 The reader's memory holds what earlier briefings explained. Before writing, read the notes on the earlier papers closest to each paper in the themes. Mention an earlier paper when the new one changes what the reader learned from it: it removes an assumption, contradicts a result, explains a mechanism, or supplies what a method was missing.
 
-- Say what changes, in one or two sentences inside `text`, and give the date: "On December 3 you read a distance estimator that assumes a known extinction law. This survey measures the law along the same sight lines."
+- Say what changes, in one or two sentences inside `text`, or inside `more` in a brief entry, and give the date: "On December 3 you read a distance estimator that assumes a known extinction law. This survey measures the law along the same sight lines."
 - Check both sides in the papers' own text. From notes marked as unchecked, say what the paper is about, and take no number or result unless you have opened the paper again.
 - Say when the link is your own inference and neither paper makes it.
 - A shared topic is no reason for a mention. Most papers will have no link, and a page without any is normal.
@@ -62,15 +66,6 @@ The reader's memory holds what earlier briefings explained. Before writing, read
 - Don't announce a point before making it. A colon comes before a list, an equation or a quotation.
 - State what is true. Reserve "it is this and not that" for a mistake that the reader is likely to make.
 - Write full sentences everywhere, captions and short lists included.
-
-## Two checks before the page goes out
-
-Give each to a helper that has not seen the work. Without helpers, do them yourself after a break in the conversation, reading the finished page from the top.
-
-1. **A cold read.** The helper gets the page and nothing else. For each paper it writes one sentence on the problem, the idea, the result and the limit, and quotes any sentence that lost it. Rewrite every entry that it could not explain.
-2. **A fact check.** The helper compares every sentence with the notes. It looks for a dropped qualifier, a number attached to the wrong thing, a claim stronger than its source, and a contradiction between layers.
-
-`build` looks for each number and each quote in its sources. It cannot tell whether an explanation is right or clear.
 
 ## The file
 

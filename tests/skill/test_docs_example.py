@@ -3,10 +3,12 @@
 import shutil
 from argparse import Namespace
 
+import pytest
 from conftest import ROOT
 from test_aparture import ap
 
 
+@pytest.mark.reviewed
 def test_the_example_page_is_current(tmp_path):
     example = shutil.copytree(ROOT / "docs/example", tmp_path / "example")
     ap.build(Namespace(run=example / "run", memory=example / "memory"))

@@ -1,0 +1,210 @@
+{
+ "cold": [],
+ "sheets": 1,
+ "facts": [
+  [
+   "opening",
+   "lede"
+  ],
+  [
+   "theme 1",
+   "intro"
+  ],
+  [
+   "0000.00002",
+   "text"
+  ]
+ ],
+ "texts": [
+  [
+   "opening",
+   "headline",
+   "Dividing by the detection probability removes a 0.28 dex bias in galaxy masses"
+  ],
+  [
+   "opening",
+   "lede",
+   "In a simulated survey, a stellar-mass function fitted to the detected galaxies alone has a mean of 10.48 when the true mean is 10.20, because the faint, low-mass galaxies are missing from the catalog. Dividing each galaxy's likelihood by the probability of detection removes the error. The correction holds least when fewer than 5 percent of the galaxies are detected. Two more papers make the same correction, one with a classifier and one inside a simulator.\n\nThe other result concerns quasars. With only 3 observed cycles, a comparison of two Gaussian process kernels picks the wrong one in 38 percent of simulated light curves, so claimed periods with short coverage need another test.\n\nIf you read one paper today, read [Correcting a stellar-mass function for the galaxies a survey cannot see](0000.00001), because its correction is one line in a hierarchical model."
+  ],
+  [
+   "theme 1",
+   "title",
+   "A detection limit belongs in the population model"
+  ],
+  [
+   "theme 1",
+   "intro",
+   "A population fitted to a survey's catalog describes the detected galaxies, and the difference from the true population can be larger than the statistical error. These papers put the detection step into the inference at three places: in the likelihood, in a classifier that the likelihood calls, and in the simulator. In the one test that compares two of them, the simulator's posterior is 1.4 times wider, so the likelihood is the better choice when the probability can be computed."
+  ],
+  [
+   "0000.00001",
+   "short",
+   "A mass function corrected for missing galaxies"
+  ],
+  [
+   "0000.00001",
+   "pitch",
+   "Dividing each likelihood term by the detection probability recovers the true mean mass, as long as the shape of the population is known."
+  ],
+  [
+   "0000.00001",
+   "text",
+   "Suppose a survey detects galaxies above a stellar mass of 10.0, in log solar masses, and you want the mass distribution of all galaxies. The detected ones are the massive part of the population. A normal distribution fitted to them has a mean of 10.48 and a width of 0.34, although the simulated population has a mean of 10.20 and a width of 0.50. More data make this error more significant and no smaller.\n\nThe authors keep the usual hierarchical model and change one term. They divide the likelihood of each galaxy by the probability that a galaxy drawn from the population is detected. This probability depends on the mean and the width that are being fitted. A population with a lower mean loses more galaxies, so the fit no longer prefers a high mean just because the catalog holds massive galaxies.\n\nThe figure shows the effect for the paper's population. The curve is the true distribution of masses, and the filled part is what the survey detects. The dashed line marks the true mean, and the dot marks the mean of the detected galaxies. Moving the limit to the right hides more galaxies and pushes the dot away from the dashed line.\n\n[[v-limit]]\n\nWith the correction, a fit to 2,000 galaxies returns 10.20 with an error of 0.03. The probability of detection comes from 50,000 injected sources that are made once.\n\nThe correction relies on the assumed shape below the limit. A second group of low-mass galaxies would stay invisible, and the fit would give no warning. Once fewer than 5 percent of the galaxies are detected, the error of the mean exceeds the width of the population."
+  ],
+  [
+   "0000.00001",
+   "for_reader",
+   "Your hierarchical models of galaxy populations need this term whenever the catalog has a brightness limit. The injected sources can come from an existing survey pipeline."
+  ],
+  [
+   "0000.00001",
+   "because",
+   "You starred a paper on selection effects in the briefing of December 10."
+  ],
+  [
+   "0000.00002",
+   "short",
+   "A classifier in place of repeated injections"
+  ],
+  [
+   "0000.00002",
+   "pitch",
+   "A network trained once on injected galaxies supplies the detection probability at every step of a fit, except for galaxies larger than its training set."
+  ],
+  [
+   "0000.00002",
+   "text",
+   "The correction in [the paper above](0000.00001) needs the detection probability of every population that the fit tries. The usual way is to inject new sources for each one.\n\nThe authors train a classifier on 400,000 injected galaxies. It sees the redshift, brightness and size of a galaxy and predicts whether the pipeline detected it. Averaging its output over a population gives the probability that the fit needs, and one evaluation takes 0.2 milliseconds.\n\nReplacing direct injections by the classifier changes the estimated mean redshift by less than 0.003, a tenth of the statistical error. The classifier fails for galaxies larger than any in its training set. It reports a high probability for them, although the pipeline misses most."
+  ],
+  [
+   "0000.00002",
+   "more",
+   "The network has three hidden layers and learns the probability of detection as a function of redshift, brightness and size. A population model proposes a distribution of these three properties. The fit draws galaxies from it, asks the network for the probability of each one, and averages.\n\nThe average replaces the denominator of the likelihood. It has to be computed again at every step, because it depends on the parameters that are being fitted. This is why the speed of a single evaluation matters.\n\nThe authors advise comparing the sizes in a population with the training set before each fit. The code gives no warning by itself."
+  ],
+  [
+   "0000.00002",
+   "for_reader",
+   "The classifier would let you change the population model without new injections, as long as the sizes stay inside its training set."
+  ],
+  [
+   "0000.00003",
+   "short",
+   "The detection step inside the simulator"
+  ],
+  [
+   "0000.00003",
+   "pitch",
+   "A network trained on simulated catalogs needs no formula for the detection probability, and its posterior is 1.4 times wider for it."
+  ],
+  [
+   "0000.00003",
+   "text",
+   "Some detection steps are hard to write as a probability, for example when a person looks at every candidate. The authors put the detection step into the simulator instead. The network sees only simulated galaxies that were detected, and learns the posterior of the population from them.\n\nIn 500 tests, the 95 percent intervals contain the truth in 93 percent of the cases. The network and the likelihood agree on the mean. The posterior of the network is 1.4 times wider, so the likelihood is the better choice when the detection probability can be computed.\n\nA new detection limit needs new training, which took six hours on one graphics card."
+  ],
+  [
+   "0000.00003",
+   "more",
+   "The simulator draws a population, draws galaxies from it, adds noise and applies the detection limit. Each simulated catalog is stored with the population that produced it. The network learns to predict the population from the catalog.\n\nBecause undetected galaxies never reach the network, the posterior accounts for them without a separate term. The price is that the network has to discover the effect of the limit from examples, and the paper does not say how much of the extra width a larger training set would remove."
+  ],
+  [
+   "theme 2",
+   "title",
+   "The number of cycles decides whether a quasar's period is real"
+  ],
+  [
+   "theme 2",
+   "intro",
+   "Red noise and a true quasi-period produce similar light curves for a few cycles. Both can be written as the kernel of a Gaussian process, so the question becomes a comparison of marginal likelihoods. One paper measures how often this comparison fails, and the other makes the marginal likelihood cheaper to compute."
+  ],
+  [
+   "0000.00004",
+   "short",
+   "Ten cycles to rule out red noise"
+  ],
+  [
+   "0000.00004",
+   "pitch",
+   "With 3 observed cycles the Bayes factor prefers the wrong kernel in 38 percent of simulated quasar light curves, and with 10 cycles in 4 percent."
+  ],
+  [
+   "0000.00004",
+   "text",
+   "A quasar that brightens three times at regular intervals may hold two black holes in orbit. It may also be an ordinary quasar whose random variations happen to look regular.\n\nThe authors simulate both cases, observe them at the dates of a real survey, and ask the Bayes factor which kernel made the light curve. The figure shows why the two are easy to confuse. Each line gives the power of one kernel at each frequency. The oscillator has a peak, and a light curve of a few cycles is too short to show it.\n\n[[v-kernels]]\n\nThe Bayes factor prefers the wrong kernel in 38 percent of the light curves with 3 cycles, 17 percent with 5, and 4 percent with 10. Denser sampling within a cycle hardly helps, because the evidence comes from the number of cycles. The simulations give every observation the same noise, which real surveys do not."
+  ],
+  [
+   "0000.00004",
+   "for_reader",
+   "Your time-series work uses the same two kernels. Counting the observed cycles is a quick check before you compare them."
+  ],
+  [
+   "0000.00005",
+   "short",
+   "Marginal likelihoods from runs you already have"
+  ],
+  [
+   "0000.00005",
+   "pitch",
+   "A nested sampling run that stopped early can be corrected to within 0.3 of a long run, if the likelihood has one peak."
+  ],
+  [
+   "0000.00005",
+   "text",
+   "Comparing kernels needs the marginal likelihood of each one, and many analyses compute it with separate, long runs. A nested sampling run made for the parameters already contains most of the integral. It leaves out the part that its last points still cover.\n\nThe authors estimate this part from those points. On 120 light curves, the corrected values agree with long runs within 0.3 in the natural logarithm, with a quarter of the likelihood evaluations.\n\nThe estimate assumes one peak. It was wrong by up to 2.1 for kernels with two time scales, and a long run is needed there. The kernels of [the paper above](0000.00004) have one time scale each."
+  ],
+  [
+   "0000.00005",
+   "more",
+   "Nested sampling keeps a set of points and repeatedly replaces the worst one by a better one. The volume that the points cover shrinks at a known rate, and the marginal likelihood is the sum of the likelihood over the volumes that were removed.\n\nWhen a run stops, some volume is left. If the likelihood has a single peak, the remaining points sample it well, and their average likelihood gives the missing part. With two peaks, all remaining points can sit on one of them, and the estimate misses the other."
+  ],
+  [
+   "0000.00006",
+   "line",
+   "This shear calibration reuses each simulated galaxy at several shears and reaches the same error with a third of the images."
+  ],
+  [
+   "0000.00007",
+   "line",
+   "A mixture prior fits two redshifts at once for galaxies that share their light, which halves the share of large errors for blends."
+  ],
+  [
+   "0000.00008",
+   "line",
+   "This normalizing flow keeps all probability inside a given region. It was tested on five benchmark densities and on no astronomical data."
+  ],
+  [
+   "0000.00009",
+   "reason",
+   "It measures a population with a standard estimator and adds no method."
+  ],
+  [
+   "0000.00010",
+   "reason",
+   "It applies known model averaging to supernova distances."
+  ],
+  [
+   "0000.00011",
+   "reason",
+   "It studies samplers in general and names no population problem."
+  ],
+  [
+   "figure v-limit",
+   "title",
+   "A detection limit shifts the mean of the detected galaxies"
+  ],
+  [
+   "figure v-limit",
+   "note",
+   "The curve is a normal distribution with mean 10.20 and width 0.50, in log solar masses. The mean of the detected galaxies comes from the formula for a truncated normal distribution."
+  ],
+  [
+   "figure v-kernels",
+   "title",
+   "The oscillator has a peak that red noise lacks"
+  ],
+  [
+   "figure v-kernels",
+   "note",
+   "Power against frequency for a damped random walk and a damped oscillator, from their standard formulas. Both axes are logarithmic."
+  ]
+ ]
+}

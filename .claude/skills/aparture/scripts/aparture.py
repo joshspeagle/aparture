@@ -6,7 +6,8 @@ Commands:
     shortlist  Check that every paper is graded and list the best ones.
     text       Save the full text of papers.
     related    Show earlier papers close to papers of this run.
-    build      Check the briefing and write the page.
+    check      Check the briefing by code, and prepare the checks by a helper.
+    build      Write the page of a briefing that passed every check.
     save       Save the finished run in the reader's memory folder.
     react      Save the reactions that the page's button wrote.
     apply      Make the profile edit that the reader accepted.
@@ -23,6 +24,7 @@ import base64
 import http.client
 import io
 import json
+import os
 import random
 import re
 import secrets
@@ -45,10 +47,12 @@ from pathlib import Path
 
 import memory
 import recall
+import review
 
 USER_AGENT = "aparture-skill/0.1 (arXiv reading assistant)"
 OAI_URL = "https://oaipmh.arxiv.org/oai"
 API_WAIT_S = 3.5  # arXiv asks for at most one request every three seconds.
+SECONDS_PER_CATEGORY = 5.5  # The wait, and what arXiv takes to answer.
 PAGE_WAIT_S = 15.0  # The crawl delay in arxiv.org's robots.txt.
 TIMEOUT_S = 90
 RETRIES = 3
@@ -57,6 +61,7 @@ MAX_PAUSE_S = 120
 GROUP_SIZE = 40
 EARLIER_IN_GROUPS = 2  # Earlier papers printed under each abstract.
 SHORTLIST_SIZE = 60
+SHORTLIST_ABSTRACTS = 30  # So many of the best are ranked from their abstracts.
 SHORTLIST_MIN_FIT = 3.0
 FIRST_LOOKBACK_DAYS = 7  # Holds at least one announcement, also over holidays.
 MAX_CATCH_UP_DAYS = 30
@@ -65,6 +70,7 @@ MAX_HOLD_DAYS = 30  # arXiv's moderators can hold a paper for weeks.
 MIN_QUOTE_CHARS = 40
 MAX_FIGURE_BYTES = 2_000_000
 SHORT_TEXT_WORDS = 1000
+CHART_WIDTHS = (320, 660)  # The room for a figure on a phone 360 pixels wide, and on a wide page.
 MAX_AUTHORS = 30
 EDITABLE_FILES = ("profile.md", "learned.md")
 
@@ -103,8 +109,8 @@ def read_memory(folder):
 
     Returns:
         A dict with the folder, the categories, the last announcement date
-        that was covered (None before the first briefing), and the reader's own
-        page template.
+        that was covered (None before the first briefing), the reader's own
+        page template, and the most minutes that the page may take.
     """
     folder = Path(folder)
     if memory.is_packed(folder):
@@ -122,6 +128,9 @@ def read_memory(folder):
             raise ApartureError(f"{category!r} in config.json is not an arXiv category.")
     runs = [load_json(folder / "runs" / name / "run.json") for name in memory.finished_runs(folder)]
     dates = [run["coveredThrough"] for run in runs if run.get("coveredThrough")]
+    minutes = config.get("pageMinutes") or review.LENGTHS["minutes"]
+    if isinstance(minutes, bool) or not isinstance(minutes, (int, float)) or minutes <= 0:
+        raise ApartureError("`pageMinutes` in config.json has to be a number.")
     if not (folder / "profile.md").exists():
         raise ApartureError(f"{folder} has no profile.md. Set the memory folder up first.")
     return {
@@ -129,11 +138,17 @@ def read_memory(folder):
         "categories": categories,
         "covered": date.fromisoformat(max(dates)) if dates else None,
         "template": config.get("pageTemplate"),
+        "minutes": minutes,
     }
 
 
-def remembered(folder):
+def remembered(folder, again=None):
     """The earlier papers that the reader was shown or reacted to.
+
+    Args:
+        folder: Path of the memory folder.
+        again: The run whose papers are read once more. It tells nothing about
+            earlier papers then, and neither do other repeats of it.
 
     Returns:
         Records for `recall`, whose `status` says what happened to the paper.
@@ -141,13 +156,27 @@ def remembered(folder):
         reader, so it is left out.
     """
     records = []
-    for paper in memory.find(Path(folder), []):
+    for paper in memory.find(Path(folder), [], without=repeats_of(Path(folder), again)):
         if not (paper["shown"] or paper["reactions"]):
             continue
         status = "in a briefing" if paper["shown"] else "not in a briefing"
         marks = [memory.show_reaction(event) for event in paper["reactions"]]
         records.append({**paper, "date": paper["run"][:10], "status": "; ".join([status, *marks])})
     return records
+
+
+def described(record, folder):
+    """One line on an earlier paper, with the place of its notes."""
+    note = folder / "notes" / f"{memory.file_stem(record['id'])}.md"
+    return f"{recall.describe(record)}{f'  notes: {note}' if note.exists() else ''}"
+
+
+def repeats_of(folder, run_id):
+    """A run and the runs that read its papers once more, as a set of ids."""
+    if not run_id:
+        return set()
+    same = {n for n in memory.finished_runs(folder) if load_json(folder / "runs" / n / "run.json").get("again") == run_id}
+    return {run_id, *same}
 
 
 def load_json(path):
@@ -165,9 +194,10 @@ def load_day(run):
 
     Returns:
         A dict with from, through, categories, papers by number, `complete`
-        (the categories that were read on every date), and `pages`: the first
-        and last date that each file covers. The script reads all dates up to
-        its last one, so its files start at "".
+        (the categories that were read on every date), `again` (the run whose
+        papers these are, or None), and `pages`: the first and last date that
+        each file covers. The script reads all dates up to its last one, so its
+        files start at "".
     """
     parts = [load_json(path) for path in sorted(Path(run, "papers").glob("*.json"))]
     if not parts:
@@ -191,6 +221,7 @@ def load_day(run):
             (part["from"] if part.get("source") == "browser" else "", part["through"]) for part in parts
         ],
         "papers": papers,
+        "again": next((part["again"] for part in parts if part.get("again")), None),
     }
 
 
@@ -509,6 +540,12 @@ def harvest(client, categories, start):
     A quiet category has no records. A category that fails ends the command,
     so that no run counts its papers as covered.
     """
+    minutes = max(1, round(len(categories) * SECONDS_PER_CATEGORY / 60))
+    print(
+        f"Reading arXiv's records of {len(categories)} categories. This takes about "
+        f"{minutes} min, because arXiv asks for pauses between requests.",
+        flush=True,
+    )
     papers = {}
     for category in categories:
         try:
@@ -521,7 +558,6 @@ def harvest(client, categories, start):
         except ApartureError as error:
             raise ApartureError(f"{category}: {error}") from None
         papers.update(found)
-        print(f"{category}: {len(found)} records", flush=True)
     return list(papers.values())
 
 
@@ -530,6 +566,9 @@ def fetch(args):
     settings = read_memory(args.memory)
     if not settings["categories"]:
         raise ApartureError("config.json has no categories.")
+    if args.again:
+        fetch_again(args.run, args.again, settings)
+        return
     today = datetime.now(timezone.utc).date()
     oldest = today - timedelta(days=MAX_CATCH_UP_DAYS)
     covered = settings["covered"]
@@ -565,15 +604,46 @@ def fetch(args):
         print(f"The gap is longer than {MAX_CATCH_UP_DAYS} days. Say in gaps what the briefing leaves out.")
 
 
-def write_run(run, papers, left_out, dates, settings):
+def fetch_again(run, run_id, settings):
+    """Fetches the papers of a finished run once more, whatever the memory says of them.
+
+    The papers are those that the run screened. Their records can carry a later
+    date by now, because arXiv dates a record by its last change.
+    """
+    folder = settings["folder"]
+    runs = {name: load_json(folder / "runs" / name / "run.json") for name in memory.finished_runs(folder)}
+    if run_id not in runs:
+        raise ApartureError(f"The memory folder holds no run {run_id}. Its runs are the folders in {folder / 'runs'}.")
+    original = runs[run_id].get("again")
+    run_id = original if original in runs else run_id
+    wanted = {paper["id"] for paper in memory.read_papers(folder, run_id)}
+    through = date.fromisoformat(run_id[:10])
+    before = [r["coveredThrough"] for r in runs.values() if (r.get("coveredThrough") or run_id) < run_id[:10]]
+    covered = date.fromisoformat(max(before)) if before else through - timedelta(days=FIRST_LOOKBACK_DAYS)
+    covered = max(covered, through - timedelta(days=MAX_CATCH_UP_DAYS))
+    categories = runs[run_id]["categories"] or settings["categories"]
+    records = harvest(Client(), categories, covered)
+    papers = [paper for paper in records if paper["id"] in wanted]
+    if not papers:
+        raise ApartureError(f"arXiv returned none of the {len(wanted)} papers of run {run_id}.")
+    dates = [day for day in announcement_dates(records, covered) if day <= through]
+    write_run(run, papers, [], sorted({*dates[:1], through}), {**settings, "categories": categories}, again=run_id)
+    print(f"{len(papers)} of the {len(wanted)} papers of run {run_id}. This run gets a name of its own.")
+    if len(papers) < len(wanted):
+        missing = sorted(wanted - {paper["id"] for paper in papers})
+        print(f"arXiv did not return {', '.join(missing[:10])}{' and others' if len(missing) > 10 else ''}. Say so in gaps.")
+
+
+def write_run(run, papers, left_out, dates, settings, again=None):
     """Writes the papers and the shuffled groups of abstracts.
 
     Under each abstract stand the closest earlier papers with the reader's
-    reactions to them, so that whoever grades can use both.
+    reactions to them, so that whoever grades can use both. `again` names the
+    run whose papers these are, when they are read once more.
     """
     run = Path(run)
     (run / "run.json").unlink(missing_ok=True)  # New papers make a new run.
-    earlier = recall.Memory(remembered(settings["folder"]))
+    earlier = recall.Memory(remembered(settings["folder"], again))
 
     def context(paper):
         found = earlier.similar(paper, limit=EARLIER_IN_GROUPS)
@@ -587,6 +657,7 @@ def write_run(run, papers, left_out, dates, settings):
             "through": dates[-1].isoformat(),
             "categories": settings["categories"],
             "papers": papers,
+            **({"again": again} if again else {}),
         },
     )
     save_json(run / "left-out.json", left_out)
@@ -658,12 +729,18 @@ def shortlist(args):
     grades = load_grades(args.run, papers)
     best = [i for i in papers if grades[i][0] >= SHORTLIST_MIN_FIT]
     best = sorted(best, key=lambda i: grades[i][:2], reverse=True)[:SHORTLIST_SIZE]
+    top = best[:SHORTLIST_ABSTRACTS]
     random.Random(len(papers)).shuffle(best)
-    print(f"All {len(papers)} papers are graded. The {len(best)} best fits, in random order:\n")
+    print(
+        f"All {len(papers)} papers are graded. The {len(best)} best fits follow in random order, "
+        f"with the abstracts of the first {len(top)} by grade.\n"
+    )
     for paper_id in best:
         fit, strength, reason = grades[paper_id]
         print(f"{paper_id}  fit {fit:.1f}  strength {strength:.1f}  {papers[paper_id]['title']}")
         print(f"    {reason}")
+        if paper_id in top and papers[paper_id].get("abstract"):
+            print(f"    {papers[paper_id]['abstract']}\n")
 
 
 # --- Full text --------------------------------------------------------------
@@ -703,8 +780,9 @@ class PaperText(HTMLParser):
             self._open.append({"id": attrs.get("id", ""), "caption": "", "src": "", "in_caption": False})
         elif tag == "figcaption" and self._open:
             self._open[-1]["in_caption"] = True
-        elif tag == "img" and self._open and not self._open[-1]["src"]:
-            self._open[-1]["src"] = attrs.get("src", "")
+        elif tag in ("img", "object") and self._open and not self._open[-1]["src"]:
+            # arXiv shows a photograph with <img src>, and a drawing in SVG with <object data>.
+            self._open[-1]["src"] = attrs.get("src" if tag == "img" else "data", "")
 
     def handle_endtag(self, tag):
         """Process a closing HTML tag and finalize completed figure metadata."""
@@ -859,7 +937,7 @@ def read_notes(path):
     """Reads the notes on one paper.
 
     The file opens with a few `key: value` lines between two `---` lines. The
-    rest is the text that the page shows.
+    rest is the text that the page shows, without the part for the writer.
     """
     parts = re.split(r"^---\s*$", path.read_text(encoding="utf-8-sig"), maxsplit=2, flags=re.MULTILINE)
     if len(parts) != 3 or parts[0].strip():
@@ -872,7 +950,21 @@ def read_notes(path):
     if "minutes" in header:
         if not re.fullmatch(r"\d+", header["minutes"]):
             raise ApartureError(f"{path.name}: `minutes` must be a whole number.")
-    return {**header, "text": parts[2].strip()}
+    return {**header, "text": without_writer_part(parts[2])}
+
+
+def without_writer_part(text):
+    """The notes without the section "For the writer", up to the next section."""
+    kept, level, in_code = [], 0, False
+    for line in text.splitlines():
+        in_code ^= line.lstrip().startswith("```")
+        heading = None if in_code else re.match(r"(#{1,4}) +(\S.*)", line)
+        if heading and (not level or len(heading.group(1)) <= level):
+            is_for_writer = heading.group(2).strip(" #:*").casefold() == "for the writer"
+            level = max(3, len(heading.group(1))) if is_for_writer else 0  # The other sections have ###.
+        if not level:
+            kept.append(line)
+    return "\n".join(kept).strip()
 
 
 def quotes_in(text):
@@ -891,21 +983,51 @@ SMALL_NUMBERS += ["eleven", "twelve"]
 # A single digit counts as a result when one of these follows it.
 UNITS = {"%", "percent", "times", "×", "σ", "sigma", "point", "points", "solar", "dex", "mag", "mas", "km"}
 UNITS |= {"pc", "kpc", "Mpc", "yr", "Myr", "Gyr", "year", "years", "day", "days", "hours", "K", "GB"}
+# Ways to write a unit, each with its power of ten, so that 0.47 Gyr is 470 Myr or 0.47 billion years.
+MEASURES = {
+    name: (unit, power)
+    for unit, names in {
+        "yr": {"yr": 0, "year": 0, "years": 0, "kyr": 3, "Myr": 6, "Gyr": 9},
+        "pc": {"pc": 0, "parsec": 0, "parsecs": 0, "kpc": 3, "Mpc": 6, "Gpc": 9},
+        "eV": {"eV": 0, "keV": 3, "MeV": 6, "GeV": 9, "TeV": 12},
+        "Hz": {"Hz": 0, "kHz": 3, "MHz": 6, "GHz": 9},
+    }.items()
+    for name, power in names.items()
+}
+# What stands between a number and its unit in TeX, such as "0.47\\,{\\rm Gyr}".
+SPACERS = {"\\", ",", ";", "rm", "mathrm", "text", "~"}
+# Names such as GW231028, HD209458 or J2001-2903. In "SNR50" and "x12", the digits are a value.
+NAME = r"(?<![\w\\])(?:J\d{4,}[\w.+\-\u2013\u2212]*|[^\W\d_]{2,}\d{4,}(?!\d*\.\d)[\w+\-\u2013\u2212]*)"
+
+
+def measured(number, words, i):
+    """The number at `i` as (unit, value in it), or None without a unit. "0.47 ± 0.05 Gyr" has one unit."""
+    rest = [word for word in words[i + 1 : i + 9] if word not in SPACERS]
+    if rest[:1] == ["±"] and re.fullmatch(r"\d+(\.\d+)?", "".join(rest[1:2])):
+        rest = rest[2:]
+    if rest and rest[0] in SCALES:
+        number, rest = number.scaleb(SCALES[rest[0]]), rest[1:]
+    unit, power = MEASURES.get(rest[0] if rest else "", (None, 0))
+    return (unit, number.scaleb(power)) if unit else None
 
 
 def numbers_in(text):
     """The numbers of a sentence that need a source.
 
     These are numbers of two digits or more, and single digits with a unit.
-    Dates, arXiv numbers, figure marks and link addresses do not count. "1.2
-    million" is one number, and keeps its two digits.
+    Dates, arXiv numbers, figure marks, link addresses and names do not count.
+    "1.2 million" is one number, and keeps its two digits.
+
+    Returns:
+        Pairs of a number and what `measured` says of it, such as 470 and
+        ("yr", 470,000,000) for "470 Myr".
     """
     found = set()
-    cleaned = re.sub(rf"\[\[.*?\]\]|\]\(.*?\)|{PAPER_NUMBER}|{SPOKEN_DATE}", " ", text)
+    cleaned = re.sub(rf"\[\[.*?\]\]|\]\(.*?\)|{PAPER_NUMBER}|{SPOKEN_DATE}|{NAME}", " ", text)
 
     def take_short(match):
-        digits = match.group(1).replace(",", "")
-        found.add(Decimal(digits).scaleb(SHORT_SCALES[match.group(2)]))
+        number = Decimal(match.group(1).replace(",", "")).scaleb(SHORT_SCALES[match.group(2)])
+        found.add((number, None))
         return " "
 
     words = tokens(SHORT_SCALE_VALUE.sub(take_short, cleaned))
@@ -913,7 +1035,7 @@ def numbers_in(text):
         digits = word.lstrip("-").replace(",", "")
         after = words[i + 1] if i + 1 < len(words) else ""
         if re.fullmatch(r"\d+(\.\d+)?", digits) and (len(digits) > 1 or after in UNITS or after in SCALES):
-            found.add(Decimal(digits).scaleb(SCALES.get(after, 0)))
+            found.add((Decimal(digits).scaleb(SCALES.get(after, 0)), measured(Decimal(digits), words, i)))
     return found
 
 
@@ -921,7 +1043,8 @@ def source_numbers(*texts):
     """Every number that a source states, in each way a briefing could tell it.
 
     "390M" and "1.2 × 10^6" also count as written out, "eleven" as 11, and a
-    fraction such as 0.873 also as 87.3 percent.
+    fraction such as 0.873 also as 87.3 percent. A number with a unit is there
+    once more, as (unit, value).
     """
     found = set()
     for text in texts:
@@ -935,7 +1058,7 @@ def source_numbers(*texts):
             if not re.fullmatch(r"\d+(\.\d+)?", digits):
                 continue
             number, after = Decimal(digits), words[i + 1 : i + 5]
-            found.add(number)
+            found |= {number, measured(number, words, i)} - {None}
             if after and after[0] in SCALES:
                 found.add(number.scaleb(SCALES[after[0]]))
             if after[:3] == ["×", "10", "^"] and re.fullmatch(r"-?\d{1,2}", "".join(after[3:])):
@@ -945,8 +1068,10 @@ def source_numbers(*texts):
     return found
 
 
-def stated_in(number, known):
+def stated_in(number, known, unit=None):
     """Whether a number is among the known ones, or is one of them rounded.
+
+    With a unit, the known numbers in that unit count, and otherwise the plain ones.
 
     Rounding goes to the last digit shown. Zeros at the end can be rounding
     too, as in 8,000 for 8,192, when that changes the number by 5% or less.
@@ -955,7 +1080,11 @@ def stated_in(number, known):
     last = Decimal(1).scaleb(number.as_tuple().exponent)
     last_nonzero = Decimal(1).scaleb(number.normalize().as_tuple().exponent)
     allowed = max(last / 2, min(last_nonzero / 2, number / 20))
-    return any(abs(Decimal(k) - number) <= allowed for k in known)
+    if unit:
+        same = [k[1] for k in known if isinstance(k, tuple) and k[0] == unit]
+    else:
+        same = [k for k in known if not isinstance(k, tuple)]
+    return any(abs(Decimal(k) - number) <= allowed for k in same)
 
 
 def unsourced(told, known, sources):
@@ -966,8 +1095,13 @@ def unsourced(told, known, sources):
         known: What `source_numbers` found in its sources.
         sources: The words that name the sources in the message.
     """
-    unknown = [f"{n:,f}" for n in sorted(numbers_in(told)) if not stated_in(n, known)]
-    return [f"numbers that are not in {sources}: {', '.join(unknown)}"] if unknown else []
+    unknown = {
+        number
+        for number, measure in numbers_in(told)
+        if not (stated_in(number, known) or (measure and stated_in(measure[1], known, measure[0])))
+    }
+    listed = ", ".join(f"{number:,f}" for number in sorted(unknown))
+    return [f"numbers that are not in {sources}: {listed}"] if unknown else []
 
 
 PAPER_TEXTS = ("short", "pitch", "text", "more", "for_reader")
@@ -1029,6 +1163,10 @@ def check_shape(briefing):
         need(good, f"{name} is not a list of entries with an id")
         return items if good else []
 
+    def texts(holder, fields, name):
+        for field in fields:
+            need(isinstance(holder.get(field) or "", str), f"{field} of {name} is not a text")
+
     if not isinstance(briefing, dict):
         return ["briefing.json is not an object"]
     for field in ("headline", "lede"):
@@ -1049,11 +1187,14 @@ def check_shape(briefing):
             earlier = paper.get("earlier") or []
             good = isinstance(earlier, list) and all(is_text(i) for i in earlier)
             need(good, f"earlier of {paper['id']} is not a list of paper numbers")
+            texts(paper, (*PAPER_TEXTS, "because"), paper["id"])
             figure = paper.get("figure")
             good = figure is None or (isinstance(figure, dict) and is_text(figure.get("id")))
             need(good, f"figure of {paper['id']} needs an id")
+            texts(figure if good and figure else {}, ("caption",), paper["id"])
     for field in ("also", "missed", "visuals"):
-        entries(briefing, field, field)
+        for entry in entries(briefing, field, field):
+            texts(entry, ("line", "reason", "title", "note"), entry["id"])
     question = briefing.get("question")
     if question is not None:
         options = question.get("options") if isinstance(question, dict) else None
@@ -1257,6 +1398,20 @@ def reuse_allowed(license_url):
     return bool(re.search(r"\bCC\b|creativecommons|public\s*domain", license_url or "", re.IGNORECASE))
 
 
+# Each comment ends at its first "-->", so that a file with many comments takes no time.
+SVG = re.compile(rb"\s*(?:<\?xml[^>]*>\s*)?(?:<!--(?:(?!-->).)*-->\s*|<!DOCTYPE[^>]*>\s*)*<svg\b", re.DOTALL)
+
+
+def image_kind(image):
+    """The kind of an image that a page can hold, or None. A drawing shown as an image runs no script."""
+    if image.startswith(b"\x89PNG"):
+        return "png"
+    if image.startswith(b"\xff\xd8\xff"):
+        return "jpeg"
+    drawing = image.removeprefix(b"\xef\xbb\xbf")
+    return "svg+xml" if SVG.match(drawing) else None
+
+
 def with_figure(client, paper, record, figures):
     """Replaces a figure's id with its image or its link."""
     wanted = paper.get("figure")
@@ -1294,7 +1449,7 @@ def with_figure(client, paper, record, figures):
         except (ApartureError, urllib.error.HTTPError) as error:
             print(f"{paper['id']}: the figure could not be fetched, so the page links to it ({error}).")
             return result
-        kind = "png" if image.startswith(b"\x89PNG") else "jpeg" if image.startswith(b"\xff\xd8\xff") else None
+        kind = image_kind(image)
         if kind and len(image) <= MAX_FIGURE_BYTES:
             result["data"] = f"data:image/{kind};base64,{base64.b64encode(image).decode()}"
             result["license"] = record["license"]
@@ -1332,22 +1487,142 @@ def name_run(run, folder, day):
     return own
 
 
-def build(args):
-    """Validate the briefing JSON, fetch allowed figures, and render the HTML page."""
+def cut_labels(visuals_file):
+    """Draws the figures at the width of a phone and of a wide page, and lists the text that is cut off.
+
+    Returns:
+        The problems, and remarks on what could not be drawn here.
+    """
+    if not visuals_file.exists():
+        return [], []
+    look = "so look at the figures in a browser, 360 pixels wide too."
+    if not shutil.which("node"):
+        return [], [f"Without Node, no code looks for cut labels, {look}"]
+    script = SKILL_DIR / "scripts" / "figures.mjs"
+    # The figures' scripts were written by a model that has read papers, so they get no way out of the page.
+    guard = ["--disallow-code-generation-from-strings"]
+    rights = ["--permission", f"--allow-fs-read={script.resolve()}", f"--allow-fs-read={visuals_file.resolve()}"]
+    environment = {name: os.environ[name] for name in ("SYSTEMROOT",) if name in os.environ}
+
+    def draw(flags):
+        command = [shutil.which("node"), *flags, script.resolve(), visuals_file.resolve(), *map(str, CHART_WIDTHS)]
+        return subprocess.run(command, capture_output=True, timeout=60, encoding="utf-8", env=environment)
+
+    try:
+        done = draw([*guard, *rights])
+        if done.returncode == 9:  # A Node from before 22.13 does not know `--permission`.
+            done = draw(guard)
+        found = json.loads(done.stdout)
+    except (subprocess.SubprocessError, OSError, ValueError):
+        return [], [f"The figures could not be drawn here, {look}"]
+    problems = [
+        f"figure {cut['id']}: the text {cut['words']!r} leaves the frame when the figure is {cut['width']} pixels wide"
+        for cut in found["problems"]
+    ]
+    return problems, [f"figure {f['id']} could not be drawn here ({f['why']}), {look}" for f in found["unseen"]]
+
+
+def checked_run(args):
+    """Reads the run and makes every check by code.
+
+    Returns:
+        The parts of the run by name.
+
+    Raises:
+        ApartureError: If a check failed. The message lists every problem.
+    """
     run = Path(args.run)
     day = load_day(run)
     papers = day["papers"]
-    grades = load_grades(run, papers)
     briefing = load_json(run / "briefing.json")
     settings = read_memory(args.memory)
+    grades = load_grades(run, papers)
     notes = {p.stem: read_notes(p) for p in (run / "notes").glob("*.md")}
     sources = {p.stem: p.read_text(encoding="utf-8-sig") for p in (run / "text").glob("*.txt")}
     visuals_file = run / "visuals.html"
     visuals_html = visuals_file.read_text(encoding="utf-8-sig") if visuals_file.exists() else ""
 
     problems, checks = check_briefing(briefing, papers, notes, sources, visuals_html, settings)
+    cut, remarks = cut_labels(visuals_file)
+    problems += cut
+    if not check_shape(briefing):
+        parts = review.page_words(briefing)
+        words, speed = sum(parts.values()), review.LENGTHS["wordsPerMinute"]
+        most = round(settings["minutes"] * speed)
+        shares = ", ".join(f"{count:,} in {name}" for name, count in parts.items())
+        length = f"the open part of the page has {words:,} words, and {settings['minutes']} minutes hold {most:,}"
+        if words >= most + speed / 2:  # The page rounds its minutes.
+            problems.append(f"{length}. It has {shares}")
+        else:
+            remarks.append(f"{length[0].upper()}{length[1:]}.")
+        remarks += [f"Over its length: {each}." for each in review.too_long(briefing)]
     if problems:
-        raise ApartureError("The briefing needs corrections:\n- " + "\n- ".join(problems))
+        also = "\nAlso:\n- " + "\n- ".join(remarks) if remarks else ""
+        raise ApartureError("The briefing needs corrections:\n- " + "\n- ".join(problems) + also)
+    for remark in remarks:
+        print(remark)
+    return {
+        "run": run,
+        "day": day,
+        "briefing": briefing,
+        "settings": settings,
+        "grades": grades,
+        "notes": notes,
+        "sources": sources,
+        "visuals_html": visuals_html,
+        "checks": checks,
+    }
+
+
+def check(args):
+    """Makes the checks by code, and prepares the ones by a helper (rules/checking.md)."""
+    parts = checked_run(args)
+    run, briefing = parts["run"], parts["briefing"]
+    state = review.Review(run, briefing)
+    if state.open:
+        print(
+            "The sentences behind these remarks stand as they were. Correct them, or answer a wrong remark in its "
+            "file, and run `check` again:\n- " + "\n- ".join(state.open)
+        )
+    elif state.is_done:
+        kept = f", {state.answered} of them answered without a change" if state.answered else ""
+        print(f"Nothing is left to check. The checks made {state.remarks} remarks{kept}. Run `build`.")
+    elif state.waiting and state.is_answered_in_part:
+        print(f"Still waiting for {' and '.join(map(str, state.waiting))}.")
+    else:
+        folder = parts["settings"]["folder"].resolve()
+        replaced = state.waiting and not state.is_current
+        sheets = state.write_round(
+            parts["day"]["papers"],
+            parts["notes"],
+            {paper_id: (run / "text" / f"{paper_id}.txt").resolve() for paper_id in parts["sources"]},
+            folder / "profile.md",
+            {record["id"]: described(record, folder) for record in remembered(folder, parts["day"]["again"])},
+        )
+        if replaced:
+            print("A text changed since the last sheets, so these replace them:")
+        else:
+            print("Give each of these sheets to a helper, as rules/checking.md says:")
+        for sheet in sheets:
+            print(f"  {sheet}, about {len(sheet.read_text(encoding='utf-8')) // 4000 + 1},000 tokens")
+
+
+def require_review(run, briefing):
+    """Raises ApartureError unless every text was checked by a helper as it stands."""
+    if not review.Review(run, briefing).is_done:
+        raise ApartureError(
+            "The briefing was not checked as it stands now. Run `check`, and follow rules/checking.md until "
+            "it says that nothing is left."
+        )
+
+
+def build(args):
+    """Render the page of a briefing that passed every check, with the figures that a license allows."""
+    parts = checked_run(args)
+    run, day, briefing, settings = (parts[name] for name in ("run", "day", "briefing", "settings"))
+    grades, notes, sources, checks = (parts[name] for name in ("grades", "notes", "sources", "checks"))
+    visuals_html, papers = parts["visuals_html"], day["papers"]
+    require_review(run, briefing)
 
     run_id = name_run(run, settings["folder"], day["through"])["run"]
     client = Client()
@@ -1375,6 +1650,7 @@ def build(args):
     data = {
         **briefing,
         "run": run_id,
+        "again": day["again"],
         "date": day["through"],
         "covers": {key: day[key] for key in ("from", "through", "categories")},
         "counts": {
@@ -1409,15 +1685,18 @@ def build(args):
 
 def related(args):
     """Prints the earlier papers closest to papers of this run."""
-    papers = load_day(args.run)["papers"]
-    earlier = recall.Memory(remembered(args.memory))
+    day = load_day(args.run)
+    papers = day["papers"]
+    earlier = recall.Memory(remembered(args.memory, day["again"]))
     for paper_id in args.ids:
         if paper_id not in papers:
             raise ApartureError(f"{paper_id} is not one of today's papers.")
         print(f"\n{paper_id} {papers[paper_id]['title']}")
-        for score, record in earlier.similar(papers[paper_id], limit=5):
-            note = Path(args.memory, "notes", f"{memory.file_stem(record['id'])}.md")
-            print(f"  {score:.2f} {recall.describe(record)}{f'  notes: {note}' if note.exists() else ''}")
+        found = earlier.similar(papers[paper_id], limit=5)
+        if not found:
+            print("  No earlier paper is close to it.")
+        for score, record in found:
+            print(f"  {score:.2f} {described(record, Path(args.memory))}")
 
 
 def save(args):
@@ -1428,6 +1707,7 @@ def save(args):
     day = load_day(run)
     grades = load_grades(run, day["papers"])
     briefing = load_json(run / "briefing.json")
+    require_review(run, briefing)
     notes = {p.stem: read_notes(p) for p in (run / "notes").glob("*.md")}
     shown = {p["id"] for theme in briefing["themes"] for p in theme["papers"]}
     rated = {record["id"] for record in remembered(folder) if record["reactions"]}
@@ -1453,8 +1733,8 @@ def save(args):
     chosen = run / "run.json"
     own = load_json(chosen) if chosen.exists() else name_run(run, folder, day["through"])
     run_id = own["run"]
-    missed = [c for c in settings["categories"] if c not in day["complete"]]
-    unread = unread_dates(day, settings["covered"])
+    missed = [] if day["again"] else [c for c in settings["categories"] if c not in day["complete"]]
+    unread = [] if day["again"] else unread_dates(day, settings["covered"])
     # Stopping short of what was missed makes the next run ask for it again.
     before = date.fromisoformat(min([day["from"], *unread])) - timedelta(days=1)
     record = {
@@ -1467,6 +1747,11 @@ def save(args):
         "gaps": briefing.get("gaps", []),
         "source": None,
     }
+    if day["again"]:
+        # The first run knows how far it got. This one asked for the papers of that run alone.
+        first = load_json(folder / "runs" / day["again"] / "run.json")
+        record |= {"again": day["again"], **{field: first[field] for field in ("coveredThrough", "categories")}}
+
     def note_check(note):
         if note["read"] == "abstract" or note.get("source") == "browser":
             return "Its claims were not checked against the paper."
@@ -1611,7 +1896,7 @@ def react(args):
     for event in events:
         added = changes({"run": run_id, **event}, memory.read_events(folder))
         for change in added:
-            memory.add_event(folder, {"at": stamp, "source": "page", **change})
+            memory.add_event(folder, {"at": stamp, "source": "chat" if args.chat else "page", **change})
         new += added[-1:]
     already = len(events) - len(new)
     print(f"Saved {len(new)} reactions to the briefing of {run_id or day}. {already} were already saved.")
@@ -1733,6 +2018,7 @@ def main():
         "shortlist": "List top graded papers from the current run for ranking.",
         "text": "Download full text (HTML or PDF) for the named paper IDs.",
         "related": "List earlier papers similar to the named paper IDs.",
+        "check": "Check a briefing by code, and prepare the checks by a helper.",
         "build": "Validate briefing.json and build the standalone HTML page.",
         "save": "Save a completed run and its notes into the memory folder.",
         "react": "Append reactions pasted from a briefing page or file.",
@@ -1740,7 +2026,7 @@ def main():
         "change": "Make a change to the profile or the rules agreed in the chat.",
         "closeout": "Show what the memory folder holds of a run, and what waits.",
     }
-    actions = (fetch, shortlist, text, related, build, save, react, apply, change, closeout)
+    actions = (fetch, shortlist, text, related, check, build, save, react, apply, change, closeout)
     for action in actions:
         name = action.__name__
         summary = descriptions[name]
@@ -1751,7 +2037,9 @@ def main():
         if name not in ("shortlist", "text"):
             command.add_argument("--memory", required=True, help="the reader's memory folder")
         if name == "fetch":
-            command.add_argument("--latest", action="store_true", help="cover the newest announcement alone")
+            which = command.add_mutually_exclusive_group()
+            which.add_argument("--latest", action="store_true", help="cover the newest announcement alone")
+            which.add_argument("--again", metavar="RUN-ID", help="read the papers of a finished run once more")
         if name in ("text", "related"):
             command.add_argument("ids", nargs="+", help="paper numbers")
         if name == "save":
@@ -1761,6 +2049,7 @@ def main():
             command.add_argument("--declined", action="store_true", help="record that the reader said no")
         if name == "react":
             command.add_argument("file", nargs="?", help="a file with the text, or standard input")
+            command.add_argument("--chat", action="store_true", help="the reader said it in the chat")
     args = parser.parse_args()
     for stream in (sys.stdin, sys.stdout, sys.stderr):
         if isinstance(stream, io.TextIOWrapper):

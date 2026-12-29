@@ -1,0 +1,17 @@
+{
+  "minutes": 15,
+  "wordsPerMinute": 230,
+  "fullEntries": 8,
+  "briefText": 80,
+  "words": {
+    "lede": 200,
+    "intro": 80,
+    "pitch": 40,
+    "firstText": 400,
+    "text": 200,
+    "more": 180,
+    "briefMore": 250,
+    "for_reader": 60,
+    "line": 50
+  }
+}

@@ -91,7 +91,7 @@ A chat app starts each conversation from the skill that you uploaded. After a ru
 
 Keep the file until the new skill is in place. If you skip one, its run is missing from the next conversation. Give the file to the skill later, and it adds what is missing. The memory has to fit the product's limits for a skill, and the skill tells you when it comes near them.
 
-A scheduled run has nobody to save the file. Give it a folder that lasts between sessions, such as the files of a project. A connected drive such as Dropbox, Google Drive, or OneDrive also works.
+A scheduled run has nobody to save the file. Give it a folder that lasts between sessions, such as the files of a project. The skill can note that folder's place in its `config.json` (`keptAt`), so that every session finds the newest runs there. A connected drive such as Dropbox, Google Drive, or OneDrive also works.
 
 ## What leaves your computer {#privacy}
 
