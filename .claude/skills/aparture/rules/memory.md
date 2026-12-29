@@ -9,6 +9,7 @@ The folder is `aparture-memory` inside this skill, so the skill and its memory s
 `python3 scripts/memory.py place` opens the memory folder and prints its path. Use the printed path as `MEMORY`.
 
 - **In the skill:** This folder comes first. An uploaded skill carries its past runs and notes in one packed file, and `place` unpacks it. If the skill's folder cannot be changed here, `place` makes a working copy in the folder that you work in.
+- **In a folder that lasts:** When `keptAt` in the skill's `config.json` names another memory folder and it is there, `place` opens that one.
 - **Elsewhere:** When the skill holds no memory, `place` looks at the folder that the reader named for the app, and then for a folder `aparture-memory` in or above the working folder and this skill's folder. `APARTURE_MEMORY_DIR` comes before all of these.
 
 When it finds none, look where this product keeps things for the reader: this conversation, the files of the project, and the drives that are connected. Set up a new folder only when none turns up, and ask first whether the reader has one.
@@ -29,7 +30,7 @@ A folder from an earlier aparture, such as `aparture-state`, has no `format` in 
 
 ## Reactions
 
-The page's button writes lines such as `skip 7 (2612.00007): Too incremental`. Save that text to a file and run `python3 scripts/aparture.py react --memory MEMORY FILE`. Its first line names the run. For a reaction that the reader writes in the chat, write the same text yourself, with `RUN-ID` from `RUN/run.json` or from the name of the run's folder in `MEMORY/runs`:
+The page's button writes lines such as `skip 7 (2612.00007): Too incremental`. Save that text to a file and run `python3 scripts/aparture.py react --memory MEMORY FILE`. Its first line names the run. For a reaction that the reader writes in the chat, write the same text yourself and add `--chat`, so that the memory shows where it came from. Use `RUN-ID` from `RUN/run.json` or from the name of the run's folder in `MEMORY/runs`:
 
 ```
 My reactions to the aparture briefing of 2026-12-24, run RUN-ID:
@@ -45,7 +46,7 @@ A star asks for more like this, and a skip for less, for the reason given. "Alre
 
 ## Using it
 
-- `python3 scripts/memory.py find MEMORY words` searches every paper ever screened, with its date, grades and reactions. `--reaction star`, `--since` and `--notes` narrow or widen it. Use it for questions such as "what did I star on streams since May", and answer with the papers and their dates.
+- `python3 scripts/memory.py find MEMORY words` searches every paper ever screened, with its date, grades and reactions. `--reaction star`, `--since` and `--notes` narrow or widen it. When no paper holds all of the words, it lists those with some of them, and says which are missing. Use it for questions such as "what did I star on streams since May", and answer with the papers and their dates.
 - When a question needs what a paper says, read its notes, and say so when they are marked as unchecked.
 
 ## Learning from reactions

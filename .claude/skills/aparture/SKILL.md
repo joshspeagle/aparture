@@ -15,19 +15,21 @@ Aparture goes through its memory of the reader, finds the new papers that matter
 
 ## Files
 
-| File                                                                                  | Read it when                                                                                                              |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `rules/memory.md`                                                                     | opening or setting up the memory folder, saving reactions, closing a review out, answering questions about earlier papers |
-| `rules/places.md`                                                                     | keeping a change of the memory in this product, updating the skill, sharing the memory with the web app                   |
-| `rules/coverage.md`                                                                   | getting the new papers                                                                                                    |
-| `rules/grading.md`                                                                    | grading and choosing papers                                                                                               |
-| `rules/reading.md`                                                                    | reading a paper in full                                                                                                   |
-| `rules/writing.md`                                                                    | writing the briefing                                                                                                      |
-| `page/visuals.md`                                                                     | making the page's figures                                                                                                 |
-| `page/template.html`                                                                  | the page itself                                                                                                           |
-| `rules/podcast.md`                                                                    | turning a briefing into a podcast, with the texts in `podcast/`                                                           |
-| `FORMAT.md`                                                                           | writing a file of the memory folder by hand                                                                               |
-| `scripts/aparture.py`, `scripts/memory.py`, `scripts/recall.py`, `scripts/podcast.py` | Python 3.10 or later, no packages to install (paths relative to this skill folder)                                        |
+| File                 | Read it when                                                                                                                                             |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rules/memory.md`    | opening or setting up the memory folder, saving reactions, closing a review out, answering questions about earlier papers                                |
+| `rules/places.md`    | keeping a change of the memory in this product, updating the skill, sharing the memory with the web app                                                  |
+| `rules/coverage.md`  | getting the new papers                                                                                                                                   |
+| `rules/grading.md`   | grading and choosing papers                                                                                                                              |
+| `rules/reading.md`   | reading a paper in full                                                                                                                                  |
+| `rules/writing.md`   | writing the briefing                                                                                                                                     |
+| `rules/checking.md`  | having the finished briefing checked                                                                                                                     |
+| `rules/helpers.md`   | sharing a run among helpers, if you can start them                                                                                                       |
+| `page/visuals.md`    | making the page's figures                                                                                                                                |
+| `page/template.html` | the page itself                                                                                                                                          |
+| `rules/podcast.md`   | turning a briefing into a podcast, with the texts in `podcast/`                                                                                          |
+| `FORMAT.md`          | writing a file of the memory folder by hand                                                                                                              |
+| `scripts/`           | you run a command, with no need to read them. They use Python 3.10 or later and no packages. With Node, `check` also finds labels that a figure cuts off |
 
 The rules in the reader's `learned.md` take priority over the rules in this folder. The five commitments above are the exception.
 
@@ -35,7 +37,7 @@ The rules in the reader's `learned.md` take priority over the rules in this fold
 
 This skill keeps its memory in its own folder, as `aparture-memory`. Run `python3 scripts/memory.py place` at the start of every conversation. It opens the folder and prints the path to use. If it finds none, follow "Finding it" in `rules/memory.md`, and for a new reader "Setting up".
 
-Some cloud products have files that last between sessions, such as those of a project. `place` does not see them. There, follow "A folder that lasts between sessions" in `rules/places.md` next, because that folder is then the one to use.
+Some cloud products have files that last between sessions, such as those of a project. The memory then belongs there. When `keptAt` in `config.json` names that folder, `place` opens it. Otherwise follow "A folder that lasts between sessions" in `rules/places.md` next.
 
 Run every script from the folder that you work in, with its full path, because some products let nobody write into the skill's folder.
 
@@ -52,19 +54,19 @@ This writes one file with the skill and its whole memory, for the reader to save
 Make a new run folder named for today, such as `aparture-2026-12-24`, or `aparture-2026-12-24-2` when that one exists. `RUN` stands for it below, and `MEMORY` for the memory folder.
 
 1. **Read the memory.** Save any reactions in this conversation, and look for a pattern in the recent ones, as `rules/memory.md` says. Read `profile.md` and `learned.md`.
-2. **Get the papers.** Run `python3 scripts/aparture.py fetch --memory MEMORY --run RUN`. Under most abstracts it prints the closest earlier papers with the reader's reactions to them. If the script has no internet access, use a browser as `rules/coverage.md` describes. Tell the reader in one line what you will screen, such as "Two announcements since Tuesday, 214 papers."
+2. **Get the papers.** Run `python3 scripts/aparture.py fetch --memory MEMORY --run RUN`. Under most abstracts it prints the closest earlier papers with the reader's reactions to them. If the script has no internet access, use a browser as `rules/coverage.md` describes. Tell the reader in one line what you will screen, such as "Two announcements since Tuesday, 214 papers." To read a day once more, add `--again` with the name of its run, such as `--again 2026-12-24`.
 3. **Grade every abstract** by `rules/grading.md`, then rank the best ones together.
 4. **Read the top papers in full** by `rules/reading.md`. `fullReads` in `config.json` gives the number. For each one, `python3 scripts/aparture.py related --run RUN --memory MEMORY ID` lists the earlier papers closest to it. Read the notes on those before you write.
 5. **Write the briefing** by `rules/writing.md` into `RUN/briefing.json`. Read `page/visuals.md` and make the day's figures in `RUN/visuals.html`.
-6. **Check and build.** Run `python3 scripts/aparture.py build --run RUN --memory MEMORY`. It checks paper numbers, quotes, the places of figures and the proposed edit, and looks for every number of the texts and captions in the notes or the paper. It skips numbers in words and single digits without a unit. A number attached to the wrong thing passes. The page is written once every check passes. When a check fails, correct the briefing and never the check.
-7. **Review the page.** Do the two checks at the end of `rules/writing.md`, and look at a picture of the page if you can take one, at a phone's width too. Fix what they find and build again.
+6. **Check.** Run `python3 scripts/aparture.py check --run RUN --memory MEMORY`, and follow `rules/checking.md` until it says that nothing is left. The script checks paper numbers, quotes, the places of figures, the length of the page and the proposed edit, and looks for every number of the texts and captions in the notes or the paper. Two checks by a helper then look for errors against the sources and for sentences that a newcomer doesn't follow. Correct the briefing until the script accepts it, and never change the script.
+7. **Build the page.** Run `python3 scripts/aparture.py build --run RUN --memory MEMORY`. It writes the page once every check has passed. Look at a picture of it if you can take one, at a phone's width too.
 8. **Show the page** in the way this product shows a web page: publish it as an artifact, open it in a canvas or preview, or attach the HTML file. Keep it private to the reader.
-9. **Save the run.** `python3 scripts/aparture.py save --run RUN --memory MEMORY --model "YOUR MODEL"` adds the grades, the notes and the briefing to the memory folder. When you change the page later, build it and save the run again.
+9. **Save the run.** `python3 scripts/aparture.py save --run RUN --memory MEMORY --model "YOUR MODEL"` adds the grades, the notes and the briefing to the memory folder. When you change the page later, run `check` and `build`, and save the run again.
 10. **Keep the memory.** Where the skill's own files do not last, pack the skill and give the reader the file.
 
 End with two or three sentences: the page, the paper to read first and why, and anything that failed or was left out. If the reader has to save the updated skill, say so in one more.
 
-If you can run helpers in parallel, give each group of abstracts and each full read to a helper, with the profile, the learned rules and the rules file it needs. Otherwise do them in turn, and read as many of the top 10 in full as you can. A shorter briefing that explains every paper is better than a longer one that doesn't.
+If you can run helpers in parallel, share out the grading, the full reads and the checks by `rules/helpers.md`. Otherwise do them in turn, and read as many of the top 10 in full as you can. A shorter briefing that explains every paper is better than a longer one that doesn't.
 
 If scripts cannot run at all, get the papers with a browser, check yourself that every paper has a grade, and fill `page/template.html` by hand. Its first comment says how.
 
@@ -73,7 +75,7 @@ If scripts cannot run at all, get the papers with a browser, check yourself that
 The reader answers in ordinary words, or with the text that the page's buttons produce. Act at once.
 
 - "Star 3", "already knew 5", "skip 7, simulation only", or the text from the page: save it with `react`, as `rules/memory.md` says, and say what was saved.
-- "Read 11 in full": read it, move its entry into the theme where it belongs, rebuild the page, and save the run again. This changes the numbers of the papers after it, so go by arXiv numbers. The page's text gives both.
+- "Read 11 in full": read it, move its entry into the theme where it belongs, have the entry checked by `rules/checking.md`, build the page, and save the run again. This changes the numbers of the papers after it, so go by arXiv numbers. The page's text gives both.
 - "Why was the Gaia paper left out?": find it in `RUN/grades`, or in the page's "Everything screened", and give the recorded reason. If it is in neither, say whether its categories are in `config.json`. Offer to correct the profile if the reason is wrong.
 - "Make a podcast of it": follow `rules/podcast.md`.
 - "Make the page darker and drop the short list": change the page now, and offer to keep the change, as the end of `page/visuals.md` describes.

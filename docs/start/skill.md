@@ -9,7 +9,7 @@ next:
 
 The skill is a folder of instructions and scripts in the open [Agent Skills format](https://agentskills.io), which many coding agents and chat apps read. The model of the product that you use reads the papers and writes your briefing. The work counts toward your plan for that product, so you need no API key.
 
-The product has to run Python 3.10 or later and reach `arxiv.org` and `oaipmh.arxiv.org`. The skill installs no packages.
+The product has to run Python 3.10 or later and reach `arxiv.org` and `oaipmh.arxiv.org`. The skill installs no packages. With Node installed, it also finds labels that are cut off in the figures it draws.
 
 ## Install it in a terminal or an editor {#install}
 
@@ -85,6 +85,7 @@ Several coding agents can use a model on your own computer. Ollama describes the
 | "Read 8 in full"                        | Paper 8 gets notes and a full entry on the page                           |
 | "What did I star on streams since May?" | The papers, with their dates                                              |
 | "No more simulation-only papers"        | A proposed edit to your profile or rules, made when you agree             |
+| "Read December 24 again"                | A new run over the papers of that day, with a name of its own             |
 | "Make a podcast of it"                  | [A ZIP file for Gemini Notebook](/use/podcast), which makes the audio     |
 
 You can also react with the buttons on the page:

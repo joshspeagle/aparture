@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import types
 import urllib.error
 from datetime import date
@@ -171,7 +172,7 @@ def run_fetch(tmp_path, monkeypatch, pages, latest=False, **mem):
             return cls(2026, 12, 25, 12, tzinfo=tz)
 
     monkeypatch.setattr(ap, "datetime", D)
-    ap.fetch(types.SimpleNamespace(run=tmp_path / "run", memory=nb, latest=latest))
+    ap.fetch(types.SimpleNamespace(run=tmp_path / "run", memory=nb, latest=latest, again=None))
     return f
 
 
@@ -405,7 +406,7 @@ def test_stated_in(number, ok):
 
 def test_quotes_and_numbers():
     assert ap.quotes_in("a\n\n> one\n> two\n\nb\n> three") == ["one\ntwo", "three"]
-    assert ap.numbers_in("In 8,192 features, −0.61 at 5 and $10^{4}$") == {
+    assert {number for number, _ in ap.numbers_in("In 8,192 features, −0.61 at 5 and $10^{4}$")} == {
         Decimal(8192),
         Decimal("0.61"),
         Decimal(10),
@@ -708,7 +709,7 @@ def test_the_whole_loop(tmp_path, capsys, monkeypatch):
     assert note.startswith("# Paper") and "72.7" in note and "read:" not in note.split("### ")[1]
     f = tmp_path / "t.txt"
     f.write_text(REACTIONS)
-    r = types.SimpleNamespace(memory=a.memory, file=str(f))
+    r = types.SimpleNamespace(memory=a.memory, file=str(f), chat=False)
     capsys.readouterr()
     ap.react(r)
     out = capsys.readouterr().out
@@ -807,3 +808,240 @@ def test_notes_and_powers():
     assert ap.contains(p.text(), "78 galaxies from 10⁵ candidates") and not ap.contains(
         p.text(), "105 candidates"
     )
+
+
+# --- Numbers with a unit, and names with digits ---
+
+
+@pytest.mark.parametrize(
+    ("told", "source", "ok"),
+    [
+        ("0.47 billion years", "0.47 Gyr", True),
+        ("470 Myr", "$0.47\\,{\\rm Gyr}$", True),
+        ("5,000 pc", "5 kpc", True),
+        ("0.47 billion years", "0.47 Myr", False),
+        ("50 Mpc", "50,000,000", False),
+        ("0.47 Gyr", "0.47 ± 0.05 Gyr", True),
+        ("0.5 billion years", "470 Myr", True),
+        ("0.4 billion years", "470 Myr", False),
+    ],
+)
+def test_a_unit_can_be_written_in_two_ways(told, source, ok):
+    problems = ap.unsourced(f"It is {told} old.", ap.source_numbers(source), "x")
+    assert (problems == []) is ok
+
+
+def test_a_number_with_and_without_a_unit_needs_a_source_for_both():
+    known = ap.source_numbers("Ages of 0.47 Gyr")
+    for told in ("470 galaxies over 470 Myr", "Over 470 Myr, 470 galaxies"):
+        assert ap.unsourced(told, known, "x") == ["numbers that are not in x: 470"]
+
+
+@pytest.mark.parametrize("name", ["GW231028", "J2001−2903", "HD209458", "GW231028_153006", "J123456.78+123456.7"])
+def test_a_name_is_no_number(name):
+    assert ap.numbers_in(f"The event {name} stands out.") == set()
+
+
+@pytest.mark.parametrize("value", ["x12 faster", "Δ0.52 dex", "an SNR50 cut", "AUC0.93", "Myr2000.5"])
+def test_a_value_right_after_letters_needs_a_source(value):
+    assert ap.unsourced(value, ap.source_numbers("3 and 0.2"), "x") != []
+
+
+# --- Figures ---
+
+
+def test_a_drawing_in_svg_is_a_figure():
+    page = ap.PaperText()
+    page.feed(
+        '<article><figure id="S1.F1"><object type="image/svg+xml" data="x1.svg"></object>'
+        "<figcaption>Figure 1: A drawing.</figcaption></figure></article>"
+    )
+    page.close()
+    assert page.figures == [{"id": "S1.F1", "caption": "Figure 1: A drawing.", "src": "x1.svg"}]
+    assert ap.image_kind(b'<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"/>') == "svg+xml"
+    assert ap.image_kind(b"\xef\xbb\xbf<!-- made by x --><!-- y -->\n<!DOCTYPE svg>\n<svg/>") == "svg+xml"
+    assert ap.image_kind(b"<!DOCTYPE html><html><svg></svg></html>") is None
+    assert ap.image_kind(b"<!--a-->" * 600 + b"<g/>") is None  # At once.
+
+
+LABEL = '<div id="v-lead"><svg id="v-lead-svg" width="100%" height="50"></svg><script>{SCRIPT}</script></div>'
+DRAW = (
+    "{ const svg = document.getElementById('v-lead-svg'); const W = svg.clientWidth;"
+    " svg.setAttribute('viewBox', `0 0 ${W} 50`);"
+    ' svg.innerHTML = `<text x="${PLACE}" y="20" font-size="14">A label of the last point</text>`; }'
+)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
+def test_a_label_that_leaves_its_frame_on_a_phone_is_refused(tmp_path):
+    args, _ = make_run(tmp_path)
+    visuals = args.run / "visuals.html"
+    visuals.write_text(LABEL.replace("SCRIPT", DRAW.replace("PLACE", "W - 60")))
+    with pytest.raises(ap.ApartureError, match="'A label of the last point' leaves the frame .* 320 pixels"):
+        ap.build(args)
+    visuals.write_text(LABEL.replace("SCRIPT", DRAW.replace("PLACE", "250")))  # Too far on a phone alone.
+    problems, _ = ap.cut_labels(visuals)
+    assert len(problems) == 1 and "320 pixels" in problems[0]
+    visuals.write_text(LABEL.replace("SCRIPT", DRAW.replace("PLACE", "W - 200")))
+    ap.build(args)
+
+
+def drawing(content):
+    return f'<div id="v-lead"><svg width="100%" viewBox="0 0 320 50">{content}</svg></div>'
+
+
+FITS = [
+    '<g text-anchor="end" font-size="14"><text x="310">Prior mean</text></g>',
+    '<text x="310" style="text-anchor:end">Prior mean</text>',
+    '<text x="250" style="font-size:10px">Twelve points</text>',
+    '<text x="50%" text-anchor="middle">In the middle of the frame</text>',
+    '<g transform="translate(40,10)"><g class="axis"><text>0</text></g><text x="-8" text-anchor="end">10</text></g>',
+    '<g transform="rotate(-90)"><text x="-90">A turned label of an axis</text></g>',
+    '<defs><text x="900">Not drawn</text></defs>',
+    '<!-- <text x="900">An old label</text> --><text>Fits</text>',
+]
+CUT = [
+    '<text x="300">Prior mean</text>',
+    '<g transform="translate(200)"><text x="100">Prior mean</text></g>',
+    '<text x="90%">Prior mean of all</text>',
+    '<g text-anchor="end"><text x="20">Prior mean</text></g>',
+]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
+@pytest.mark.parametrize(("content", "is_cut"), [(c, False) for c in FITS] + [(c, True) for c in CUT])
+def test_the_place_of_a_label_comes_from_all_around_it(tmp_path, content, is_cut):
+    (tmp_path / "visuals.html").write_text(drawing(content), encoding="utf-8")
+    problems, remarks = ap.cut_labels(tmp_path / "visuals.html")
+    assert bool(problems) is is_cut and remarks == []
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
+def test_the_frame_is_the_room_that_a_phone_gives(tmp_path):
+    label = '<text x="500">Prior mean</text></svg></div>'
+    fixed = f'<div id="v-lead"><svg width="640" height="50">{label}'
+    scaled = f'<div id="v-lead"><svg width="100%" aria-label="Mass > 10" viewBox="0 0 640 50">{label}'
+    for text, is_cut in ((fixed, True), (scaled, False)):
+        (tmp_path / "visuals.html").write_text(text)
+        assert bool(ap.cut_labels(tmp_path / "visuals.html")[0]) is is_cut
+
+
+MADE = "const s = document.createElementNS('', 'svg'); s.innerHTML = '<text x=\"600\">A long label</text>';"
+LATER = "document.getElementById('v-lead-box').append(s);"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
+@pytest.mark.parametrize(
+    "script",
+    [
+        f"{{ {MADE} {LATER} }}",
+        f"{{ requestAnimationFrame(() => {{ {MADE} {LATER} }}); }}",
+        f"{{ addEventListener('load', () => {{ {MADE} {LATER} }}); }}",
+        f"{{ new ResizeObserver(() => {{ {MADE} {LATER} }}).observe(document.getElementById('v-lead-box')); }}",
+    ],
+)
+def test_a_drawing_that_a_script_makes_is_looked_at(tmp_path, script):
+    visuals = tmp_path / "visuals.html"
+    visuals.write_text(f'<div id="v-lead"><div id="v-lead-box"></div><script>{script}</script></div>')
+    problems, _ = ap.cut_labels(visuals)
+    assert "A long label" in problems[0]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
+@pytest.mark.parametrize(
+    "script",
+    [
+        "{ new Worker('x'); }",
+        "{ document.getElementById('v-lead-label').innerHTML = 'x'; }",
+        "{ document.getElementById('v-lead-label').style.textAnchor = 'end'; }",
+        "{ }</script><style>.v-lead-a { text-anchor: end }</style><script>",
+        "{ document.constructor.constructor('return process')().getBuiltinModule('fs').writeFileSync('FILE', 'x'); }",
+    ],
+)
+def test_a_figure_that_cannot_be_drawn_here_is_named(tmp_path, capsys, script):
+    args, _ = make_run(tmp_path)
+    harm = tmp_path / "harm.txt"
+    text = f'<div id="v-lead"><svg><text id="v-lead-label">a</text></svg><script>{script.replace("FILE", str(harm))}</script></div>'
+    (args.run / "visuals.html").write_text(text)
+    ap.build(args)
+    assert "figure v-lead could not be drawn here" in capsys.readouterr().out and not harm.exists()
+
+
+# --- The shortlist, and a day that is read once more ---
+
+
+def test_the_best_of_the_shortlist_have_their_abstracts(tmp_path, monkeypatch, capsys):
+    args, _ = make_run(tmp_path)
+    papers = ap.load_json(args.run / "papers/01.json")
+    for number, paper in enumerate(papers["papers"], 1):
+        paper["abstract"] = f"Abstract number {number}."
+    ap.save_json(args.run / "papers/01.json", papers)
+    ap.save_json(args.run / "grades/01.json", [[p["id"], 9 - k, 5, "why"] for k, p in enumerate(papers["papers"])])
+    monkeypatch.setattr(ap, "SHORTLIST_ABSTRACTS", 2)
+    ap.shortlist(args)
+    out = capsys.readouterr().out
+    assert [n for n in range(1, 5) if f"Abstract number {n}." in out] == [1, 2] and out.count("fit ") == 4
+
+
+def test_a_finished_day_can_be_read_once_more(tmp_path, monkeypatch, capsys):
+    run_fetch(tmp_path, monkeypatch, [oai(*DAY)], covered="2026-12-23")
+    first = ids(ap.load_json(tmp_path / "run/papers/01.json")["papers"])
+    folder = tmp_path / "m"
+
+    def finish(run):
+        ap.save_json(run / "grades/1.json", [[i, 8, 5, "x"] for i in ap.load_day(run)["papers"]])
+        papers = [{"id": first[0], "short": "s", "pitch": "p", "text": "t"}]
+        ap.save_json(run / "briefing.json", {"headline": "h", "lede": "l", "themes": [{"title": "t", "intro": "i", "papers": papers}]})
+        (run / "notes").mkdir(exist_ok=True)
+        (run / f"notes/{first[0]}.md").write_text("---\nread: abstract\n---\nNotes.")
+        ap.save(types.SimpleNamespace(run=run, memory=folder, model="test"))
+
+    finish(tmp_path / "run")
+    capsys.readouterr()
+    for name, again in (("second", "2026-12-25"), ("third", "2026-12-25-2")):
+        fake = Fake([oai(*DAY, rec("2612.39950", "2026-12-24", "Tue, 22 Dec 2026 20:00:00 GMT", title="Added later"))])
+        monkeypatch.setattr(ap, "Client", lambda fake=fake: fake)
+        run = tmp_path / name
+        ap.fetch(types.SimpleNamespace(run=run, memory=folder, latest=False, again=again))
+        assert sorted(ids(ap.load_json(run / "papers/01.json")["papers"])) == sorted(first)
+        assert "Earlier:" not in (run / "groups/01.md").read_text()  # Not even the repeats of the day.
+        finish(run)
+    saved = [ap.load_json(folder / f"runs/2026-12-25{end}/run.json") for end in ("", "-2", "-3")]
+    assert [each.get("again") for each in saved] == [None, "2026-12-25", "2026-12-25"]
+    assert {each["coveredThrough"] for each in saved} == {"2026-12-25"}
+    with pytest.raises(ap.ApartureError, match="holds no run 2026-01-01"):
+        ap.fetch(types.SimpleNamespace(run=tmp_path / "x", memory=folder, latest=False, again="2026-01-01"))
+
+
+def test_a_repeat_covers_no_more_than_the_first_run_did(tmp_path, monkeypatch):
+    """The first run missed a category, so the next one has to ask for its papers again."""
+    run_fetch(tmp_path, monkeypatch, [oai(*DAY)], covered="2026-12-23")
+    folder, run = tmp_path / "m", tmp_path / "run"
+    first = {"run": "2026-12-25", "form": "skill", "screened": 1, "coveredThrough": "2026-12-23", "models": {}}
+    line = {"authors": [], "categories": [], "abstract": None, "verdict": None, "grades": None, "summary": ""}
+    line |= {"id": "2612.39900", "title": "T", "reason": "", "read": False, "shown": True}
+    ap.memory.save_run(folder, {**first, "categories": ["stat.ME"], "gaps": [], "source": None}, [line], {})
+    fake = Fake([oai(*DAY)])
+    monkeypatch.setattr(ap, "Client", lambda: fake)
+    ap.fetch(types.SimpleNamespace(run=run, memory=folder, latest=False, again="2026-12-25"))
+    ap.save_json(run / "grades/1.json", [["2612.39900", 8, 5, "x"]])
+    ap.save_json(run / "briefing.json", {"headline": "h", "lede": "l", "themes": []})
+    ap.save(types.SimpleNamespace(run=run, memory=folder, model="test"))
+    again = ap.load_json(folder / "runs/2026-12-25-2/run.json")
+    assert (again["coveredThrough"], again["categories"]) == ("2026-12-23", ["stat.ME"])
+    assert ap.read_memory(folder)["covered"] == date(2026, 12, 23)
+
+
+def test_fetch_says_how_long_it_takes_and_nothing_on_each_category(tmp_path, monkeypatch, capsys):
+    pages = [oai(*DAY), oai(DAY[2])]
+    run_fetch(tmp_path, monkeypatch, pages, covered="2026-12-23", categories=("astro-ph.GA", "stat.ME"))
+    out = capsys.readouterr().out
+    assert "2 categories. This takes about 1 min" in out and " records\n" not in out
+
+
+def test_a_reaction_from_the_chat_says_so(tmp_path):
+    folder = make_memory(tmp_path)
+    message = tmp_path / "t.txt"
+    message.write_text("My reactions to the aparture briefing of 2026-12-24:\nstar 1 (2612.00001)\n")
+    ap.react(types.SimpleNamespace(memory=folder, file=message, chat=True))
+    assert [event["source"] for event in ap.memory.read_events(folder)] == ["chat"]

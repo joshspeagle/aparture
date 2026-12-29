@@ -28,7 +28,8 @@ PIECES = [
     "ﬁt", "½", "x²", "m s⁻¹", "[[v-1]]", "[a](2612.00001)", "~5 kpc", "\u223c 5", "≤ 7", "\\leq 7", "K", "70 K",
     "1,234.50", "0.10", "100", "1e5", "Fig. 3", "\n> A quoted line\n> goes on.\n", "\u00ad", "Ⅳ", "№ 5",
     "arXiv:2612.00001v2", "2612.00001.", "(0704.0001)", "hep-th/9901001", "1216.5670", "2612.1234", "é2612.00001",
-    "\n  > An indented quote\n  > goes on.\n",
+    "\n  > An indented quote\n  > goes on.\n", "0.47 Gyr", "470 Myr", "0.47 billion years", "GW231028", "CIFAR-10",
+    "J2001\u22122903", "$0.47\\,{\\rm Gyr}$", "0.47 ± 0.05 Gyr", "\\sim30", "5 kpc", "5,000 pc", "β2", "½3", "x½4",
 ]  # fmt: skip
 
 
@@ -96,6 +97,7 @@ PAGE = """<html><head><title>Head Title</title></head><body><nav>Menu</nav><arti
 <figure id="S1.F1"><figure id="S1.F1.sf1"><img src="x1.png"/></figure>
 <figcaption>Figure 1: The <math alttext="y"></math> axis.</figcaption></figure>
 <figure id="S1.F2"><figcaption>Figure 2: No image.</figcaption></figure>
+<figure id="S1.F3"><object type="image/svg+xml" data="x3.svg"></object><figcaption>Figure 3: A drawing.</figcaption></figure>
 <ul><li>One<br/>two</li></ul>
 <section class="ltx_bibliography"><p>References</p></section></article><footer>arXiv</footer></body></html>"""
 READ = """
@@ -116,7 +118,7 @@ def test_the_app_and_the_skill_read_the_same_text_from_a_page():
     parser.feed(PAGE)
     parser.close()
     figures = [{key: figure[key] for key in ("id", "caption", "src")} for figure in parser.figures]
-    assert app["figures"] == figures
+    assert app["figures"] == figures and figures[-1]["src"] == "x3.svg"
     assert app["text"].split() == parser.text().split()
 
 

@@ -399,3 +399,71 @@ def test_the_closeout_finds_a_briefing_that_changed_after_it_was_saved(tmp_path)
     ap.save_json(args.run / "briefing.json", {**briefing, "headline": "Another"})
     with pytest.raises(ap.ApartureError, match="changed after it was saved"):
         ap.closeout(args)
+
+
+# --- A folder that lasts between sessions ---
+
+
+def test_a_memory_can_name_the_folder_where_newer_runs_are(tmp_path, home, capsys):
+    own = home / "skills/aparture/aparture-memory"
+    shutil.copytree(make_memory(tmp_path, covered="2026-12-22"), own)
+    kept = tmp_path / "project files/aparture-memory"
+    settings = ap.load_json(own / "config.json")
+    ap.save_json(own / "config.json", {**settings, "keptAt": str(kept)})
+    # Without that folder, the skill's own copy is the one to use, and the reader hears of it.
+    assert place() == 0
+    out = capsys.readouterr().out
+    assert out.startswith(f"{own}\n") and f"names {kept} as the place of newer runs" in out
+
+    shutil.copytree(own, kept)
+    assert place() == 0
+    out = capsys.readouterr().out
+    assert out.startswith(f"{kept}\n") and "holds nothing that this folder lacks" in out
+    star = {"at": "2026-12-23T10:00:00Z", "run": None, "source": "chat", "type": "star", "id": "2612.00001"}
+    memory.add_event(own, star)
+    assert place() == 0
+    assert "holds something that this folder lacks" in capsys.readouterr().out
+    # A damaged folder is no reason to go on with the older copy.
+    (kept / "config.json").write_text('{"format": 1, "categ')
+    assert place() == 1
+    assert "damaged" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("named", ["", "aparture-memory", None, 3, "~nobody-here/x"])
+def test_a_place_that_is_no_full_path_is_ignored(tmp_path, home, capsys, named):
+    folder = make_memory(tmp_path)
+    ap.save_json(folder / "config.json", {**ap.load_json(folder / "config.json"), "keptAt": named})
+    assert memory.kept_at(folder) is None
+
+
+# --- Searching ---
+
+
+def test_find_ranks_papers_with_some_of_the_words(tmp_path, capsys):
+    folder = make_memory(tmp_path)
+    run = folder / "runs/2026-12-20"
+    run.mkdir(parents=True)
+    texts = {
+        "2612.00001": "Bayes factor for kernels",
+        "2612.00002": "Stellar streams in the halo",
+        "2612.00003": "Stellar ages and a rare lithium line",
+        "2612.00004": "Stellar winds",
+    }
+    lines = [
+        {"id": i, "title": t, "authors": [], "categories": [], "abstract": None, "verdict": None, "grades": None,
+         "summary": "", "reason": "", "read": False, "shown": True}
+        for i, t in texts.items()
+    ]  # fmt: skip
+    (run / "papers.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines))
+    ap.save_json(run / "run.json", {"run": "2026-12-20", "form": "skill", "screened": 4, "coveredThrough": "2026-12-20",
+                                    "categories": [], "models": {}, "gaps": [], "source": None})  # fmt: skip
+
+    def found(*words):
+        assert memory.main(["find", str(folder), *words]) == 0
+        return capsys.readouterr().out
+
+    assert "2612.00001" in found("Bayes factor") and "No paper holds all" not in found("bayes", "factor")
+    out = found("stellar lithium factorization")
+    assert "No paper holds all of the words" in out and "Without: factorization" in out
+    assert out.index("2612.00003") < out.index("2612.00002") and "2612.00001" not in out
+    assert "0 found" in found("photonics")

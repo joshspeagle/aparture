@@ -73,6 +73,7 @@ export default defineConfig({
         test: {
           name: 'jsdom',
           environment: 'jsdom',
+          setupFiles: ['./tests/setup.dom.js'], // After the one above.
           include: JSDOM_PROJECT_INCLUDE,
         },
       },

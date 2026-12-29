@@ -1,0 +1,44 @@
+{
+  "papers": [
+    {
+      "id": "0000.00001",
+      "problem": "A survey misses its low-mass galaxies, so a mass distribution fitted to the ones it detects has too high a mean.",
+      "idea": "The authors divide the likelihood of each galaxy by the probability that a galaxy of the population is detected.",
+      "result": "A fit to 2,000 simulated galaxies then returns the true mean of 10.20 with an error of 0.03.",
+      "limit": "The shape of the population below the limit is assumed, and with fewer than 5 percent of the galaxies detected the mean is hardly known.",
+      "lost": []
+    },
+    {
+      "id": "0000.00002",
+      "problem": "The correction needs the detection probability of every population that a fit tries, which usually means new injections each time.",
+      "idea": "A classifier that is trained once on injected galaxies supplies this probability.",
+      "result": "One evaluation takes 0.2 milliseconds, and the estimated mean redshift changes by less than 0.003.",
+      "limit": "It fails without a warning for galaxies larger than any in its training set.",
+      "lost": []
+    },
+    {
+      "id": "0000.00003",
+      "problem": "Some detection steps, such as a person who looks at every candidate, are hard to write as a probability.",
+      "idea": "The detection step goes into the simulator, and a network learns the posterior from the detected galaxies.",
+      "result": "It agrees with the likelihood on the mean, and its 95 percent intervals hold the truth in 93 percent of the tests.",
+      "limit": "Its posterior is 1.4 times wider, and each new detection limit needs new training.",
+      "lost": []
+    },
+    {
+      "id": "0000.00004",
+      "problem": "An ordinary quasar can look periodic for a few cycles.",
+      "idea": "The authors simulate both kinds of light curves and ask the Bayes factor which one it sees.",
+      "result": "It is wrong in 38 percent of the cases with 3 cycles and in 4 percent with 10.",
+      "limit": "The simulations give every observation the same noise.",
+      "lost": []
+    },
+    {
+      "id": "0000.00005",
+      "problem": "Comparing kernels needs their marginal likelihoods, which are usually computed with separate long runs.",
+      "idea": "The part of the integral that a short nested sampling run leaves out is estimated from its last points.",
+      "result": "The values agree with long runs within 0.3 for a quarter of the likelihood evaluations.",
+      "limit": "The estimate assumes a likelihood with one peak, and was wrong by up to 2.1 for kernels with two time scales.",
+      "lost": []
+    }
+  ]
+}

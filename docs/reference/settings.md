@@ -15,6 +15,7 @@ The Settings page with the settings of the example briefing.
 - **Models:** One menu for each step that uses a model ([Models for each step](/reference/models)).
 - **Memory folder:** The place of the folder, for the app and the skill on this computer ([where to keep it](/use/memory#where)).
 - **Page layout:** The page of a briefing can come from your own template. Copy `.claude/skills/aparture/page/template.html` into the memory folder, change the copy, and add its name to `config.json` as `"pageTemplate": "my-page.html"`. The skill makes such a change when you ask for it.
+- **Length of the page:** The open part of a page takes at most 15 minutes to read. For another number, add it to `config.json`, such as `"pageMinutes": 25`. Longer texts for single papers need a [rule](/use/profile#rules) under **Writing** too.
 
 ## Options of one run {#run-options}
 
@@ -30,7 +31,7 @@ Before each call, Aparture estimates its highest cost from the length of the pro
 
 A run can still pass the limit, because these are estimates. Aparture counts one token for every four characters of a prompt, and some prompts have more. A reply can also be longer than its allowance. A model without a known price counts as \$0 until its call is finished, and a model on your own server always does.
 
-Before the first full read, Aparture sets money aside for the briefing, one correction, and the two checks. When the limit pays for only some of the chosen papers, the run reads those if there are at least 10. With fewer, it stops, and you can continue it with a higher limit.
+Before the first full read, Aparture sets money aside for the briefing, its checks, and one correction. The check of the correction is paid from what is left. When the limit pays for only some of the chosen papers, the run reads those if there are at least 10. With fewer, it stops, and you can continue it with a higher limit.
 
 [What a run costs](/start/keys#cost) gives an estimate for each provider.
 

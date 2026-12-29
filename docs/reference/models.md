@@ -12,7 +12,7 @@ Choose a model whose context (the text that it can take in one call, with its re
 | **Ranking**  | Puts the best papers in order and chooses the ones to read in full         | Compare up to 60 papers                               |      1 |            42,000 |
 | **Reading**  | Reads the text of each chosen paper and writes notes                       | Follow a long technical text and copy quotes exactly  |     12 |  35,000 to 82,000 |
 | **Writing**  | Writes the briefing, corrects it, and proposes a change to your profile    | Explain clearly and claim no more than the notes do   | 2 or 3 | 76,000 to 130,000 |
-| **Checking** | Compares the briefing with its sources, and reads the page as a new reader | Find a claim that differs from its source in one word |      2 | 66,000 to 120,000 |
+| **Checking** | Compares the briefing with its sources, and reads the page as a new reader | Find a claim that differs from its source in one word |      4 | 66,000 to 120,000 |
 
 The numbers are estimates for a run with 100 new abstracts and 12 full reads. A token is a piece of a word. The last column holds the prompt and Aparture's allowance for the reply, and a model that reasons for long needs more.
 

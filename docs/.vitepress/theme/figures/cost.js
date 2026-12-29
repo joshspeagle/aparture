@@ -7,13 +7,14 @@ import { STAGE_MODELS } from '../../../../utils/models.js';
 import { line, rect, svg, text } from './kit.js';
 
 // A planned run: 100 abstracts, 12 papers of 30,000 tokens, a ranking of 60
-// papers and one correction. `tokensOut` is the allowance that the limit holds
+// papers and one correction. The checks are two that compare the briefing with its
+// sources, one as a new reader, and one of the correction. `tokensOut` is the allowance that the limit holds
 // back for a reply (lib/daily).
 export const STEPS = {
   reading: { calls: 12, tokensIn: 30_000, tokensOut: 5_000 },
   writing: { calls: 2, tokensIn: 56_000, tokensOut: 20_000 },
   grading: { calls: 3, tokensIn: 16_500, tokensOut: 10_000 },
-  checking: { calls: 2, tokensIn: 33_000, tokensOut: 10_000 },
+  checking: { calls: 4, tokensIn: 35_500, tokensOut: 10_000 },
   ranking: { calls: 1, tokensIn: 32_000, tokensOut: 10_000 },
 };
 

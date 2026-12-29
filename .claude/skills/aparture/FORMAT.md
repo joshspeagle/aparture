@@ -19,7 +19,7 @@ In a skill that `memory.py pack` wrote for an upload, the file `history.tar.gz` 
 | `profile-history/<date>.md` | An earlier profile, named for the day it was replaced. A second one that day ends in `-2`                  | Whoever changes `profile.md`         |
 | `README.md`                 | Remarks for people. Programs ignore it                                                                     | Anyone                               |
 
-`config.json` can also hold `models`, which the web app uses: `grading`, `ranking`, `reading`, `writing` and `checking`, each with a model's name. Each can be left out.
+`config.json` can also hold `models`, which the web app uses: `grading`, `ranking`, `reading`, `writing` and `checking`, each with a model's name. Each can be left out. Two more settings are optional. `pageMinutes` is the most minutes that the open part of a page may take, 15 without it. `keptAt` is the full path of another memory folder that is newer than this one, for a skill whose own files don't last between sessions.
 
 Every field shown below is required unless its description says otherwise, and may be `null` only where that is stated. Programs can add fields of their own.
 
@@ -41,6 +41,7 @@ Every field shown below is required unless its description says otherwise, and m
 ```
 
 - `key` is optional. It is a random text that a program gives its run at the start, so that it can save a later version of the same run.
+- `again` is optional. It names an earlier run whose papers this run read once more.
 - `gaps` says in words what the run missed.
 - `form` is `skill`, `app` or `loaded`. A loaded run was made before this format, and `source` names its old file.
 - `screened` is how many papers the run looked at. It exceeds the lines in `papers.jsonl` only when some were not saved, and `gaps` then says so. It is `null` when unknown.

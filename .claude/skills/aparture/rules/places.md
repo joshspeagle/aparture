@@ -41,8 +41,8 @@ If the reader did not save an earlier file, the skill lacks those runs. `join` a
 
 Some cloud products have one, such as the files of a project. A copy of the memory there keeps the runs that nobody is there to save.
 
-1. **Before a run:** Look for the folder `aparture-memory` there. If there is none, copy the folder that `place` opened to that place. If the project's instructions or the text of the scheduled task do not name it yet, give the reader its path to add there, because `place` cannot find it.
-2. **When there is one:** Use it as `MEMORY`, and never replace it with the skill's. `join` the skill's memory to it first. When the profile, the rules or the settings of the two differ, `join` says so. Ask the reader which to keep. An unattended run goes on with those of the folder, and names the difference in its message.
+1. **Before a run:** Look for the folder `aparture-memory` there. If there is none, copy the folder that `place` opened to that place. Write its full path in the `config.json` of both copies, as `"keptAt": "/path/to/aparture-memory"`, and pack the skill for the reader. Once they have saved it, `place` opens that folder in every session that has it.
+2. **When there is one:** Use it as `MEMORY`, and never replace it with the skill's. If `place` opened the skill's own copy, `join` that copy to this folder, and set `keptAt` as in step 1. If `place` opened this folder and says that the skill's copy holds something that it lacks, `join` that copy too. When the profile, the rules or the settings of the two differ, `join` says so. Ask the reader which to keep. An unattended run goes on with those of the folder, and names the difference in its message.
 3. **After every saved run and every closeout:** Pack the skill from that folder, so that the reader can save it when they are back.
 
 ## Unattended runs

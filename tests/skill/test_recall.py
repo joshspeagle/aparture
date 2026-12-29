@@ -64,3 +64,12 @@ def test_describe_names_date_and_status():
     line = recall.describe(SAMPLER)
     assert line.startswith("2612.00001 (2026-12-14, star) Step sizes")
     assert "no date" in recall.describe(OTHER)
+
+
+def test_shared_general_words_alone_are_no_match():
+    general = [
+        {"id": f"2611.0000{n}", "title": f"A catalog of {topic}", "abstract": f"We present a new method for {topic} and compare it with earlier results on large data."}
+        for n, topic in enumerate(["supernova hosts", "open clusters", "radio halos", "lensing arcs"])
+    ]
+    new = {"id": "x", "title": "Stellar distances", "abstract": "We present a new method for distances and compare it with other results on simulated data."}
+    assert recall.Memory(general).similar(new) == []

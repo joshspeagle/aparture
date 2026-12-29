@@ -19,6 +19,7 @@ import gzip
 import hashlib
 import io
 import json
+import math
 import os
 import pathlib
 import re
@@ -29,6 +30,7 @@ import tempfile
 import time
 import zipfile
 import zlib
+from collections.abc import Collection
 from typing import Any
 
 FORMAT = 1
@@ -156,6 +158,22 @@ def holds_memory(folder: pathlib.Path) -> bool:
     a folder that is not there now, such as one on a drive.
     """
     return (folder.is_symlink() and not folder.exists()) or any((folder / name).exists() for name in ("config.json", HISTORY, "runs", *LOOSE[1:]))
+
+
+def kept_at(folder: pathlib.Path) -> pathlib.Path | None:
+    """Return the folder that `keptAt` in a memory's config.json names, or None.
+
+    A skill in a cloud session starts from the copy that the reader uploaded.
+    With this setting, it finds the folder where later runs were saved.
+    """
+    named = (read_object(folder / "config.json") or {}).get("keptAt")
+    if not isinstance(named, str) or not named.strip():
+        return None
+    try:
+        place = with_home(named.strip())
+    except ValueError:
+        return None
+    return place if place.is_absolute() and place.resolve() != folder.resolve() else None
 
 
 def nearby() -> list[pathlib.Path]:
@@ -1204,56 +1222,72 @@ def find(
     reaction: str | None = None,
     reacted_since: str = "",
     in_notes: bool = False,
+    without: Collection[str] = (),
 ) -> list[Record]:
     """Search the papers of all finished runs.
 
     Args:
         folder: The memory folder.
-        words: Terms that must all occur, in any case, in the id, title,
-            authors, abstract, summary or reason.
+        words: Terms to look for, in any case, in the id, title, authors,
+            abstract, summary or reason. Without a paper that holds all of
+            them, those with some are returned.
         since: First run date to include, as YYYY-MM-DD.
         until: Last run date to include.
         reaction: Keep only papers with a standing reaction of this type, or
             with any reaction if "any".
         reacted_since: First day of a reaction to count, as YYYY-MM-DD.
         in_notes: Whether to search the notes on papers read in full too.
+        without: Runs to leave out.
 
     Returns:
-        One entry for each matching paper, newest first: its newest line, with
-        `reactions` and the ids of its `runs`.
+        One entry for each matching paper: its newest line, with `reactions`,
+        the ids of its `runs`, and `missing`, the words that it lacks. The
+        newest come first, and for a partial match the ones whose words are
+        the rarest.
     """
     if reacted_since and reaction is None:
         reaction = "any"
     reactions = standing_reactions(read_events(folder))
     wanted = [word.casefold() for word in words]
     papers: dict[str, Record] = {}
-    matched = set()
+    # The words of each paper in the one of its lines that holds the most.
+    held: dict[str, set[str]] = {}
     for run_id in finished_runs(folder):
-        if not since <= run_id[:10] <= until:
+        if not since <= run_id[:10] <= until or run_id in without:
             continue
         for paper in read_papers(folder, run_id):
             text = searchable_text(folder, paper, in_notes=in_notes)
-            if all(word in text for word in wanted):
-                matched.add(paper["id"])
+            here = {word for word in wanted if word in text}
+            held[paper["id"]] = max(held.get(paper["id"], set()), here, key=len)
             runs = papers.pop(paper["id"], {}).get("runs", [])
             papers[paper["id"]] = {
                 **paper,
                 "reactions": reactions.get(paper["id"], []),
                 "runs": [*runs, run_id],
             }
-    return [
-        paper
+    found = [
+        {**paper, "missing": [word for word in wanted if word not in held[paper["id"]]]}
         for paper in reversed(papers.values())
-        if paper["id"] in matched
-        and (
-            reaction is None
-            or any(
-                reaction in ("any", event["type"])
-                and event["at"][:10] >= reacted_since
-                for event in paper["reactions"]
-            )
+        if reaction is None
+        or any(
+            reaction in ("any", event["type"])
+            and event["at"][:10] >= reacted_since
+            for event in paper["reactions"]
         )
     ]
+    complete = [paper for paper in found if not paper["missing"]]
+    if complete or not wanted:
+        return complete
+    parts = [part for word in wanted for part in word.split()]
+    if parts != wanted:  # A phrase that no paper holds.
+        return find(
+            folder, parts, since=since, until=until, reaction=reaction,
+            reacted_since=reacted_since, in_notes=in_notes, without=without,
+        )  # fmt: skip
+    counts = collections.Counter(word for words_of in held.values() for word in words_of)
+    rarity = {word: math.log((1 + len(held)) / counts[word]) for word in counts}
+    partial = [paper for paper in found if held[paper["id"]]]
+    return sorted(partial, key=lambda paper: -sum(rarity[word] for word in held[paper["id"]]))
 
 
 def searchable_text(
@@ -1396,6 +1430,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 def print_matches(matches: list[Record], limit: int) -> None:
     """Print the first papers of a search and how many there are."""
+    if matches and matches[0]["missing"]:
+        print("No paper holds all of the words. These hold some of them, the rarest first.")
     for paper in matches[:limit]:
         print(f"{paper['run']}  {paper['id']}  {paper['title']}")
         facts = [paper["verdict"] or "no verdict", show_grades(paper["grades"])]
@@ -1406,6 +1442,8 @@ def print_matches(matches: list[Record], limit: int) -> None:
         if paper["reactions"]:
             shown = "; ".join(show_reaction(e) for e in paper["reactions"])
             print(f"    You: {shown}")
+        if paper["missing"]:
+            print(f"    Without: {', '.join(paper['missing'])}")
         print(f"    {paper['reason']}")
     print(f"{len(matches)} found, {min(len(matches), limit)} listed.")
 
@@ -1468,7 +1506,29 @@ def show_place(folder: pathlib.Path | None) -> int:
             file=sys.stderr,
         )
         return 1
+    # A folder that the reader or the app named by itself is the one to use.
+    kept = kept_at(memory) if found == SKILL_DIR / FOLDER_NAME else None
+    if kept and not is_memory(kept) and holds_memory(kept):
+        print(
+            f"{kept}\n`keptAt` in the config.json of {found} names it.\nIts config.json is missing, damaged or of "
+            "another format. Show the reader what `check` says, and use no other folder before they answer."
+        )
+        return 1
+    if kept and is_memory(kept):
+        try:
+            lags = adds_to(memory, kept)
+        except (OSError, ValueError):
+            lags = True
+        print(f"{kept}\n`keptAt` in the config.json of {found} names it.\n{describe(kept)}")
+        print(
+            f"The copy at {found} holds something that this folder lacks. rules/places.md says how to join them."
+            if lags
+            else f"The copy at {found} holds nothing that this folder lacks."
+        )
+        return 0
     print(f"{memory}\n{source}")
+    if kept:
+        print(f"Its config.json names {kept} as the place of newer runs, and that folder is not here.")
     known = {memory.resolve()}
     if memory != found:
         print(f"It is a working copy, because {found} cannot be changed here. rules/places.md says how to keep it.")

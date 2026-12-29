@@ -262,7 +262,11 @@ describe('openWriter', () => {
     });
   const answers = (replies) =>
     vi.fn(async ({ name }) => {
-      const next = replies[name];
+      const reply = replies[name];
+      // The first of several replies answers the first call, and the last one every later call.
+      const next = !reply?.inTurn
+        ? reply
+        : reply.inTurn[reply.inTurn.length > 1 ? 'shift' : 'at'](0);
       if (next instanceof Error) throw next;
       return next;
     });
@@ -301,10 +305,11 @@ describe('openWriter', () => {
     return { ask, ...(await writer.correct(briefing, found)) };
   }
   const fault = { where: A, field: 'pitch', quote: 'Pitch.', what: 'Too strong.' };
+  const once = (problem) => ({ inTurn: [{ problems: [problem] }, noFacts] });
 
   it('has the problems of both checks corrected, and stops when none is left', async () => {
     const { ask, briefing, gaps } = await finish(tidy([paper(A)]), {
-      fact_check: { problems: [fault] },
+      fact_check: once(fault),
       cold_read: {
         papers: [
           { id: `${A}v1`, problem: 'p', idea: 'i', result: 'r', lost: ['"Text." (why)', null] },
@@ -340,17 +345,187 @@ describe('openWriter', () => {
 
   it('finds the words of a fault in another field than the named one', async () => {
     const { ask, gaps } = await finish(tidy([paper(A)]), {
-      fact_check: { problems: [{ ...fault, field: 'text' }] },
+      fact_check: once({ ...fault, field: 'text' }),
       changes: { changes: [{ where: A, field: 'pitch', value: 'Weaker.' }] },
     });
     expect(asked(ask, 'changes')).toHaveLength(1);
     expect(gaps).toEqual([]);
   });
 
+  it('compares each correction with its sources, and has a new error corrected too', async () => {
+    const wrong = { ...fault, quote: 'Weaker.', what: 'The source says stronger.' };
+    const change = (value) => ({ changes: [{ where: A, field: 'pitch', value }] });
+    const { ask, briefing, gaps } = await finish(tidy([paper(A), paper(B)]), {
+      cold_read: { papers: [A, B].map((id) => ({ ...noReader.papers[0], id })) },
+      fact_check: { inTurn: [{ problems: [fault] }, { problems: [wrong] }, noFacts] },
+      changes: { inTurn: [change('Weaker.'), change('Right.')] },
+    });
+    expect(first(briefing).pitch).toBe('Right.');
+    expect(gaps).toEqual([]);
+    const [whole, again] = asked(ask, 'fact_check').map(({ prompt }) => prompt);
+    expect(whole).toContain(`<paper id="${B}">`);
+    expect(whole).toContain('a dropped qualifier');
+    // The short check has the changed text and the sources of its paper alone.
+    expect(again).toContain('"pitch": "Weaker."');
+    expect(again).not.toContain('"text"');
+    expect(again).not.toContain(`<paper id="${B}">`);
+    expect(asked(ask, 'fact_check')).toHaveLength(3);
+  });
+
+  it('names an error that the last correction made, and a check of it that failed', async () => {
+    const [cut, wrong] = [
+      Object.assign(new Error('cut'), { code: 'OUTPUT_TRUNCATED' }),
+      { ...fault, quote: 'Weaker.', what: 'No.' },
+    ];
+    const change = (value) => ({ changes: [{ where: A, field: 'pitch', value }] });
+    const { gaps } = await finish(tidy([paper(A)]), {
+      fact_check: { inTurn: [{ problems: [fault] }, cut, { problems: [wrong] }] },
+      changes: { inTurn: [change('Pitch. Still.'), change('Weaker.')] },
+    });
+    expect(gaps).toEqual([
+      'No model compared the corrections of this briefing with its sources.',
+      `A check of [${A}](${A}) failed: "Weaker." differs from its source. No.`,
+    ]);
+  });
+
+  it('shares the papers of a long briefing among several fact checks', async () => {
+    const ids = Array.from({ length: 10 }, (_, i) => `2612.0100${i}`);
+    const record = (id) => ({ ...material.papers.get(A), id });
+    const long = {
+      ...material,
+      papers: new Map(ids.map((id) => [id, record(id)])),
+      notes: new Map(ids.map((id) => [id, material.notes.get(A)])),
+      texts: new Map(ids.map((id) => [id, material.texts.get(A)])),
+    };
+    const ask = answers({ fact_check: noFacts, cold_read: { papers: [{ id: ids[0] }] } });
+    const writer = await openWriter({
+      ask,
+      models: { writing: 'writer', checking: 'checker' },
+      reader: 'My profile',
+      input: {
+        read: [...long.papers.values()],
+        others: [],
+        grades: new Map(ids.map((id) => [id, grade])),
+        related: new Map(ids.map((id) => [id, []])),
+        material: long,
+      },
+      log: () => {},
+    });
+    const briefing = tidyBriefing(
+      reply(
+        ids.map((id) => paper(id)),
+        { lede: `Read [this one](${ids[0]}).` }
+      ),
+      long
+    );
+    await writer.review(briefing);
+    const prompts = asked(ask, 'fact_check').map(({ prompt }) => prompt);
+    const sources = prompts.map((prompt) =>
+      [...prompt.matchAll(/<paper id="([^"]+)">/g)].map(([, id]) => id)
+    );
+    // The theme's introduction goes with its first papers and needs the sources of all.
+    expect(sources).toEqual([ids, [ids[0], ...ids.slice(5)]]);
+    for (const prompt of prompts) expect(prompt).toContain('"where": "opening"');
+    expect(prompts[1]).not.toContain('"where": "theme 1"');
+    expect(prompts[1]).not.toContain(`"where": "${ids[0]}"`);
+
+    // What one of the checks found stays when the other one fails.
+    const cut = Object.assign(new Error('cut'), { code: 'OUTPUT_TRUNCATED' });
+    const fact = { where: ids[0], field: 'pitch', quote: 'Pitch.', what: 'No.' };
+    const replies = [{ problems: [fact] }, cut];
+    ask.mockImplementation(async ({ name }) => {
+      const next = name === 'fact_check' ? replies.shift() : { papers: [{ id: ids[0] }] };
+      if (next instanceof Error) throw next;
+      return next;
+    });
+    const found = await writer.review(briefing);
+    expect(found.facts).toMatchObject([{ where: ids[0], words: 'Pitch.' }]);
+    expect(found.gaps).toEqual(['No model compared a part of this briefing with its sources.']);
+  });
+
+  it('gives a check the sources of every paper that a text names', async () => {
+    const texts = { text: `It contradicts [the other](${B}).` };
+    const change = { changes: [{ where: A, field: 'text', value: `It confirms [it](${B}).` }] };
+    const { ask } = await finish(tidy([paper(A, texts), paper(B)]), {
+      cold_read: { papers: [A, B].map((id) => ({ ...noReader.papers[0], id })) },
+      fact_check: once({ ...fault, field: 'text', quote: 'It contradicts' }),
+      changes: change,
+    });
+    const again = asked(ask, 'fact_check')[1].prompt;
+    for (const id of [A, B]) expect(again).toContain(`<paper id="${id}">`);
+
+    // An opening can be about papers that are known from their abstracts alone.
+    const quiet = tidy([paper(A)], { also: [{ id: C, line: 'Known.' }], lede: 'Pitch. All.' });
+    const { ask: next } = await finish(quiet, {
+      fact_check: once({ ...fault, where: 'opening', field: 'lede' }),
+      changes: { changes: [{ where: 'opening', field: 'lede', value: 'Better.' }] },
+    });
+    expect(asked(next, 'fact_check')[1].prompt).toContain(`<paper id="${C}">`);
+  });
+
+  it('goes on after a stop without paying for a correction or its check again', async () => {
+    const stopped = Object.assign(new Error('no credit'), { code: 'QUOTA' });
+    const replies = {
+      cold_read: noReader,
+      fact_check: { inTurn: [{ problems: [fault] }, stopped] },
+      changes: { changes: [{ where: A, field: 'pitch', value: 'Weaker.' }] },
+    };
+    const briefing = tidy([paper(A)]);
+    const writer = await open(answers(replies));
+    const found = await writer.review(briefing);
+    let saved;
+    const keep = async (state) => (saved = JSON.stringify(state));
+    await expect(writer.correct(briefing, found, { keep })).rejects.toThrow('no credit');
+
+    const ask = answers({ ...replies, fact_check: noFacts });
+    const done = await (
+      await open(ask)
+    ).correct(briefing, found, { keep, state: JSON.parse(saved) });
+    expect(first(done.briefing).pitch).toBe('Weaker.');
+    expect(asked(ask, 'changes')).toHaveLength(0);
+    expect(asked(ask, 'fact_check')).toHaveLength(1);
+    expect(done.gaps).toEqual([]);
+
+    const last = answers(replies);
+    await (await open(last)).correct(briefing, found, { keep, state: JSON.parse(saved) });
+    expect(last).not.toHaveBeenCalled();
+  });
+
+  it('names a fault once when each check finds it in other words', async () => {
+    const { gaps } = await finish(tidy([paper(A)]), {
+      fact_check: {
+        inTurn: ['One.', 'Two.', 'Three.'].map((what) => ({ problems: [{ ...fault, what }] })),
+      },
+      changes: {
+        inTurn: ['Pitch. A', 'Pitch. B'].map((value) => ({
+          changes: [{ where: A, field: 'pitch', value }],
+        })),
+      },
+    });
+    expect(gaps).toEqual([
+      `A check of [${A}](${A}) failed: "Pitch." differs from its source. One.`,
+    ]);
+  });
+
+  it('has a page that is too long shortened, and leaves a length out of the gaps', async () => {
+    const words = (count) => Array(count).fill('word').join(' ');
+    const long = tidy([paper(A, { text: words(3_600) }), paper(B, { text: words(230) })]);
+    const { ask, gaps } = await finish(long, {
+      cold_read: { papers: [A, B].map((id) => ({ ...noReader.papers[0], id })) },
+      changes: { changes: [{ where: A, field: 'text', value: words(500) }] },
+    });
+    const fixes = asked(ask, 'changes').map(({ prompt }) => prompt);
+    expect(fixes).toHaveLength(1);
+    expect(fixes[0]).toContain(`- ${A}, \`text\`: it has 3600 words, and the limit is 400`);
+    expect(fixes[0]).toContain(`- ${B}, \`text\`: it has 230 words, and the limit is 200`);
+    expect(fixes[0]).toMatch(/- the whole page: it is \d+ words too long/);
+    expect(gaps).toEqual([]);
+  });
+
   it('takes a sentence with a new qualifier as corrected', async () => {
     const claim = 'First. The method, at 0.5 of the cost, beats every baseline.';
     const { ask, gaps } = await finish(tidy([paper(A, { more: claim.replace('0.5', 'half') })]), {
-      fact_check: { problems: [{ ...fault, field: 'more', quote: 'beats every baseline' }] },
+      fact_check: once({ ...fault, field: 'more', quote: 'beats every baseline' }),
       changes: {
         changes: [
           {
@@ -363,6 +538,22 @@ describe('openWriter', () => {
     });
     expect(asked(ask, 'changes')).toHaveLength(1);
     expect(gaps).toEqual([]);
+  });
+
+  it.each([
+    ['at its end', 'A sampler wins', 'A sampler wins in two of three cases'],
+    [
+      'at its start',
+      'It wins at 72.7 of the cost.',
+      'In one of two samples, It wins at 72.7 of the cost.',
+    ],
+  ])('takes a qualifier that was added %s as a correction', async (_name, quote, value) => {
+    const { ask, gaps } = await finish(tidy([paper(A, { pitch: quote })]), {
+      fact_check: once({ ...fault, quote: quote.replace('It wins at 72.7 ', '') }),
+      changes: { changes: [{ where: A, field: 'pitch', value }] },
+    });
+    expect(asked(ask, 'changes')).toHaveLength(1);
+    expect(gaps.filter((gap) => gap.includes('differs from its source'))).toEqual([]);
   });
 
   it('does not name an invented quote that it took out', async () => {
@@ -456,7 +647,14 @@ describe('the page', () => {
     const open = await build('http://creativecommons.org/licenses/by/4.0/', PNG);
     expect(open.get).toHaveBeenCalledWith(`https://arxiv.org/html/${A}v1/x1.png`);
     expect(first(open.data).figure.data).toMatch(/^data:image\/png;base64,/);
-    const other = await build('http://creativecommons.org/licenses/by/4.0/', Buffer.from('<svg>'));
+    const drawn = Buffer.from('<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"/>');
+    const svg = await build('http://creativecommons.org/licenses/by/4.0/', drawn);
+    expect(first(svg.data).figure.data).toMatch(/^data:image\/svg\+xml;base64,/);
+    const many = Buffer.from(`${'<!--a-->'.repeat(600)}<g/>`); // At once.
+    const none = await build('http://creativecommons.org/licenses/by/4.0/', many);
+    expect(first(none.data).figure.data).toBeUndefined();
+    const page = Buffer.from('<!DOCTYPE html><html><svg></svg></html>');
+    const other = await build('http://creativecommons.org/licenses/by/4.0/', page);
     expect(first(other.data).figure.data).toBeUndefined();
   });
 
@@ -499,6 +697,7 @@ describe('the page', () => {
     const openDoc = await render('http://creativecommons.org/licenses/by/4.0/', PNG);
     const openImg = openDoc.querySelector('figure.viz img');
     expect(openImg?.getAttribute('src')).toMatch(/^data:image\/png;base64,/);
+    expect(openDoc.querySelector('figure.viz figcaption').textContent).toContain('(CC BY 4.0)');
 
     const closedDoc = await render('http://arxiv.org/licenses/nonexclusive-distrib/1.0/', PNG);
     expect(closedDoc.querySelector('figure.viz img')).toBeNull();
