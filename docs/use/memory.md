@@ -4,15 +4,15 @@ Everything that Aparture knows about you is in one folder of plain files, named 
 
 ## What it holds
 
-| File or folder     | What it holds                                                                                             |
-| ------------------ | --------------------------------------------------------------------------------------------------------- |
-| `profile.md`       | What you work on, in your words                                                                           |
-| `learned.md`       | Your rules for choosing papers, for writing the briefing, and for podcasts                                |
-| `config.json`      | Your arXiv `categories`, the number of papers to read in full (`fullReads`), and for the app the `models` |
-| `runs/`            | Every past run, with each paper's grades and reason, and the briefing                                     |
-| `notes/`           | The notes on the papers read in full                                                                      |
-| `feedback.jsonl`   | Your reactions, one on each line                                                                          |
-| `profile-history/` | Earlier versions of your profile                                                                          |
+| File or folder     | What it holds                                                                                                                                                    |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `profile.md`       | What you work on, in your words                                                                                                                                  |
+| `learned.md`       | Your rules for choosing papers, for writing the briefing, and for podcasts                                                                                       |
+| `config.json`      | Your arXiv `categories`, the number of papers to read in full (`fullReads`), and for the app the `models`. It can also hold [more settings](/reference/settings) |
+| `runs/`            | Every past run, with each paper's grades and reason, and the briefing                                                                                            |
+| `notes/`           | The notes on the papers read in full                                                                                                                             |
+| `feedback.jsonl`   | Your reactions, one on each line                                                                                                                                 |
+| `profile-history/` | Earlier versions of your profile                                                                                                                                 |
 
 [FORMAT.md](https://github.com/joshspeagle/aparture/blob/main/.claude/skills/aparture/FORMAT.md) describes every field.
 

@@ -179,6 +179,43 @@ function brief(...flags) {
 }
 
 describe('aparture brief', () => {
+  it('calls no model on a day whose only match is by the reader', async () => {
+    const day = readJson('run/papers/01.json');
+    day.papers[0].own = true;
+    writeJson('run/papers/01.json', day);
+    writeJson('run/choice.json', { order: [], read: [], ungraded: [], gaps: [] });
+    const { code, stderr } = await brief();
+    expect(code, stderr).toBe(0);
+    expect(calls).toEqual([]);
+    const { lede, also } = readJson('run/briefing.json');
+    expect(lede).toContain('none by others had a Fit of 3');
+    expect(also).toEqual([{ id: idOf(1), line: 'You wrote this paper.' }]);
+  });
+
+  it("gives the reader's own paper one line, also when the model forgets it", async () => {
+    const day = readJson('run/papers/01.json');
+    day.papers[4].own = true;
+    writeJson('run/papers/01.json', day);
+    const own = idOf(5);
+    let writing;
+    answer = (prompt) => {
+      const reply = usualAnswer(prompt);
+      if (kindOf(prompt) !== 'briefing') return reply;
+      writing = prompt;
+      reply.also = reply.also.filter(({ id }) => id !== own);
+      reply.missed = [{ id: own, reason: 'Low Fit.' }];
+      return reply;
+    };
+    const { code, stderr } = await brief();
+    expect(code, stderr).toBe(0);
+    expect(writing.split(`<paper id="${own}">`)[1].split('</paper>')[0]).toContain(
+      'By the reader.'
+    );
+    const { also, missed } = readJson('run/briefing.json');
+    expect(also[0]).toEqual({ id: own, line: 'You wrote this paper.' });
+    expect(missed.map(({ id }) => id)).not.toContain(own);
+  });
+
   it('reads the chosen papers, builds the page, and saves the run', async () => {
     const prompts = [];
     answer = (prompt) => {

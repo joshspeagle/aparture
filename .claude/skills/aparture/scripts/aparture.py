@@ -117,7 +117,8 @@ def read_memory(folder):
     Returns:
         A dict with the folder, the categories, the last announcement date
         that was covered (None before the first briefing), the reader's own
-        page template, and the most minutes that the page may take.
+        page template, the most minutes that the page may take, and the
+        names that the reader publishes under.
     """
     folder = Path(folder)
     if memory.is_packed(folder):
@@ -138,6 +139,9 @@ def read_memory(folder):
     minutes = config.get("pageMinutes") or review.LENGTHS["minutes"]
     if isinstance(minutes, bool) or not isinstance(minutes, (int, float)) or minutes <= 0:
         raise ApartureError("`pageMinutes` in config.json has to be a number.")
+    names = config.get("authorNames") or []
+    if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+        raise ApartureError("`authorNames` in config.json has to be a list of names.")
     if not (folder / "profile.md").exists():
         raise ApartureError(f"{folder} has no profile.md. Set the memory folder up first.")
     return {
@@ -146,6 +150,7 @@ def read_memory(folder):
         "covered": date.fromisoformat(max(dates)) if dates else None,
         "template": config.get("pageTemplate"),
         "minutes": minutes,
+        "names": names,
     }
 
 
@@ -213,8 +218,11 @@ def load_day(run):
     for paper in (paper for part in parts for paper in part["papers"]):
         if not paper.get("id") or not paper.get("title"):
             raise ApartureError(f"A paper in {Path(run, 'papers')} has no id or no title: {paper}")
-        if not papers.get(paper["id"], {}).get("abstract"):
+        before = papers.get(paper["id"], {})
+        if not before.get("abstract"):
             papers[paper["id"]] = paper
+        if before.get("own") or paper.get("own"):
+            papers[paper["id"]]["own"] = True
     read, dates = {}, {part["through"] for part in parts}
     for part in parts:
         for category in part["categories"]:
@@ -426,7 +434,7 @@ ACCENTS |= {
     "r": "\u030a",
     "k": "\u0328",
 }
-LETTERS = {"ss": "ß", "o": "ø", "O": "Ø", "l": "ł", "L": "Ł", "ae": "æ", "AE": "Æ", "aa": "å", "AA": "Å"}
+LETTERS = {"ss": "ß", "o": "ø", "O": "Ø", "l": "ł", "L": "Ł", "ae": "æ", "AE": "Æ", "aa": "å", "AA": "Å", "oe": "œ", "OE": "Œ"}
 
 
 def plain_accents(value):
@@ -439,13 +447,13 @@ def plain_accents(value):
     value = re.sub(r"""\\(["'`^~=.])\s*(?:\{(\\?[A-Za-z])\}|(\\?[A-Za-z]))""", accent, value)
     value = re.sub(r"\\([cvuHrk])(?:\s*\{(\\?[A-Za-z])\}|\s+([A-Za-z]))", accent, value)
     value = re.sub(r"\{?\\i(?![A-Za-z])\s?\}?", "\u0131", value)
-    return re.sub(r"\{?\\(ss|ae|AE|aa|AA|[oOlL])(?![A-Za-z])\s?\}?", lambda m: LETTERS[m.group(1)], value)
+    return re.sub(r"\{?\\(ss|ae|AE|oe|OE|aa|AA|[oOlL])(?![A-Za-z])\s?\}?", lambda m: LETTERS[m.group(1)], value)
 
 
 def split_authors(text):
     """Splits an author string and drops affiliations in parentheses."""
     depth, kept = 0, []
-    for char in text:
+    for char in re.sub(r"\{([^\W\d_])\}", r"\1", text):  # What an accent leaves, as in {\'e}.
         depth += (char == "(") - (char == ")")
         if depth == 0 and char != ")":
             kept.append(char)
@@ -457,6 +465,19 @@ def split_authors(text):
         elif name:
             names.append(name)
     return names
+
+
+def plain_name(name):
+    """A name without case, accents, points and anything in parentheses, for comparing two."""
+    name = unicodedata.normalize("NFKD", re.sub(r"\([^)]*\)", " ", name)).casefold()
+    name = "".join(c for c in name if not unicodedata.combining(c))
+    return re.sub(r"[\W_]+", " ", name).strip()
+
+
+def is_own(paper, names):
+    """Whether one of the reader's names is among the authors, written as in `authorNames`."""
+    mine = {plain_name(name) for name in names} - {""}
+    return any(plain_name(author) in mine for author in paper.get("authors", []))
 
 
 def id_key(paper_id):
@@ -683,6 +704,8 @@ def write_run(run, papers, left_out, dates, settings, again=None):
     """
     run = Path(run)
     (run / "run.json").unlink(missing_ok=True)  # New papers make a new run.
+    (run / "ungraded.json").unlink(missing_ok=True)
+    papers = [{**paper, "own": True} if is_own(paper, settings["names"]) else paper for paper in papers]
     earlier = recall.Memory(remembered(settings["folder"], again))
 
     def context(paper):
@@ -709,7 +732,8 @@ def write_run(run, papers, left_out, dates, settings, again=None):
     for index in range(count):
         blocks = [
             f"## {p['id']}\n{p['title']}\n{short_authors(p)} | {' '.join(p['categories'])}"
-            f"{' | late: held, or listed again' if p.get('late') else ''}\n\n{p['abstract']}\n{context(p)}\n"
+            f"{' | late: held, or listed again' if p.get('late') else ''}"
+            f"{' | by the reader' if p.get('own') else ''}\n\n{p['abstract']}\n{context(p)}\n"
             for p in shuffled[index::count]
         ]
         (run / "groups" / f"{index + 1:02d}.md").write_text("\n".join(blocks), encoding="utf-8")
@@ -732,13 +756,26 @@ def short_authors(paper):
 # --- Grades -----------------------------------------------------------------
 
 
-def load_grades(run, paper_ids):
-    """Reads the grades and checks that every paper has one.
+def load_ungraded(run):
+    """The papers that the model would not grade, from RUN/ungraded.json.
 
     Returns:
-        A dict from paper number to (fit, strength, reason).
+        A dict from paper number to what happened. It is empty without the file.
     """
-    grades, problems = {}, []
+    path = Path(run, "ungraded.json")
+    entries = load_json(path) if path.exists() else {}
+    if not isinstance(entries, dict) or not all(isinstance(w, str) and w.strip() for w in entries.values()):
+        raise ApartureError(f'{path} has to give each paper number and what happened, such as {{"2612.00001": "..."}}.')
+    return entries
+
+
+def load_grades(run, paper_ids):
+    """Reads the grades and checks that every paper has one, or stands in RUN/ungraded.json.
+
+    Returns:
+        A dict from paper number to (fit, strength, reason), without the ungraded papers.
+    """
+    grades, problems, ungraded = {}, [], load_ungraded(run)
     for path in sorted(Path(run, "grades").glob("*.json")):
         entries = load_json(path)
         if not isinstance(entries, list):
@@ -757,24 +794,53 @@ def load_grades(run, paper_ids):
                 problems.append(f"{path.name}: {paper_id} has a grade outside 0 to 10")
             # Two categories can list one paper. The higher grade keeps it in play.
             grades[paper_id] = max(grades.get(paper_id, (-1.0,)), (fit, strength, str(reason)))
-    problems += [f"{paper_id} has no grade" for paper_id in sorted(set(paper_ids) - set(grades))]
+    problems += [f"{paper_id} has no grade" for paper_id in sorted(set(paper_ids) - set(grades) - set(ungraded))]
+    problems += [f"ungraded.json: {i} is not one of today's papers" for i in sorted(set(ungraded) - set(paper_ids))]
+    problems += [f"ungraded.json: {i} has a grade, so take it out" for i in sorted(set(ungraded) & set(grades))]
     if problems:
         raise ApartureError("The grades need corrections:\n- " + "\n- ".join(problems))
     return grades
+
+
+def split(args):
+    """Halve a group that a model declined, so that the other papers in it get their grades."""
+    path = Path(args.run, "groups", f"{args.group}.md")
+    if not path.exists():
+        raise ApartureError(f"There is no group {path}.")
+    # An abstract can hold a line with "## " too, so only today's paper numbers count.
+    ids = "|".join(map(re.escape, load_day(args.run)["papers"]))
+    blocks = re.split(rf"^(?=## (?:{ids})$)", path.read_text(encoding="utf-8"), flags=re.MULTILINE)[1:]
+    if len(blocks) < 2:
+        raise ApartureError(
+            f"{path} holds one paper. Name it in {Path(args.run, 'ungraded.json')} and in gaps, and don't ask again."
+        )
+    half = (len(blocks) + 1) // 2
+    for name, part in (("a", blocks[:half]), ("b", blocks[half:])):
+        new = path.with_name(f"{args.group}{name}.md")
+        new.write_text("".join(part), encoding="utf-8")
+        print(f"{new}, {len(part)} papers")
+    path.unlink()
 
 
 def shortlist(args):
     """Print the highest-scoring graded candidates for ranking and full reads."""
     papers = load_day(args.run)["papers"]
     grades = load_grades(args.run, papers)
-    best = [i for i in papers if grades[i][0] >= SHORTLIST_MIN_FIT]
+    ungraded = load_ungraded(args.run)
+    own = [i for i in papers if papers[i].get("own") and i not in ungraded]
+    best = [i for i in papers if i in grades and i not in own and grades[i][0] >= SHORTLIST_MIN_FIT]
     best = sorted(best, key=lambda i: grades[i][:2], reverse=True)[:SHORTLIST_SIZE]
     top = best[:SHORTLIST_ABSTRACTS]
     random.Random(len(papers)).shuffle(best)
     print(
-        f"All {len(papers)} papers are graded. The {len(best)} best fits follow in random order, "
+        f"{len(grades)} of {len(papers)} papers are graded. The {len(best)} best fits follow in random order, "
         f"with the abstracts of the first {len(top)} by grade.\n"
     )
+    if ungraded:
+        print(f"Without a grade, so name them in gaps: {', '.join(ungraded)}.\n")
+    if own:
+        print("By the reader, so each gets one line under `also` and no full read:")
+        print("".join(f"{i}  {papers[i]['title']}\n    {papers[i].get('abstract') or ''}\n" for i in own))
     for paper_id in best:
         fit, strength, reason = grades[paper_id]
         print(f"{paper_id}  fit {fit:.1f}  strength {strength:.1f}  {papers[paper_id]['title']}")
@@ -1527,6 +1593,23 @@ def name_run(run, folder, day):
     return own
 
 
+def misplaced(briefing, papers, ungraded):
+    """The problems with the reader's own papers, and with those that have no grade."""
+    explained = {p["id"] for theme in briefing["themes"] for p in theme["papers"]}
+    also, missed = ({p["id"] for p in briefing.get(part, [])} for part in ("also", "missed"))
+    problems = []
+    for paper_id in (i for i in papers if papers[i].get("own")):
+        if paper_id in explained | missed or (paper_id not in also and paper_id not in ungraded):
+            problems.append(f"{paper_id} is by the reader, so it belongs under `also` alone")
+    gaps = " ".join(briefing.get("gaps") or [])
+    for paper_id in ungraded:
+        if paper_id in explained | also | missed:
+            problems.append(f"{paper_id} has no grade, so it belongs in `gaps` alone")
+        if paper_id not in gaps:
+            problems.append(f"{paper_id} has no grade, and `gaps` does not name it")
+    return problems
+
+
 def cut_labels(visuals_file):
     """Draws the figures at the width of a phone and of a wide page, and lists the texts that are cut off or overlap.
 
@@ -1593,6 +1676,7 @@ def checked_run(args):
     cut, remarks = cut_labels(visuals_file)
     problems += cut
     if not check_shape(briefing):
+        problems += misplaced(briefing, papers, load_ungraded(run))
         parts = review.page_words(briefing)
         words, speed = sum(parts.values()), review.LENGTHS["wordsPerMinute"]
         most = round(settings["minutes"] * speed)
@@ -1708,7 +1792,7 @@ def build(args):
             {**theme, "papers": [complete(p) for p in theme["papers"]]} for theme in briefing["themes"]
         ],
         **{part: [complete(p) for p in briefing.get(part, [])] for part in ("also", "missed")},
-        "all": [[i, papers[i]["title"], *grades[i]] for i in papers],
+        "all": [[i, papers[i]["title"], *grades.get(i, (None, None, "No grade."))] for i in papers],
     }
     template_file = SKILL_DIR / "page" / "template.html"
     if settings["template"]:
@@ -1760,15 +1844,16 @@ def save(args):
     rated = {record["id"] for record in remembered(folder) if record["reactions"]}
     lines = []
     for paper_id, paper in day["papers"].items():
-        fit, strength, reason = grades[paper_id]
+        fit, strength, reason = grades.get(paper_id, (None, None, ""))
+        has_abstract = fit is None or fit >= SHORTLIST_MIN_FIT
         line = {
             "id": paper_id,
             "title": paper["title"],
             "authors": saved_authors(paper),
             "categories": paper.get("categories", []),
-            "abstract": (paper.get("abstract") or None) if fit >= SHORTLIST_MIN_FIT else None,
+            "abstract": (paper.get("abstract") or None) if has_abstract else None,
             "verdict": None,
-            "grades": {"scale": "fit-strength", "fit": fit, "strength": strength},
+            "grades": None if fit is None else {"scale": "fit-strength", "fit": fit, "strength": strength},
             "summary": "",
             "reason": reason,
             "read": notes.get(paper_id, {}).get("read") == "full",
@@ -2062,6 +2147,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     descriptions = {
         "fetch": "Fetch new arXiv papers and attach closest earlier papers.",
+        "split": "Halve a group of abstracts that a model declined to grade.",
         "shortlist": "List top graded papers from the current run for ranking.",
         "text": "Download full text (HTML or PDF) for the named paper IDs.",
         "related": "List earlier papers similar to the named paper IDs.",
@@ -2073,7 +2159,7 @@ def main():
         "change": "Make a change to the profile or the rules agreed in the chat.",
         "closeout": "Show what the memory folder holds of a run, and what waits.",
     }
-    actions = (fetch, shortlist, text, related, check, build, save, react, apply, change, closeout)
+    actions = (fetch, split, shortlist, text, related, check, build, save, react, apply, change, closeout)
     for action in actions:
         name = action.__name__
         summary = descriptions[name]
@@ -2081,12 +2167,14 @@ def main():
         command.set_defaults(action=action)
         if name not in ("react", "apply", "change"):
             command.add_argument("--run", required=True, help="folder for this run")
-        if name not in ("shortlist", "text"):
+        if name not in ("split", "shortlist", "text"):
             command.add_argument("--memory", required=True, help="the reader's memory folder")
         if name == "fetch":
             which = command.add_mutually_exclusive_group()
             which.add_argument("--latest", action="store_true", help="cover the newest announcement alone")
             which.add_argument("--again", metavar="RUN-ID", help="read the papers of a finished run once more")
+        if name == "split":
+            command.add_argument("group", help="the name of a file in RUN/groups, without .md")
         if name in ("text", "related"):
             command.add_argument("ids", nargs="+", help="paper numbers")
         if name == "save":

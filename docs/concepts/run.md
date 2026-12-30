@@ -18,7 +18,7 @@ Aparture gets every arXiv announcement since the last run, up to 30 days back. A
 
 The grading model reads the abstracts in groups of about 40. It gives each paper a Fit, a Strength, and a reason of at most 15 words. It sees your profile, your rules under **Selection**, and [your reactions to similar papers](/use/briefing#effect).
 
-A paper that gets no grade after several tries is named on the page.
+A model can decline a group because of one abstract. The group is then halved until that paper is alone, so that the others keep their grades. A paper that gets no grade after several tries is named on the page.
 
 ## 3. Rank and choose
 
