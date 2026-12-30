@@ -13,7 +13,7 @@ A change takes effect without a restart of the app, unless a table below says ot
 
 | File in `prompts/`    | What it asks for                                  | What it takes from the skill's rules                          |
 | --------------------- | ------------------------------------------------- | ------------------------------------------------------------- |
-| `daily-grade.md`      | Fit, Strength, and a reason for each abstract     | `rules/grading.md`: "Grades"                                  |
+| `daily-grade.md`      | Fit, Strength, and the reasons for each abstract  | `rules/grading.md`: "Grades"                                  |
 | `daily-choose.md`     | The ranking, and the papers to read in full       | `rules/grading.md`: "Ranking" and "Choosing"                  |
 | `daily-notes.md`      | Notes on one paper                                | `rules/reading.md`: "Reading" and "Notes"                     |
 | `daily-briefing.md`   | The briefing                                      | `rules/writing.md`: "The page, from top to bottom" to "Style" |

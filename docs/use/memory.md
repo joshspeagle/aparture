@@ -95,7 +95,7 @@ A scheduled run has nobody to save the file. Give it a folder that lasts between
 
 ## What leaves your computer {#privacy}
 
-Keep the folder private, because it holds your reading history and your comments. Git does not commit it when it is in the `aparture` repository. A file `aparture.skill` holds the whole folder, so do not share it. To give somebody the skill, point them to the repository. A run sends text to these places:
+Keep the folder private, because it holds your reading history and your comments. Git does not commit it when it is in the `aparture` repository. A file `aparture.skill` holds the whole folder, so do not share it. A briefing page holds your profile and your rules too, so share one only with people who may read them. To give somebody the skill, point them to the repository. A run sends text to these places:
 
 - **The model:** Your profile, your rules, your reactions and comments, the notes, and the texts of the papers go to the model that does the step. With a [provider](/start/keys#notes), that is the provider's server. With the skill, it is the product that runs it, which can also show the page as a private web page in your account there. With [your own server](/start/own-server), these texts stay there.
 - **arXiv:** It gets requests for lists and papers, and none of your files.

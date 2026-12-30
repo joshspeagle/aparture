@@ -175,6 +175,10 @@ describe('the page of a briefing', () => {
       expect(contrast(colors.field, ground)).toBeGreaterThanOrEqual(3);
     }
     expect(contrast(white, colors.fill)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(white, colors.lead)).toBeGreaterThanOrEqual(4.5);
+    for (const n of [1, 2, 3, 4, 5]) {
+      expect(contrast(white, colors[`h${n}`])).toBeGreaterThanOrEqual(4.5);
+      const tint = over(colors[`h${n}`], 0.09, colors.bg);
+      expect(contrast(colors[`h${n}i`], tint)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

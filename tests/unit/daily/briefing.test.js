@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 // What code settles, refuses and repairs in a briefing. The checks of quotes and
 // numbers themselves are compared with the skill's in tests/skill/test_app_checks.py.
 import { describe, expect, it, vi } from 'vitest';
@@ -8,12 +9,13 @@ import {
   fitSchema,
   placeOf,
   settleProblems,
+  explained,
   tidyBriefing,
   withChanges,
 } from '../../../lib/daily/briefing.js';
 import { buildPage, fillTemplate } from '../../../lib/daily/page.js';
 import { buildSavedPage } from '../../../lib/daily/savedPage.js';
-import { openWriter } from '../../../lib/daily/write.js';
+import { openWriter, RULES } from '../../../lib/daily/write.js';
 
 const SENTENCE = 'We measure a value of 72.7 for the 78 galaxies in our whole sample.';
 const [A, B, C, D] = [1, 2, 3, 4].map((n) => `2612.0000${n}`);
@@ -67,6 +69,19 @@ const tidy = (...args) => tidyBriefing(reply(...args), material);
 const first = (briefing) => briefing.themes[0].papers[0];
 
 describe('tidyBriefing', () => {
+  it('keeps the marks that open a paragraph with words in it', () => {
+    const [entry] = explained(
+      tidy([
+        paper(A, {
+          pitch: '[!opinion] A pitch.',
+          text: 'One.\n\n[!note] Two. [!opinion] Three.\n\n[!opinion]\n\nFour.',
+        }),
+      ])
+    );
+    expect(entry.pitch).toBe('A pitch.');
+    expect(entry.text.split(/\n\s*\n/)).toEqual(['One.', '[!note] Two. Three.', 'Four.']);
+  });
+
   it('drops unknown and repeated papers, and moves an unread one out of the themes', () => {
     const briefing = tidy(
       [paper(A), paper('2699.99999'), paper(A), paper(C, { pitch: 'Known.' })],
@@ -238,6 +253,12 @@ describe('withChanges', () => {
       figure: { id: 'S1.F1', caption: 'New caption.' },
     });
   });
+});
+
+it('gives the writer every section of the rules from the page to the style', () => {
+  const rules = fs.readFileSync('.claude/skills/aparture/rules/writing.md', 'utf8');
+  const all = [...rules.matchAll(/^## (.+)$/gm)].map(([, heading]) => heading);
+  expect(RULES).toEqual(all.slice(0, all.indexOf('The file')));
 });
 
 describe('openWriter', () => {
@@ -513,7 +534,7 @@ describe('openWriter', () => {
 
   it('has a page that is too long shortened, and leaves a length out of the gaps', async () => {
     const words = (count) => Array(count).fill('word').join(' ');
-    const long = tidy([paper(A, { text: words(3_600) }), paper(B, { text: words(230) })]);
+    const long = tidy([paper(A, { text: words(3_600) }), paper(B, { text: words(290) })]);
     const { ask, gaps } = await finish(long, {
       cold_read: { papers: [A, B].map((id) => ({ ...noReader.papers[0], id })) },
       changes: { changes: [{ where: A, field: 'text', value: words(500) }] },
@@ -521,8 +542,27 @@ describe('openWriter', () => {
     const fixes = asked(ask, 'changes').map(({ prompt }) => prompt);
     expect(fixes).toHaveLength(1);
     expect(fixes[0]).toContain(`- ${A}, \`text\`: it has 3600 words, and the limit is 400`);
-    expect(fixes[0]).toContain(`- ${B}, \`text\`: it has 230 words, and the limit is 200`);
+    expect(fixes[0]).toContain(`- ${B}, \`text\`: it has 290 words, and the limit is 260`);
     expect(fixes[0]).toMatch(/- the whole page: it is \d+ words too long/);
+    expect(gaps).toEqual([]);
+  });
+
+  it('takes a judgment that is marked as an opinion as corrected', async () => {
+    const more = 'It wins. The baseline is weak. Do not trust it.';
+    const { ask, gaps } = await finish(tidy([paper(A, { more })]), {
+      fact_check: once({ ...fault, field: 'more', quote: 'Do not trust it.' }),
+      changes: {
+        changes: [
+          {
+            where: A,
+            field: 'more',
+            value: 'It wins.\n\n[!opinion] The baseline is weak. Do not trust it.',
+          },
+          { where: A, field: 'pitch', value: '[!opinion] A pitch.' },
+        ],
+      },
+    });
+    expect(asked(ask, 'changes')).toHaveLength(1);
     expect(gaps).toEqual([]);
   });
 
@@ -667,8 +707,8 @@ describe('the page', () => {
     expect(html).not.toContain('</script><b>');
     expect(data.headline).toBe('</script><b>');
     expect(data.counts).toEqual({ screened: 4, read: 2 });
-    expect(data.all[0]).toEqual([A, `Title of ${A}`, 8, 6, 'Core topic']);
-    expect(data.all[1]).toEqual([B, `Title of ${B}`, null, null, 'No grade.']);
+    expect(data.all[0]).toEqual([A, `Title of ${A}`, 8, 6, 'Core topic', '']);
+    expect(data.all[1]).toEqual([B, `Title of ${B}`, null, null, 'No grade.', '']);
   });
 
   it('refuses a template without its markers', () => {

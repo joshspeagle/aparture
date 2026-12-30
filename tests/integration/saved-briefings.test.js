@@ -215,9 +215,10 @@ describe('the page of a saved run', () => {
     const { document, textOf } = await draw('2026-06-05');
     expect(textOf('h1')).toEqual(['A title']);
     expect(textOf('article h3')).toEqual(['1. A title']);
-    expect(textOf('article .by')[0]).toMatch(
-      /A\. Author et al\..*Fit 8\.0, strength 6\.0.*in part/
-    );
+    expect(textOf('article .by')[0]).toMatch(/A\. Author et al\..*in part/);
+    expect(textOf('article .score summary')[0]).toMatch(/Fit\s+8\.0.*Strength\s+6\.0/);
+    // The profile can have changed since, so an old run does not show it.
+    expect(document.querySelector('#profile')).toBeNull();
     expect(document.querySelector('figure a').href).toBe(`https://arxiv.org/html/${A}#S1.F1`);
     expect(textOf('.all li')).toHaveLength(3);
     expect(textOf('.all li').at(-1)).toContain('Grade 3 of 10. A title');
