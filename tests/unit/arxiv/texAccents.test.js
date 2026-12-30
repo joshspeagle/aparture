@@ -30,6 +30,22 @@ describe('decodeTexAccents', () => {
     );
   });
 
+  it.each([
+    String.raw`Learning $\mathbf{x}$ at $\mathcal{O}(1/\sqrt{n})$ with $T_{e}$`,
+    String.raw`$$\frac{a}{b}$$ and $\binom{n}{k}$`,
+    String.raw`Abundances of \textit{n}-capture elements`,
+  ])('keeps the braces in %s', (title) => {
+    expect(decodeTexAccents(title)).toBe(title);
+  });
+
+  it.each([
+    [String.raw`$\mathbf{x}$ by {\"o}zel for $\mathbf{y}$`, 'özel'],
+    [String.raw`From \$5 to {\"o}zel at \$6`, 'özel'],
+    [String.raw`An unpaired $ before {\"o}zel`, 'özel'],
+  ])('still decodes the name in %s', (title, name) => {
+    expect(decodeTexAccents(title)).toBe(title.replace(String.raw`{\"o}zel`, name));
+  });
+
   it('returns plain text unchanged and tolerates empty input', () => {
     expect(decodeTexAccents('Plain Title')).toBe('Plain Title');
     expect(decodeTexAccents('')).toBe('');
