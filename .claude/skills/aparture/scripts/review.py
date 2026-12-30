@@ -420,6 +420,8 @@ class Review:
                 parts += ["The rest of this entry was checked before:"]
                 parts += [f"`{field}`: {self.now[where, field]}" for field in others]
             if where in papers:
+                if papers[where].get("own"):
+                    parts.append("By the reader.")
                 parts.append(f"<abstract>\n{papers[where].get('abstract') or 'Not saved.'}\n</abstract>")
                 if where in notes:
                     parts.append(f"<notes>\n{notes[where]['text']}\n</notes>")

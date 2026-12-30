@@ -167,6 +167,17 @@ describe('choosePapers', () => {
     expect(isRanked).toBe(true);
   });
 
+  it("does not rank or read the reader's own papers", async () => {
+    const own = papers(20).map((each, i) => (i === 0 ? { ...each, own: true } : each));
+    const ask = async ({ prompt }) => ({
+      order: shownIn(prompt).map(({ index }) => index),
+      read: [],
+    });
+    const { order, read } = await choosePapers(own, grades, { ...shared, ask, fullReads: 20 });
+    expect(order).toHaveLength(14);
+    expect([...order, ...read]).not.toContain(paper(1).id);
+  });
+
   it('puts papers that the ranking forgot at the end', async () => {
     const ask = vi.fn(async ({ prompt }) => ({
       order: [...shownIn(prompt).map(({ index }) => index), 99, 1].filter(

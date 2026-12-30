@@ -16,7 +16,7 @@ const FAKE_ARXIV = `
 const papers = Array.from({ length: ${PAPERS} }, (_, i) => \`<record><header><datestamp>2026-12-22</datestamp></header>
   <metadata><arXivRaw><id>2612.\${String(i + 1).padStart(5, '0')}</id>
   <version version="v1"><date>Mon, 21 Dec 2026 12:00:00 GMT</date></version>
-  <title>Paper \${i + 1} on stellar streams</title><authors>A. Author</authors>
+  <title>Paper \${i + 1} on stellar streams</title><authors>A. Author, B. Other, \${i === 89 ? 'Zoë Reader' : 'C. Third'}</authors>
   <categories>astro-ph.GA</categories><abstract>Abstract \${i + 1}.</abstract></arXivRaw></metadata></record>\`);
 globalThis.fetch = async () =>
   new Response('<OAI-PMH><ListRecords>' + papers.join('') + '</ListRecords></OAI-PMH>');
@@ -175,6 +175,26 @@ describe('aparture choose', () => {
     prompts = [];
     expect((await choose()).stderr).toContain('Paper 31 on stellar streams');
     expect(prompts).toEqual([]);
+  }, 30_000);
+
+  it("grades the reader's own paper, and does not rank it", async () => {
+    const config = readJson('memory/config.json');
+    writeJson('memory/config.json', { ...config, authorNames: ['Zoe Reader'] });
+    const { code, stderr } = await choose();
+    expect(code, stderr).toBe(0);
+    const { papers } = readJson('run/papers/01.json');
+    expect(papers.filter(({ own }) => own).map(({ id }) => id)).toEqual([idOf(90)]);
+    expect(prompts.filter(isGrading).join('').split('| by the reader')).toHaveLength(2);
+    expect(readJson('run/choice.json').order).not.toContain(idOf(90));
+  }, 30_000);
+
+  it('stops before the harvest when the names of the reader are not a list', async () => {
+    const config = readJson('memory/config.json');
+    writeJson('memory/config.json', { ...config, authorNames: 'Zoe Reader' });
+    const { code, stderr } = await choose();
+    expect(code).toBe(1);
+    expect(stderr).toContain('has to be a list of names');
+    expect(stderr).not.toContain('newest announcement');
   }, 30_000);
 
   it('leaves out the papers that an earlier run screened', async () => {

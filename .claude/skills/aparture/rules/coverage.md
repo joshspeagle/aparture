@@ -44,7 +44,7 @@ Use this when the script reports that it cannot reach arXiv.
 }
 ```
 
-Give the first two or three authors and the total in `author_count`. Copy the abstract for the papers with a Fit of 5 or higher, and leave it empty for the others. Write mathematics with symbols, such as `K ≥ 2` and `T_eff`. Wait 15 seconds between pages, as arXiv's site asks.
+Give the first two or three authors and the total in `author_count`. When one of the names in `authorNames` of `config.json` is among all the authors, add `"own": true`. Copy the abstract for the papers with a Fit of 5 or higher, and leave it empty for the others. Write mathematics with symbols, such as `K ≥ 2` and `T_eff`. Wait 15 seconds between pages, as arXiv's site asks.
 
 ## With a web reader alone
 

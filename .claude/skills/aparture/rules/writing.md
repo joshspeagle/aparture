@@ -10,7 +10,7 @@ The reader opens the page to find out what changed in their field today and whic
 2. **Opening,** 120 to 200 words. The first paragraph gives that finding with its number, its cause and the case where it holds least. The second gives the strongest result of the other themes. The last names the one paper to read and says why. When nothing connects the day's papers, say so.
 3. **Two to five themes,** the most important first. The title makes a claim that all its papers support. The introduction takes 40 to 80 words. It explains the problem that the papers share, and says what they show together that none shows alone. When they show nothing together, say what still separates them.
 4. **Papers inside the themes,** in reading order. Every paper here was read in full or in large part.
-5. **Also worth knowing.** Five to ten papers known from their abstracts, one or two full sentences each, up to 50 words. Start with the ones nearest the reader's own field.
+5. **Also worth knowing.** Five to ten papers known from their abstracts, one or two full sentences each, up to 50 words. Start with the ones nearest the reader's own field. The reader wrote the papers marked "By the reader". Put those first, each with one line that says so, and leave them out of the themes and "Nearly made it".
 6. **Nearly made it.** The next papers in the ranking, each with the reason it stopped there.
 7. **Everything screened.** The page lists it from the grades.
 

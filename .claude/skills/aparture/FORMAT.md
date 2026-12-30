@@ -19,7 +19,7 @@ In a skill that `memory.py pack` wrote for an upload, the file `history.tar.gz` 
 | `profile-history/<date>.md` | An earlier profile, named for the day it was replaced. A second one that day ends in `-2`                  | Whoever changes `profile.md`         |
 | `README.md`                 | Remarks for people. Programs ignore it                                                                     | Anyone                               |
 
-`config.json` can also hold `models`, which the web app uses: `grading`, `ranking`, `reading`, `writing` and `checking`, each with a model's name. Each can be left out. Two more settings are optional. `pageMinutes` is the most minutes that the open part of a page may take, 15 without it. `keptAt` is the full path of another memory folder that is newer than this one, for a skill whose own files don't last between sessions.
+`config.json` can also hold `models`, which the web app uses: `grading`, `ranking`, `reading`, `writing` and `checking`, each with a model's name. Each can be left out. Three more settings are optional. `authorNames` is a list of the names that the reader publishes under, each as arXiv shows it. Case, accents, punctuation and a part in parentheses don't matter, and an initial does not stand for a first name. `pageMinutes` is the most minutes that the open part of a page may take, 15 without it. `keptAt` is the full path of another memory folder that is newer than this one, for a skill whose own files don't last between sessions.
 
 Every field shown below is required unless its description says otherwise, and may be `null` only where that is stated. Programs can add fields of their own.
 

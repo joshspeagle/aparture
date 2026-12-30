@@ -21,7 +21,7 @@ When `place` names a second memory folder, `python3 scripts/memory.py join MEMOR
 1. Ask what the reader works on, in a few sentences, or for a link or file that shows it, such as a publication list. If they already gave you one, draft at once.
 2. Draft `profile.md` in 100 to 400 words, in the first person, from what the reader told you or showed you. Name topics, methods and objects as the field names them. Separate what they work on now from what they follow, and say what to leave out.
 3. Suggest the arXiv categories. Show the draft, and ask what they follow outside their own work.
-4. When they agree, copy `memory-template` to `aparture-memory` in this skill's folder, or in the working folder if the skill cannot be changed here. Add `profile.md`, and put the categories in `config.json`.
+4. When they agree, copy `memory-template` to `aparture-memory` in this skill's folder, or in the working folder if the skill cannot be changed here. Add `profile.md`, and put the categories in `config.json`. When the reader publishes papers, ask under which names, and add every form that arXiv shows as `"authorNames": ["Ada B. Author", "A. B. Author"]`. Their own papers then take no full read from papers by others.
 5. Run `place` again. It has to print the new folder. On the reader's computer, run `python3 scripts/memory.py place MEMORY` too, so that the web app finds it. Then read `rules/places.md`, and tell the reader in one line how the memory will be kept in this product.
 
 The first briefing covers the newest announcement.

@@ -5,7 +5,7 @@ The web app gives its models "Grades", "Ranking" and "Choosing" word for word. C
 ## With the scripts
 
 1. Read `profile.md` and `learned.md` in the memory folder.
-2. Grade every abstract by "Grades". Write one file per group, `RUN/grades/01.json` and so on, with the paper number, Fit, Strength and the reason of each paper:
+2. Grade every abstract by "Grades", and one marked "by the reader" like any other. Write one file per group, `RUN/grades/01.json` and so on, with the paper number, Fit, Strength and the reason of each paper:
 
    ```json
    [
@@ -14,7 +14,7 @@ The web app gives its models "Grades", "Ranking" and "Choosing" word for word. C
    ]
    ```
 
-3. Run `python3 scripts/aparture.py shortlist --run RUN`. It checks that every paper has one grade, and prints up to 60 papers with a Fit of 3 or higher, in random order. The 30 with the highest grades come with their abstracts. Rank those from the abstracts.
+3. Run `python3 scripts/aparture.py shortlist --run RUN`. It checks that every paper has one grade or stands in `RUN/ungraded.json` ("When a model declines a group" in `rules/helpers.md`), and prints up to 60 papers with a Fit of 3 or higher, in random order. The 30 with the highest grades come with their abstracts. Rank those from the abstracts. It lists the reader's own papers (`authorNames` in `config.json`) apart from the ranking. Read none of them in full.
 4. Put those in order by "Ranking", and choose by "Choosing". `fullReads` in `config.json` is the most papers to read in full.
 
 ## Grades

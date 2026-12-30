@@ -1,12 +1,12 @@
 // Draws the figures of a briefing without a browser, and finds the text that
-// leaves their frame. usage: node figures.mjs visuals.html 320 660
+// leaves their frame and the texts that overlap. usage: node figures.mjs visuals.html 320 660
 //
 // Each figure's script runs in a small stand-in for a page. It has the browser
 // calls that a figure made by page/visuals.md needs. A slider is tried at both
 // ends. The width of a text is an estimate on the low side, and a text whose
-// size or place is not clear is left out. The output is JSON: `problems`, and
-// `unseen`, the figures that could not be drawn here. `aparture.py` starts this
-// file without the right to read other files or to make code from texts.
+// size or place is not clear is left out. The output is JSON: `problems`,
+// `overlaps`, and `unseen`, the figures that could not be drawn here. `aparture.py`
+// starts this file without the right to read other files or to make code from texts.
 
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -18,6 +18,9 @@ const charWidth = (c) =>
   NARROW.test(c) ? 0.26 : WIDE.test(c) ? 0.8 : /[A-Z]/.test(c) ? 0.62 : /\p{M}/u.test(c) ? 0 : 0.52;
 const textWidth = (text, size) => size * [...text].reduce((sum, c) => sum + charWidth(c), 0);
 const TOLERANCE = 2;
+// The part of a line that a letter covers above and below its baseline, in ems.
+const ABOVE = 0.7;
+const BELOW = 0.15;
 
 const ENTITIES = {
   amp: '&',
@@ -277,9 +280,9 @@ function inherited(above, tag, attributes) {
   );
   const own = (name) => style[name] ?? attributes[name];
   const size = own('font-size') ?? String(above.size);
-  const [, moved, rest] =
+  const [, moved, lowered, rest] =
     (style.transform ?? attributes.transform ?? '').match(
-      /^\s*(?:translate\(\s*(-?[\d.]+)(?:px)?(?:[\s,]+-?[\d.]+(?:px)?)?\s*\))?([\s\S]*)$/
+      /^\s*(?:translate\(\s*(-?[\d.]+)(?:px)?(?:[\s,]+(-?[\d.]+)(?:px)?)?\s*\))?([\s\S]*)$/
     ) ?? [];
   const isHidden =
     own('display') === 'none' || own('visibility') === 'hidden' || own('opacity') === '0';
@@ -287,13 +290,17 @@ function inherited(above, tag, attributes) {
     size: parseFloat(size),
     anchor: own('text-anchor') ?? above.anchor,
     left: above.left + Number(moved ?? 0),
+    top: above.top + Number(lowered ?? 0),
+    // The height of a text is known when it stands on its baseline.
+    isOnBaseline:
+      above.isOnBaseline && /^(auto|alphabetic)$/.test(own('dominant-baseline') ?? 'auto'),
     isClear:
       above.isClear && /^[\d.]+(px)?$/.test(size) && !rest.trim() && !isHidden && !UNDRAWN.has(tag),
   };
 }
 
-/** The texts of one SVG drawing that start before its frame or end behind it. */
-function cutTexts(svg, width) {
+/** The texts of one SVG drawing: `cut` start before its frame or end behind it, and `boxes` say where each stands. */
+function placeTexts(svg, width) {
   const [{ 0: root, 3: ownList }] = svg.matchAll(TAG);
   const own = readAttributes(ownList);
   const box = own.viewBox
@@ -304,14 +311,17 @@ function cutTexts(svg, width) {
     ? Math.min(parseFloat(own.width), width)
     : width;
   const [left, frame] = box?.length === 4 ? [box[0], box[2]] : [0, ownWidth];
-  const distance = (value) =>
+  const distance = (value, whole = frame) =>
     /^-?[\d.]+(px)?$/.test(value)
       ? parseFloat(value)
       : /^-?[\d.]+%$/.test(value)
-        ? (parseFloat(value) / 100) * frame
+        ? (parseFloat(value) / 100) * whole
         : NaN;
-  const found = [];
-  const open = [inherited({ size: 16, left: 0, isClear: true }, 'svg', own)];
+  const cut = [];
+  const boxes = [];
+  const open = [
+    inherited({ size: 16, left: 0, top: 0, isClear: true, isOnBaseline: true }, 'svg', own),
+  ];
   const inside = svg.slice(root.length);
   for (const { 0: whole, 1: isEnd, 2: tag, 3: list, index } of inside.matchAll(TAG)) {
     if (isEnd) {
@@ -329,22 +339,56 @@ function cutTexts(svg, width) {
     const length = textWidth(words, now.size);
     const x = now.left + distance(attributes.x ?? '0') + distance(attributes.dx ?? '0');
     const start = x - ({ middle: length / 2, end: length }[now.anchor] ?? 0);
-    if (start < left - TOLERANCE || start + length > left + frame + TOLERANCE) found.push(words);
+    if (start < left - TOLERANCE || start + length > left + frame + TOLERANCE) cut.push(words);
+    // The height of the frame is not known, so a percentage of it gives NaN.
+    const y = now.top + distance(attributes.y ?? '0', NaN) + distance(attributes.dy ?? '0', NaN);
+    if (now.isOnBaseline && words && Number.isFinite(start + y)) {
+      boxes.push({
+        words,
+        start,
+        end: start + length,
+        top: y - ABOVE * now.size,
+        bottom: y + BELOW * now.size,
+      });
+    }
   }
-  return found;
+  return { cut, boxes };
+}
+
+/** The pairs of texts that cover each other. The same words twice are a text with an outline. */
+function overlapping(boxes) {
+  const shared = (a, b, from, to) => Math.min(a[to], b[to]) - Math.max(a[from], b[from]);
+  return boxes.flatMap((a, i) =>
+    boxes
+      .slice(i + 1)
+      .filter(
+        (b) =>
+          a.words !== b.words &&
+          shared(a, b, 'start', 'end') > TOLERANCE &&
+          shared(a, b, 'top', 'bottom') > TOLERANCE
+      )
+      .map((b) => [a.words, b.words])
+  );
 }
 
 const [file, ...widths] = process.argv.slice(2);
 const problems = [];
+const overlaps = [];
 const unseen = [];
 for (const figure of figuresIn(fs.readFileSync(file, 'utf8').replace(/<!--[\s\S]*?-->/g, ''))) {
   try {
     for (const width of widths.map(Number)) {
-      const cut = new Set(draw(figure, width).flatMap((svg) => cutTexts(svg, width)));
+      const drawings = draw(figure, width).map((svg) => placeTexts(svg, width));
+      const cut = new Set(drawings.flatMap((drawing) => drawing.cut));
       for (const words of cut) problems.push({ id: figure.id, width, words });
+      const pairs = drawings.flatMap(({ boxes }) => overlapping(boxes));
+      // A slider draws a figure several times.
+      for (const words of new Map(pairs.map((pair) => [pair.join('\n'), pair])).values()) {
+        overlaps.push({ id: figure.id, width, words });
+      }
     }
   } catch (error) {
     unseen.push({ id: figure.id, why: String(error?.message ?? error).split('\n')[0] });
   }
 }
-console.log(JSON.stringify({ problems, unseen }));
+console.log(JSON.stringify({ problems, overlaps, unseen }));

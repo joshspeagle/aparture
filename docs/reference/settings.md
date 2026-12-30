@@ -14,6 +14,7 @@ The Settings page with the settings of the example briefing.
 - **Papers to read in full, at most:** 12 by default. This number changes the price of a run more than any other setting. A run reads fewer when fewer papers have a Fit of 5 or higher.
 - **Models:** One menu for each step that uses a model ([Models for each step](/reference/models)).
 - **Memory folder:** The place of the folder, for the app and the skill on this computer ([where to keep it](/use/memory#where)).
+- **Your names as an author:** Add the names that you publish under to `config.json`, each as arXiv shows it, such as `"authorNames": ["Ada B. Author", "A. B. Author"]`. Your own new papers then get one line on the page, and leave the full reads to papers by others. An initial does not stand for a first name, so list both forms.
 - **Page layout:** The page of a briefing can come from your own template. Copy `.claude/skills/aparture/page/template.html` into the memory folder, change the copy, and add its name to `config.json` as `"pageTemplate": "my-page.html"`. The skill makes such a change when you ask for it.
 - **Length of the page:** The open part of a page takes at most 15 minutes to read. For another number, add it to `config.json`, such as `"pageMinutes": 25`. Longer texts for single papers need a [rule](/use/profile#rules) under **Writing** too.
 
