@@ -1528,10 +1528,10 @@ def name_run(run, folder, day):
 
 
 def cut_labels(visuals_file):
-    """Draws the figures at the width of a phone and of a wide page, and lists the text that is cut off.
+    """Draws the figures at the width of a phone and of a wide page, and lists the texts that are cut off or overlap.
 
     Returns:
-        The problems, and remarks on what could not be drawn here.
+        The problems, and remarks on overlaps and on what could not be drawn here.
     """
     if not visuals_file.exists():
         return [], []
@@ -1559,7 +1559,14 @@ def cut_labels(visuals_file):
         f"figure {cut['id']}: the text {cut['words']!r} leaves the frame when the figure is {cut['width']} pixels wide"
         for cut in found["problems"]
     ]
-    return problems, [f"figure {f['id']} could not be drawn here ({f['why']}), {look}" for f in found["unseen"]]
+    remarks = [f"figure {f['id']} could not be drawn here ({f['why']}), {look}" for f in found["unseen"]]
+    # The widths are estimates, so this is a remark and stops nothing.
+    remarks += [
+        f"figure {o['id']}: the texts {o['words'][0]!r} and {o['words'][1]!r} seem to overlap when the figure is "
+        f"{o['width']} pixels wide, so look at it."
+        for o in found["overlaps"]
+    ]
+    return problems, remarks
 
 
 def checked_run(args):
