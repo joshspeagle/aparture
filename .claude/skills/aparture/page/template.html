@@ -11,7 +11,8 @@ To fill it by hand, copy this file and replace:
    example with every field the page reads. Write "<" inside the JSON as "\u003c".
    "run" is the run's id in the memory folder, and "date" its newest announcement.
    "read" is "full", "part" or "abstract". "html" is false for a paper with no web version on arXiv.
-   "all" lists every screened paper as [number, title, fit, strength, reason].
+   "all" lists every screened paper as [number, title, fit, strength, reason, reason for strength].
+   "profile" holds the reader's profile and learned rules. Leave it out to leave out that part.
 2. the text between APARTURE-VISUALS-START and APARTURE-VISUALS-END, with the figures made
    for the day. A paragraph that holds only [[v-name]] puts the figure in that place.
 
@@ -27,23 +28,23 @@ footer: arXiv asks products that use its data to show that text.
 <style>
 /* Colors, the same as in styles/tokens.css of the web app. --c1, --c2 and --c3 are for data,
    in this order. They stay distinct for color-blind readers in both themes. Text uses --ink
-   and --mute. --field outlines boxes and buttons. --fill and --lead are grounds for white text. */
+   and --mute. --field outlines boxes and buttons. --fill is a ground for white text. */
 :root {
   color-scheme: light;
   --bg: #fafaf7; --surface: #f4f1ea; --ink: #1a1a1a; --mute: #625f59; --line: #d8d4ca; --field: #86827a;
-  --accent: #b31b1b; --fill: #b31b1b; --lead: #b31b1b; --ok: #166534; --c1: #b31b1b; --c2: #2a78b5; --c3: #a87400; --dot: #a39e93;
+  --accent: #b31b1b; --fill: #b31b1b; --ok: #166534; --c1: #b31b1b; --c2: #2a78b5; --c3: #a87400; --dot: #a39e93;
   --serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
   --sans: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) {
   color-scheme: dark;
   --bg: #141211; --surface: #1f1c1a; --ink: #e8e4dc; --mute: #a39d92; --line: #37322c; --field: #7d776f;
-  --accent: #ec6a62; --fill: #cf3a3a; --lead: #8e1f1f; --ok: #6cc08b; --c1: #d94545; --c2: #5aa2e0; --c3: #c3952b; --dot: #6f6a61;
+  --accent: #ec6a62; --fill: #cf3a3a; --ok: #6cc08b; --c1: #d94545; --c2: #5aa2e0; --c3: #c3952b; --dot: #6f6a61;
 } }
 :root[data-theme='dark'] {
   color-scheme: dark;
   --bg: #141211; --surface: #1f1c1a; --ink: #e8e4dc; --mute: #a39d92; --line: #37322c; --field: #7d776f;
-  --accent: #ec6a62; --fill: #cf3a3a; --lead: #8e1f1f; --ok: #6cc08b; --c1: #d94545; --c2: #5aa2e0; --c3: #c3952b; --dot: #6f6a61;
+  --accent: #ec6a62; --fill: #cf3a3a; --ok: #6cc08b; --c1: #d94545; --c2: #5aa2e0; --c3: #c3952b; --dot: #6f6a61;
 }
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
@@ -73,11 +74,6 @@ svg.icon { width: 22px; height: 22px; flex: none; fill: none; stroke: currentCol
 .brand b { color: var(--accent); border-bottom: 2px solid; font-weight: inherit; }
 h1 { margin-top: 26px; font: 700 clamp(1.8125rem, 5vw, 2.75rem)/1.12 var(--serif); letter-spacing: -0.02em; }
 .status { margin-top: 12px; font: 0.9375rem/1.5 var(--sans); color: var(--mute); }
-.first { margin-top: 20px; padding: 16px 18px 18px; background: var(--lead); color: #fff; }
-.first p { margin-top: 6px; font: 400 1.125rem/1.5 var(--serif); }
-.first p a { text-decoration-color: currentColor; }
-.first .open { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; margin-top: 14px; padding: 8px 14px; background: #fff; color: #8e1818; font: 600 1rem/1.35 var(--sans); text-decoration: none; }
-.first :focus-visible { outline-color: #fff; outline-offset: 3px; }
 .lede { margin-top: 22px; font-size: 1.125rem; }
 .gaps { margin-top: 18px; padding: 10px 14px; background: var(--surface); font: 0.9375rem/1.5 var(--sans); }
 
@@ -140,6 +136,14 @@ article h3 { font: 600 1.4375rem/1.27 var(--serif); letter-spacing: -0.008em; }
 .by { display: flex; flex-wrap: wrap; gap: 0 16px; margin-top: 4px; font: 0.90625rem/1.55 var(--sans); color: var(--mute); }
 .by .who { flex-basis: 100%; }
 .by strong { color: var(--ink); font-weight: 500; }
+.score summary { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-top: 2px; list-style: none; font: 0.90625rem/1.55 var(--sans); color: var(--mute); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.score summary .icon { width: 16px; height: 16px; }
+.score[open] summary .icon { transform: rotate(180deg); }
+.score dl { margin: 4px 0 10px; padding: 10px 14px; background: var(--surface); font: 0.9375rem/1.5 var(--sans); }
+.score dt { font-weight: 600; }
+.score dd { margin: 0; }
+.score dd + dt { margin-top: 8px; }
+.score .scale { color: var(--mute); }
 .because { margin-top: 0.95em; font: 0.90625rem/1.55 var(--sans); color: var(--mute); }
 .pitch { margin-top: 14px; font: 600 1.125rem/1.5 var(--serif); }
 article > .text { margin-top: 14px; }
@@ -209,6 +213,8 @@ summary::-webkit-details-marker { display: none; }
 .yours ul { margin: 14px 0 0; padding-left: 1.2em; font: 0.96875rem/1.55 var(--sans); }
 .yours ul:empty { display: none; }
 .yours li { padding: 6px 0; }
+#profile h3 { margin-top: 22px; font: 600 1.1875rem/1.35 var(--serif); }
+#profile .text { margin-top: 10px; }
 .yours label { display: block; margin-top: 18px; font: 500 0.9375rem/1.4 var(--sans); }
 .yours textarea { display: block; width: 100%; min-height: 84px; margin-top: 6px; line-height: 1.45; resize: vertical; }
 .yours textarea#ap-text { font: 0.875rem/1.45 ui-monospace, monospace; min-height: 120px; }
@@ -251,15 +257,13 @@ footer p + p { margin-top: 8px; }
   .opening, article, .short li { display: grid; grid-template-columns: minmax(0, 1fr) 250px; column-gap: 48px; align-items: start; }
   .opening > *, article > *, .short li > * { grid-column: 1; }
   .opening > .mast, .opening > h1, .opening > .status { grid-column: 1 / span 2; }
-  .first { grid-column: 2; grid-row: 4 / span 3; margin-top: 28px; }
-  .first p { font-size: 1.0625rem; }
   /* The last row takes what a tall margin needs, so that the text beside it stays together. */
   article { grid-template-rows: repeat(11, auto) 1fr; }
-  .short li { grid-template-rows: auto auto 1fr; }
+  .short li { grid-template-rows: auto auto auto 1fr; }
   .margin { grid-column: 2; grid-row: 1 / span 12; position: sticky; top: 24px; max-height: calc(100vh - 48px); margin: -4px; padding: 4px; overflow-y: auto; }
   .margin > :first-child { margin-top: 4px; }
   .margin .foryou { padding: 14px 16px; }
-  .short .acts { grid-column: 2; grid-row: 1 / span 3; margin-top: 2px; }
+  .short .acts { grid-column: 2; grid-row: 1 / span 4; margin-top: 2px; }
   .theme > header .text, .rest > :not(.short) { max-width: 658px; }
 }
 @media (min-width: 1000px) and (pointer: coarse) { .page > .toc a { min-height: 44px; align-items: center; } }
@@ -319,7 +323,7 @@ footer p + p { margin-top: 8px; }
      "pitch": "What the paper contributes, in one sentence.",
      "text": "What goes wrong today, the idea, the result with its number $x = 3$, and its limit.\n\n[[v-example]]",
      "more": "The mechanism in words, for a reader who opens this.",
-     "for_reader": "A connection that this reader would not see from the abstract.",
+     "for_reader": "What the paper changes for one named piece of the reader's work. Usually empty.",
      "because": null,
      "figure": null,
      "notes": "### Method\n\nThe main equation, with every symbol named:\n\n$$y = a x + b$$\n\n### In the authors' words\n\n> An invented sentence standing in for an exact quote."
@@ -369,7 +373,8 @@ footer p + p { margin-top: 8px; }
    "An invented first paper",
    8.5,
    6.5,
-   "Core topic"
+   "Core topic",
+   "Tested on two surveys, but against one baseline"
   ],
   [
    "0000.00004",
@@ -393,6 +398,10 @@ footer p + p { margin-top: 8px; }
    "Weak link to the profile"
   ]
  ],
+ "profile": {
+  "text": "I work on invented topics.",
+  "rules": "## Selection\n\n- Papers with an invented method count."
+ },
  "visuals": [
   {
    "id": "v-example",
@@ -489,6 +498,11 @@ const text = (s, place = () => '') => String(s ?? '').trim().split(/\n\s*\n/).fi
   return `<p>${inline(lines.join(' '))}</p>`;
 }).join('');
 
+// The profile and the rules, which people write by hand. A heading or a list can follow a line
+// without an empty line between them, and a "$" is a price.
+const ownText = (s) => text(String(s).replace(/^\ufeff/, '').replace(/\r\n?/g, '\n').replace(/^# .*\n+/, '')
+  .replace(/^(#{2,4} .*)$/gm, '\n$1\n').replace(/^((?![-*] |\d+\. |\s).+)\n(?=[-*] |\d+\. )/gm, '$1\n\n')
+  .replace(/\$/g, '\uE003')).replace(/\uE003/g, () => '$');
 const day = (iso, opts) => new Date(`${iso}T12:00:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC', ...opts });
 const out = (href, t) => `<a href="${esc(href)}" target="_blank" rel="noopener">${t}</a>`;
 const links = (p) => `<p class="links">${out(abs(p.id), 'Abstract')}${out(`https://arxiv.org/pdf/${encodeURI(p.id)}`, 'PDF')}${p.html === false ? '' : out(`https://arxiv.org/html/${encodeURI(p.id)}`, 'Web version')}${out(`https://www.alphaxiv.org/abs/${encodeURI(p.id)}`, 'alphaXiv')}</p>`;
@@ -520,7 +534,19 @@ const acts = (p) => `<div class="acts" data-id="${esc(p.id)}">${button('star', '
 const minutes = (s) => Math.max(1, Math.round(String(s ?? '').split(/\s+/).length / 230));
 const drawer = (name, s, p) => !s ? '' : `<details class="notes"><summary>${name} <span>${minutes(s)} min</span>${ICON.down}</summary><div class="text">${text(s, place(p))}</div><button type="button" class="plain" data-close>Close ${name === 'Full notes' ? 'the notes' : 'this part'}</button></details>`;
 const grade = (x) => Number(x).toFixed(1);
-const by = (p) => `<p class="by"><span class="who">${esc(p.authors)}</span><span>arXiv ${esc(p.id)}</span>${p.minutes ? `<span>${Number(p.minutes)} min paper</span>` : ''}${p.fit == null ? '' : `<span>Fit ${grade(p.fit)}, strength ${grade(p.strength)}</span>`}${p.read === 'part' ? '<span>Read in part, see the notes</span>' : ''}${p.read === 'abstract' && p.text ? '<strong>Known from its abstract only</strong>' : ''}</p>`;
+// What a grade means, in the words of rules/grading.md, and why this paper got it.
+const SCALE = {
+  fit: ['little or no connection to your profile', 'a weak connection to your profile', 'a moderate connection to your profile', 'a strong overlap with your interests', 'the core of your work'],
+  strength: ['poorly executed or flawed', 'incremental, with limited novelty', 'competent work with standard approaches', 'a significant advance', 'likely a landmark in its field'],
+};
+const meaning = (of, x) => SCALE[of][x >= 9 ? 4 : x >= 7 ? 3 : x >= 5 ? 2 : x >= 3 ? 1 : 0];
+const whyOf = new Map((D.all ?? []).map((a) => [a[0], { fit: a[4], strength: a[5] }]));
+const score = (p) => {
+  if (p.fit == null) return '';
+  const row = (of, name) => `<dt>${name} ${grade(p[of])}</dt><dd><span class="scale">Close to: ${meaning(of, p[of])}.</span> ${inline(whyOf.get(p.id)?.[of] || (of === 'strength' ? 'No reason for this grade was saved.' : ''))}</dd>`;
+  return `<details class="score"><summary>Fit ${grade(p.fit)}, strength ${grade(p.strength)}<span class="sr">, and the reasons</span>${ICON.down}</summary><dl>${row('fit', 'Fit')}${row('strength', 'Strength')}</dl></details>`;
+};
+const by = (p) => `<p class="by"><span class="who">${esc(p.authors)}</span><span>arXiv ${esc(p.id)}</span>${p.minutes ? `<span>${Number(p.minutes)} min paper</span>` : ''}${p.read === 'part' ? '<span>Read in part, see the notes</span>' : ''}${p.read === 'abstract' && p.text ? '<strong>Known from its abstract only</strong>' : ''}</p>${score(p)}`;
 const paper = (p) => `<article id="p-${esc(p.id)}"><h3>${numberOf.get(p.id)}. ${inline(short(p))}</h3><p class="title">${out(abs(p.id), inline(p.title))}</p>${by(p)}<p class="pitch">${inline(p.pitch)}</p><div class="text">${text(p.text, place(p))}</div>${p.because ? `<p class="because">${inline(p.because)}</p>` : ''}<div class="margin">${p.for_reader ? `<div class="foryou"><b>For your work</b>${inline(p.for_reader)}</div>` : ''}${acts(p)}${links(p)}</div>${drawer('How it works', p.more, p)}${drawer('Full notes', p.notes, p)}</article>`;
 const list = (items, field) => `<ul class="short">${items.map((p) => `<li id="p-${esc(p.id)}"><h3>${numberOf.get(p.id)}. ${out(abs(p.id), inline(p.title))}</h3><p>${inline(p[field])}</p>${by(p)}${acts(p)}</li>`).join('')}</ul>`;
 
@@ -528,12 +554,9 @@ const total = minutes([D.lede, ...themes.flatMap((t) => [t.intro, ...t.papers.fl
 const span = D.covers.from === D.covers.through ? day(D.covers.through, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : `${day(D.covers.from, { month: 'long', day: 'numeric' })} to ${day(D.covers.through, { month: 'long', day: 'numeric' })}`;
 document.title = `arXiv briefing, ${day(D.date, { month: 'long', day: 'numeric' })}`;
 
-// The opening ends with the paper to read first. That paragraph stands out, with a way to the paper.
-const opening = String(D.lede ?? '').trim().split(/\n\s*\n/);
-const firstId = opening.length > 1 ? opening.at(-1).match(/\]\(([\w.\/-]+)\)/)?.[1] : null;
-const first = numberOf.has(firstId) ? opening.pop() : null;
-
-const sections = [[also.length, 'also', 'Also worth knowing'], [missed.length, 'missed', 'Nearly made it'], [D.question || D.edit, 'ask', D.edit ? 'A change I suggest' : 'A question for you'], [true, 'yours', 'Your reactions'], [D.all?.length, 'all', 'Everything screened']].filter(([is]) => is);
+const sections = [[also.length, 'also', 'Also worth knowing'], [missed.length, 'missed', 'Nearly made it'], [D.question || D.edit, 'ask', D.edit ? 'A change I suggest' : 'A question for you'], [true, 'yours', 'Your reactions'], [D.profile?.text, 'profile', 'Your profile'], [D.all?.length, 'all', 'Everything screened']].filter(([is]) => is);
+// A new memory folder has the headings of the rules and nothing under them.
+const hasRules = /^[^\S\n]*[^\s#]/m.test(D.profile?.rules ?? '');
 const titleOf = Object.fromEntries(sections.map(([, id, title]) => [id, title]));
 const contents = () => `${main.some((p) => p.fit != null) ? '<p class="cols" aria-hidden="true"><span>Fit</span><span>Strength</span></p>' : ''}${themes.map((t) => `<p class="part">${inline(t.title)}</p><ol>${t.papers.map((p) => `<li><a href="${hash(p.id)}"><span class="n">${numberOf.get(p.id)}</span><span class="name">${inline(short(p))}</span><span class="mark" data-mark="${esc(p.id)}"></span>${p.fit == null ? '' : `<span class="grades"><span class="grade"><span class="sr">Fit </span>${grade(p.fit)}</span><span class="grade"><span class="sr">Strength </span>${grade(p.strength)}</span></span>`}</a></li>`).join('')}</ol>`).join('')}<div class="after"><p class="part">${main.length ? 'After the papers' : 'On this page'}</p><ol>${sections.map(([, id, title]) => `<li><a href="#${id}"><span class="name">${title}</span></a></li>`).join('')}</ol></div>`;
 
@@ -542,9 +565,8 @@ $('#page').innerHTML = `
 <header class="opening">
 <div class="mast"><span class="brand">${document.getElementById('logo').innerHTML.trim() || 'Ap<b>ar</b>ture'}</span><span>${esc(span)}</span></div>
 <h1>${inline(D.headline)}</h1>
-<p class="status">${main.length} papers explained from ${Number(D.counts.screened)} screened. About ${total} minutes. Written by an AI${D.again ? `, as a new run of the briefing of ${day(D.again.slice(0, 10), { month: 'long', day: 'numeric' })}` : ''}${D.updated ? `, updated ${day(D.updated, { month: 'long', day: 'numeric', year: 'numeric' })}` : ''}.</p>
-${first ? `<section class="first" aria-label="The paper to read first">${text(first, place())}<a class="open" href="${hash(firstId)}">Go to paper ${numberOf.get(firstId)}${ICON.down}</a></section>` : ''}
-<div class="lede text">${text(opening.join('\n\n'), place())}</div>
+<p class="status">${main.length} papers explained from ${Number(D.counts.screened)} screened${D.profile?.text ? ', chosen for <a href="#profile">your profile</a>' : ''}. About ${total} minutes. Written by an AI${D.again ? `, as a new run of the briefing of ${day(D.again.slice(0, 10), { month: 'long', day: 'numeric' })}` : ''}${D.updated ? `, updated ${day(D.updated, { month: 'long', day: 'numeric', year: 'numeric' })}` : ''}.</p>
+<div class="lede text">${text(D.lede, place())}</div>
 ${D.gaps?.length ? `<p class="gaps">About this run: ${D.gaps.map(inline).join(' ')}</p>` : ''}
 </header>
 <nav class="toc${main.length > 2 ? '' : ' few'}" aria-label="Papers in this briefing">${contents()}<div class="railed"><button type="button" class="solid go"></button><span class="said"></span></div></nav>
@@ -554,6 +576,7 @@ ${also.length ? `<section class="rest" id="also"><h2>${titleOf.also}</h2><p>Thes
 ${missed.length ? `<section class="rest" id="missed"><h2>${titleOf.missed}</h2>${list(missed, 'reason')}</section>` : ''}
 ${D.question || D.edit ? `<section class="rest ask" id="ask"><h2>${titleOf.ask}</h2>${D.edit ? `<div data-ask="edit"><p>${inline(D.edit.why)}</p><p>${D.edit.file === 'learned.md' ? 'New rule' : 'Change to your profile'}:</p><p class="diff">${D.edit.find ? `<del>${inline(D.edit.find)}</del> ` : ''}<ins>${inline(D.edit.replace.replace(/^- /, ''))}</ins></p><div class="acts"><button type="button" class="act" data-say="accept" aria-pressed="false">Accept the edit</button><button type="button" class="act" data-say="decline" aria-pressed="false">Decline</button></div></div>` : ''}${D.question ? `<div data-ask="question"><p>${inline(D.question.text)}</p><div class="acts">${D.question.options.map((o) => `<button type="button" class="act" data-say="${esc(o)}" aria-pressed="false">${inline(o)}</button>`).join('')}</div></div>` : ''}</section>` : ''}
 <section class="rest yours" id="yours"><h2>${titleOf.yours}</h2><p>${order.length ? 'Star a paper to get more like it, and skip one to get fewer. ' : ''}<span id="ap-kept">Your reactions stay on this device until you send them.</span></p><ul id="ap-list"></ul><label for="ap-comment">Comment on this briefing</label><textarea id="ap-comment" rows="3"></textarea><div class="do"><button type="button" class="solid" id="send" hidden>Send to Claude</button><button type="button" class="solid" id="copy">Copy for the chat</button><span id="said" class="said" role="status"></span></div><textarea id="ap-text" aria-label="Your reactions as text" readonly hidden></textarea></section>
+${D.profile?.text ? `<section class="rest yours" id="profile"><details><summary><h2>${titleOf.profile}</h2> <span>${minutes(D.profile.text)} min</span></summary><p>The papers were graded against this text. Anyone who gets this page can read it too.</p><div class="text">${ownText(D.profile.text)}</div>${hasRules ? `<h3>Rules learned from your reactions</h3><div class="text">${ownText(D.profile.rules)}</div>` : ''}<label for="ap-profile">What should change in it?</label><textarea id="ap-profile" rows="3" placeholder="Such as: rank sampler papers higher, and leave out new survey catalogs"></textarea><p>It goes with your reactions, and nothing changes before you agree to the exact words.</p></details></section>` : ''}
 ${D.all?.length ? `<section class="rest" id="all"><details><summary><h2>${titleOf.all}</h2> <span>${D.all.length} papers</span></summary><label class="sr" for="find">Search the screened papers</label><input class="find" id="find" type="search" placeholder="Search titles and reasons"><p class="hits" role="status"></p><ul class="all"></ul></details></section>` : ''}
 <footer><p>Aparture screened ${Number(D.counts.screened)} new papers in ${esc(D.covers.categories.join(', '))} and read ${Number(D.counts.read)} of them from their text. A paper read in part is marked. Fit and strength are grades out of 10 for how well a paper matches your profile and how strong the work looks. An AI wrote this page, so check a paper before you cite it.</p><p>Thank you to arXiv for use of its open access interoperability. This product was not reviewed or approved by, nor does it necessarily express or reflect the policies or opinions of, arXiv.</p></footer>
 </div>
@@ -605,7 +628,7 @@ const box = $('#all details');
 box?.addEventListener('toggle', () => {
   const ul = $('.all', box); if (ul.childElementCount) return;
   const grades = (a) => a[2] == null ? '' : `Fit ${grade(a[2])}, strength ${grade(a[3])}. `;
-  ul.innerHTML = [...D.all].sort((a, b) => b[2] - a[2] || b[3] - a[3]).map((a) => `<li>${out(abs(a[0]), inline(a[1]))}<span>${grades(a)}${inline(a[4])}</span></li>`).join('');
+  ul.innerHTML = [...D.all].sort((a, b) => b[2] - a[2] || b[3] - a[3]).map((a) => `<li>${out(abs(a[0]), inline(a[1]))}<span>${grades(a)}${inline(a[4])}${a[5] ? ` Strength: ${inline(a[5])}` : ''}</span></li>`).join('');
 });
 $('#find')?.addEventListener('input', (e) => {
   const q = e.target.value.trim().toLowerCase(); let n = 0;
@@ -627,7 +650,7 @@ const pruneState = () => {
   for (const k of ['edit', 'question']) if (!asked[k] || !S[k]?.say || S[k].to !== asked[k]) delete S[k];
   for (const p of order) if (p.read === 'full' && S[p.id]) delete S[p.id].read;
   if (!Array.isArray(S.done)) delete S.done;
-  if (typeof S.comment !== 'string') delete S.comment;
+  for (const k of ['comment', 'profile']) if (typeof S[k] !== 'string') delete S[k];
 };
 pruneState();
 // S.sent holds the stars and skips that went to the chat, so that taking one back is sent too.
@@ -640,6 +663,7 @@ const words = () => {
   }
   if (S.edit) lines.push(`${S.edit.say} the profile edit: ${S.edit.to}`);
   if (S.question && D.question) lines.push(`answer to "${D.question.text}": ${S.question.say}`);
+  if (S.profile?.trim()) lines.push(`note: about my profile: ${S.profile.trim()}`);
   if (S.comment?.trim()) lines.push(`note: ${S.comment.trim()}`);
   return lines.map((line) => line.replace(/\s*\n\s*/g, ' '));
 };
@@ -688,6 +712,7 @@ const paint = (isEdit = true) => {
   for (const a of document.querySelectorAll('[data-ask]')) for (const b of a.querySelectorAll('.act')) b.setAttribute('aria-pressed', S[a.dataset.ask]?.say === b.dataset.say);
   $('#ap-list').innerHTML = order.flatMap((p) => Object.entries(S[p.id] ?? {}).map(([act, note]) => `<li>${VERB[act] ?? esc(act)} <a href="${hash(p.id)}">${numberOf.get(p.id)}. ${inline(short(p))}</a>${note ? `: ${esc(note)}` : ''}</li>`)).join('');
   if ($('#ap-comment') !== document.activeElement) $('#ap-comment').value = S.comment ?? '';
+  if ($('#ap-profile') && $('#ap-profile') !== document.activeElement) $('#ap-profile').value = S.profile ?? '';
   const lines = words(), n = lines.filter((line) => !S.done?.includes(line)).length;
   for (const b of document.querySelectorAll('.go')) {
     b.disabled = !lines.length;
@@ -753,6 +778,9 @@ document.addEventListener('click', (e) => {
   } else if (ask && b.dataset.say) { const k = ask.dataset.ask; if (S[k]?.say === b.dataset.say) delete S[k]; else S[k] = { say: b.dataset.say, to: asked[k] }; paint(); }
 });
 $('#ap-comment')?.addEventListener('input', (e) => { S.comment = e.target.value; paint(); });
+$('#ap-profile')?.addEventListener('input', (e) => { S.profile = e.target.value; paint(); });
+// The profile is closed, so a link to it opens it.
+document.addEventListener('click', (e) => { if (e.target.closest('a[href="#profile"]')) $('#profile details').open = true; }, true);
 const copied = (state, lines) => { markSent(state, lines); paint(false); tell('Copied. Paste it into the chat.', true); };
 $('#copy').addEventListener('click', () => {
   const { state, lines } = snapshot();
@@ -823,7 +851,8 @@ addEventListener('message', (e) => {
   if ('saved' in e.data) {
     if (e.data.saved && saving) {
       markSent(saving.state, saving.lines);
-      if (S.comment === saving.state.comment) { delete S.comment; $('#ap-comment').value = ''; keep(); } // The memory folder has it now, so the field starts empty.
+      // The memory folder has these now, so the fields start empty.
+      for (const k of ['comment', 'profile']) if (S[k] && S[k] === saving.state[k]) { delete S[k]; const field = $(`#ap-${k}`); if (field) field.value = ''; keep(); }
     }
     saving = null; paint(false); tell(e.data.words, e.data.done); return;
   }

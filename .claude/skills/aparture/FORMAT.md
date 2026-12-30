@@ -50,11 +50,12 @@ Every field shown below is required unless its description says otherwise, and m
 ## papers.jsonl
 
 ```text
-{"id": "2612.00001", "title": "...", "authors": ["First Author", "Second Author"], "categories": ["cs.LG"], "abstract": "...", "verdict": "YES", "grades": {"scale": "fit-strength", "fit": 8.5, "strength": 6.0}, "summary": "What the paper does.", "reason": "Why it got this grade.", "read": true, "shown": true, "because": ["2612.00002"]}
+{"id": "2612.00001", "title": "...", "authors": ["First Author", "Second Author"], "categories": ["cs.LG"], "abstract": "...", "verdict": "YES", "grades": {"scale": "fit-strength", "fit": 8.5, "strength": 6.0}, "summary": "What the paper does.", "reason": "Why it got this Fit.", "strengthReason": "Why it got this Strength.", "read": true, "shown": true, "because": ["2612.00002"]}
 ```
 
 - `authors` holds up to 30 names. For more, the last entry is `et al.`
-- `summary` and `reason` can be empty and are never `null`.
+- `summary` and `reason` can be empty and are never `null`. `reason` is the reason for Fit.
+- `strengthReason` is the reason for Strength. It is there only when one was written.
 - `abstract` is `null` for a paper that the filter rejected and the reader did not touch, which keeps the folder small.
 - `verdict` is `YES`, `MAYBE`, `NO` or `null`: the filter's choice as the run used it. Later corrections are in `feedback.jsonl`.
 - `grades` is `null` for a paper that was not graded, or whose grades were not saved.

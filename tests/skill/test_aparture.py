@@ -489,8 +489,10 @@ def test_join(tmp_path):
     d = ap.load_day(tmp_path)
     assert d["categories"] == ["a", "b"] and [p["abstract"] for p in d["papers"].values()] == ["y", "x"]
     ap.save_json(tmp_path / "grades/1.json", [["1", 5, 5, "r"], ["2", 1, 1, "r"]])
-    ap.save_json(tmp_path / "grades/2.json", [["1", 7, 4, "s"]])
-    assert ap.load_grades(tmp_path, d["papers"])["1"] == (7.0, 4.0, "s")
+    ap.save_json(tmp_path / "grades/2.json", [["1", 7, 4, "s", "one data set"]])
+    grades = ap.load_grades(tmp_path, d["papers"])
+    assert grades["1"] == (7.0, 4.0, "s", "one data set")
+    assert grades["2"] == (1.0, 1.0, "r", "")  # A file from before the second reason.
 
 
 @pytest.mark.parametrize(

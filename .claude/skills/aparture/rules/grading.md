@@ -5,12 +5,18 @@ The web app gives its models "Grades", "Ranking" and "Choosing" word for word. C
 ## With the scripts
 
 1. Read `profile.md` and `learned.md` in the memory folder.
-2. Grade every abstract by "Grades", and one marked "by the reader" like any other. Write one file per group, `RUN/grades/01.json` and so on, with the paper number, Fit, Strength and the reason of each paper:
+2. Grade every abstract by "Grades", and one marked "by the reader" like any other. Write one file per group, `RUN/grades/01.json` and so on, with the paper number, Fit, Strength, the reason for Fit and the reason for Strength of each paper:
 
    ```json
    [
-     ["2612.00001", 8.5, 6.0, "Bayesian isochrone fitting for clusters; core stellar work"],
-     ["2612.00002", 1.5, 5.5, "Simulation of halo gas; no inference or stellar content"]
+     [
+       "2612.00001",
+       8.5,
+       6.0,
+       "Bayesian isochrone fitting for clusters; core stellar work",
+       "Tested on 40 clusters against known ages, but one model grid"
+     ],
+     ["2612.00002", 1.5, 5.5, "Simulation of halo gas; no inference or stellar content", ""]
    ]
    ```
 
@@ -64,9 +70,9 @@ An earlier paper can move a grade when it answers the same question or uses the 
 - When an earlier paper moved the grade, name it in the reason with the date of the reaction: "Extends the distance estimator starred on 2026-12-20 (2612.00004)".
 - Older runs graded on another scale. Learn the reader's taste from reactions, and ignore old numbers.
 
-### The reason
+### The reasons
 
-Give each paper a reason of at most 15 words that names the part of the profile the paper does or does not match. The reader sees it when they ask why a paper was left out, so write it for them.
+Give each paper a reason for its Fit, of at most 15 words, that names the part of the profile the paper does or does not match. Give each paper with a Fit of 5 or higher a reason for its Strength too, of at most 20 words. It names what in the abstract earns the grade and what holds it down, such as "Proves the rate and tests it on 35 data sets, but against weak baselines". Leave that one empty for the other papers. The reader opens both from the grades of a paper, so write them for the reader.
 
 ## Ranking
 

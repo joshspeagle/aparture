@@ -196,15 +196,19 @@ async function readPage() {
     read: 'full',
     notes: 'Notes.',
   });
-  const papers = [paper('2612.00001'), paper('2612.00002')];
+  const papers = [{ ...paper('2612.00001'), fit: 8, strength: 6 }, paper('2612.00002')];
   const lede = 'What the day shows.\n\nRead [the second](2612.00002) first, because it is short.';
-  const all = [['2612.00001', 'Title', 8, 6, 'Reason']];
+  const all = [['2612.00001', 'Title', 8, 6, 'Reason', 'One data set']];
   const data = {
     ...DATA,
     lede,
     themes: [{ title: 'Theme', intro: 'Intro.', papers }],
     also: [],
     all,
+    profile: {
+      text: '# Profile\r\n\r\nMy topics.\r\n## Core\r\n- samplers\r\n- a budget of $5 or $6',
+      rules: '## Selection\n\n## Writing',
+    },
   };
   let y = 0;
   // The window of jsdom is 1,024 pixels wide, where the page would have no bar.
@@ -241,11 +245,35 @@ async function readPage() {
   return { find, press, settle, window };
 }
 
-it('shows the paper to read first apart from the rest of the opening', async () => {
+it('ends the opening with a link to the paper to read first', async () => {
   const { find } = await readPage();
-  expect(find('.first').textContent).toContain('because it is short');
-  expect(find('.first .open').getAttribute('href')).toBe('#p-2612.00002');
-  expect(find('.lede').textContent).toBe('What the day shows.');
+  expect(find('.lede').textContent).toContain('because it is short');
+  expect(find('.lede a').getAttribute('href')).toBe('#p-2612.00002');
+});
+
+it('says why a paper has its grades', async () => {
+  const { find } = await readPage();
+  expect(find('article .score').open).toBe(false);
+  expect(find('article .score dl').textContent).toBe(
+    'Fit 8.0Close to: a strong overlap with your interests. Reason' +
+      'Strength 6.0Close to: competent work with standard approaches. One data set'
+  );
+});
+
+it('shows the profile, and sends what should change in it', async () => {
+  const { find, press, window } = await readPage();
+  expect(find('#profile details').open).toBe(false);
+  await press('.status a[href="#profile"]');
+  expect(find('#profile details').open).toBe(true);
+  expect(find('#profile').textContent).toContain('My topics.');
+  // People write it by hand, with no empty line before a list.
+  const items = [...find('#profile ul').children].map((item) => item.textContent);
+  expect(items).toEqual(['samplers', 'a budget of $5 or $6']);
+  expect(find('#profile h4').textContent).toBe('Core');
+  expect(find('#profile').textContent).not.toContain('Rules learned');
+  find('#ap-profile').value = 'More samplers';
+  find('#ap-profile').dispatchEvent(new window.Event('input', { bubbles: true }));
+  expect(find('#ap-text').value).toContain('note: about my profile: More samplers');
 });
 
 it('has a bar that moves between papers and reacts to the one in view', async () => {

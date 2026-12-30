@@ -773,7 +773,8 @@ def load_grades(run, paper_ids):
     """Reads the grades and checks that every paper has one, or stands in RUN/ungraded.json.
 
     Returns:
-        A dict from paper number to (fit, strength, reason), without the ungraded papers.
+        A dict from paper number to (fit, strength, reason, strength_reason), without the
+        ungraded papers. The second reason can be missing in a file, and is then empty.
     """
     grades, problems, ungraded = {}, [], load_ungraded(run)
     for path in sorted(Path(run, "grades").glob("*.json")):
@@ -783,17 +784,18 @@ def load_grades(run, paper_ids):
             continue
         for entry in entries:
             try:
-                paper_id, fit, strength, reason = entry
+                paper_id, fit, strength, reason, *more = entry
+                [strength_reason] = more or [""]
                 paper_id, fit, strength = str(paper_id), float(fit), float(strength)
             except (TypeError, ValueError):
-                problems.append(f"{path.name}: {entry!r} is not [number, fit, strength, reason]")
+                problems.append(f"{path.name}: {entry!r} is not [number, fit, strength, reason, strength reason]")
                 continue
             if paper_id not in paper_ids:
                 problems.append(f"{path.name}: {paper_id} is not one of today's papers")
             if not (0 <= fit <= 10 and 0 <= strength <= 10):
                 problems.append(f"{path.name}: {paper_id} has a grade outside 0 to 10")
             # Two categories can list one paper. The higher grade keeps it in play.
-            grades[paper_id] = max(grades.get(paper_id, (-1.0,)), (fit, strength, str(reason)))
+            grades[paper_id] = max(grades.get(paper_id, (-1.0,)), (fit, strength, str(reason), str(strength_reason or "")))
     problems += [f"{paper_id} has no grade" for paper_id in sorted(set(paper_ids) - set(grades) - set(ungraded))]
     problems += [f"ungraded.json: {i} is not one of today's papers" for i in sorted(set(ungraded) - set(paper_ids))]
     problems += [f"ungraded.json: {i} has a grade, so take it out" for i in sorted(set(ungraded) & set(grades))]
@@ -842,9 +844,11 @@ def shortlist(args):
         print("By the reader, so each gets one line under `also` and no full read:")
         print("".join(f"{i}  {papers[i]['title']}\n    {papers[i].get('abstract') or ''}\n" for i in own))
     for paper_id in best:
-        fit, strength, reason = grades[paper_id]
+        fit, strength, reason, strength_reason = grades[paper_id]
         print(f"{paper_id}  fit {fit:.1f}  strength {strength:.1f}  {papers[paper_id]['title']}")
         print(f"    {reason}")
+        if strength_reason:
+            print(f"    Strength: {strength_reason}")
         if paper_id in top and papers[paper_id].get("abstract"):
             print(f"    {papers[paper_id]['abstract']}\n")
 
@@ -1747,6 +1751,15 @@ def require_review(run, briefing):
         )
 
 
+def reader_texts(folder):
+    """The profile and the learned rules, for the part of the page that shows them."""
+    texts = {}
+    for key, name in (("text", "profile.md"), ("rules", "learned.md")):
+        file = folder / name
+        texts[key] = file.read_text(encoding="utf-8-sig").strip() if file.exists() else ""
+    return texts
+
+
 def build(args):
     """Render the page of a briefing that passed every check, with the figures that a license allows."""
     parts = checked_run(args)
@@ -1760,7 +1773,7 @@ def build(args):
 
     def complete(entry):
         paper_id = entry["id"]
-        fit, strength, _ = grades[paper_id]
+        fit, strength, *_ = grades[paper_id]
         full = {
             **entry,
             "title": papers[paper_id]["title"],
@@ -1792,7 +1805,8 @@ def build(args):
             {**theme, "papers": [complete(p) for p in theme["papers"]]} for theme in briefing["themes"]
         ],
         **{part: [complete(p) for p in briefing.get(part, [])] for part in ("also", "missed")},
-        "all": [[i, papers[i]["title"], *grades.get(i, (None, None, "No grade."))] for i in papers],
+        "all": [[i, papers[i]["title"], *grades.get(i, (None, None, "No grade.", ""))] for i in papers],
+        "profile": reader_texts(settings["folder"]),
     }
     template_file = SKILL_DIR / "page" / "template.html"
     if settings["template"]:
@@ -1844,7 +1858,7 @@ def save(args):
     rated = {record["id"] for record in remembered(folder) if record["reactions"]}
     lines = []
     for paper_id, paper in day["papers"].items():
-        fit, strength, reason = grades.get(paper_id, (None, None, ""))
+        fit, strength, reason, strength_reason = grades.get(paper_id, (None, None, "", ""))
         has_abstract = fit is None or fit >= SHORTLIST_MIN_FIT
         line = {
             "id": paper_id,
@@ -1856,6 +1870,7 @@ def save(args):
             "grades": None if fit is None else {"scale": "fit-strength", "fit": fit, "strength": strength},
             "summary": "",
             "reason": reason,
+            **({"strengthReason": strength_reason} if strength_reason else {}),
             "read": notes.get(paper_id, {}).get("read") == "full",
             "shown": paper_id in shown,
         }

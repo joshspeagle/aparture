@@ -50,6 +50,14 @@ describe('gradePapers', () => {
     expect(ungraded).toEqual([]);
   });
 
+  it('keeps the reason for Strength, and reads a file without one', async () => {
+    fs.writeFileSync(path.join(folder, '01.json'), JSON.stringify([[paper(1).id, 2, 5, 'Old']]));
+    const { grades } = await grade(2, async ({ prompt }) => ({
+      grades: shownIn(prompt).map((shown) => ({ ...row(shown), strengthReason: ' One data set ' })),
+    }));
+    expect([1, 2].map((n) => grades.get(paper(n).id).strengthReason)).toEqual(['', 'One data set']);
+  });
+
   it('puts each grade on its own paper', async () => {
     const { grades } = await grade(5, async ({ prompt }) => ({
       grades: shownIn(prompt).map(row).reverse(),

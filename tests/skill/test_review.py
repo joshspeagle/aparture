@@ -294,15 +294,15 @@ def test_a_page_over_its_minutes_is_refused(day, capsys):
 def test_each_text_has_a_length(day):
     _, briefing = day
     first, second = briefing["themes"][0]["papers"]
-    first["text"], second["text"], second["more"] = words(400), words(80), words(250)
+    first["text"], second["text"], second["more"] = words(400), words(100), words(250)
     assert review.too_long(briefing) == []
-    second["text"] = words(201)
+    second["text"] = words(261)
     assert review.too_long(briefing) == [
-        "2612.00002, `text`: 201 words, and the limit is 200",
+        "2612.00002, `text`: 261 words, and the limit is 260",
         "2612.00002, `more`: 250 words, and the limit is 180",
     ]
-    many = [{**second, "id": str(n), "text": words(90), "more": ""} for n in range(9)]
-    assert "9 papers have a `text` of more than 80 words" in review.too_long({**briefing, "themes": [{"title": "", "intro": "", "papers": many}]})[0]
+    many = [{**second, "id": str(n), "text": words(110), "more": ""} for n in range(9)]
+    assert "9 papers have a `text` of more than 100 words" in review.too_long({**briefing, "themes": [{"title": "", "intro": "", "papers": many}]})[0]
 
 
 def test_the_page_and_the_rules_count_as_the_scripts_do():
@@ -314,7 +314,7 @@ def test_the_page_and_the_rules_count_as_the_scripts_do():
     said = [f"10 to {limits['minutes']} minutes", f"{most:,} words", "At most eight papers", f"50 to {limits['briefText']} words"]
     lengths = limits["words"]
     said += [f"120 to {lengths['lede']} words", f"40 to {lengths['intro']} words", f"up to {lengths['line']} words"]
-    said += [f"up to {lengths['pitch']} words", f"300 to {lengths['firstText']} words", f"100 to {lengths['text']} words"]
+    said += [f"up to {lengths['pitch']} words", f"up to {lengths['firstText']} words", f"130 to {lengths['text']} words"]
     said += [f"up to {lengths['for_reader']} words", f"90 to {lengths['more']} words, or up to {lengths['briefMore']}"]
     assert [text for text in said if text not in rules] == [] and limits["fullEntries"] == 8
 
