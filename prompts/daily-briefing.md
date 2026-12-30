@@ -27,7 +27,7 @@ What to return:
 - `also`: papers of the second list for "Also worth knowing", each with its `id` and `line`.
 - `missed`: the next papers of that list for "Nearly made it", each with its `id` and the `reason` why it stopped there.
 
-Text fields take paragraphs, lists that start with "- ", `**bold**`, `*italic*`, links to an arXiv ID, `$math$` and `$$display math$$`.
+Text fields take paragraphs, lists that start with "- ", `**bold**`, `*italic*`, links to an arXiv ID, `$math$` and `$$display math$$`. In `text` and `more`, a paragraph can start with `[!opinion]` or `[!note]`, as the rules say.
 
 This run screened {{screened}} papers.
 

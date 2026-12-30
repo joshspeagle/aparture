@@ -9,6 +9,7 @@ import {
   fitSchema,
   placeOf,
   settleProblems,
+  explained,
   tidyBriefing,
   withChanges,
 } from '../../../lib/daily/briefing.js';
@@ -68,6 +69,19 @@ const tidy = (...args) => tidyBriefing(reply(...args), material);
 const first = (briefing) => briefing.themes[0].papers[0];
 
 describe('tidyBriefing', () => {
+  it('keeps the marks that open a paragraph with words in it', () => {
+    const [entry] = explained(
+      tidy([
+        paper(A, {
+          pitch: '[!opinion] A pitch.',
+          text: 'One.\n\n[!note] Two. [!opinion] Three.\n\n[!opinion]\n\nFour.',
+        }),
+      ])
+    );
+    expect(entry.pitch).toBe('A pitch.');
+    expect(entry.text.split(/\n\s*\n/)).toEqual(['One.', '[!note] Two. Three.', 'Four.']);
+  });
+
   it('drops unknown and repeated papers, and moves an unread one out of the themes', () => {
     const briefing = tidy(
       [paper(A), paper('2699.99999'), paper(A), paper(C, { pitch: 'Known.' })],
@@ -530,6 +544,25 @@ describe('openWriter', () => {
     expect(fixes[0]).toContain(`- ${A}, \`text\`: it has 3600 words, and the limit is 400`);
     expect(fixes[0]).toContain(`- ${B}, \`text\`: it has 290 words, and the limit is 260`);
     expect(fixes[0]).toMatch(/- the whole page: it is \d+ words too long/);
+    expect(gaps).toEqual([]);
+  });
+
+  it('takes a judgment that is marked as an opinion as corrected', async () => {
+    const more = 'It wins. The baseline is weak. Do not trust it.';
+    const { ask, gaps } = await finish(tidy([paper(A, { more })]), {
+      fact_check: once({ ...fault, field: 'more', quote: 'Do not trust it.' }),
+      changes: {
+        changes: [
+          {
+            where: A,
+            field: 'more',
+            value: 'It wins.\n\n[!opinion] The baseline is weak. Do not trust it.',
+          },
+          { where: A, field: 'pitch', value: '[!opinion] A pitch.' },
+        ],
+      },
+    });
+    expect(asked(ask, 'changes')).toHaveLength(1);
     expect(gaps).toEqual([]);
   });
 

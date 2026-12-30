@@ -58,9 +58,11 @@ This is the `text` of a full entry on a paper about models that learn from examp
 >
 > This paper asks whether that's worth the trouble, and mostly it isn't. There seems to be a lot to gain: if you could try 16 sets of rows and keep whichever worked best for each query, the predictions would improve a lot. But you'd need the answers to do that, and part of the gain is luck, because one of 16 noisy guesses will usually land close.
 >
-> Without the answers, a trained selector recovers only 8 to 15% of that gap, and simply averaging the 16 predictions does about as well. So average first, and only add a selector if it beats that on your data. A cleverer selector could still exist, since this only tests the ones the author tried.
+> Without the answers, a trained selector recovers only 8 to 15% of that gap, and simply averaging the 16 predictions does about as well.
+>
+> [!opinion] So average first, and only add a selector if it beats that on your data. A cleverer selector could still exist, since this only tests the ones the author tried.
 
-It opens with a situation that the reader has been in, and each sentence follows from the one before. It explains why the obvious idea looks good before it says why it fails. One result carries the entry, and the number of data sets, the models and the other scores are left to the notes. The limit is an ordinary sentence at the end.
+It opens with a situation that the reader has been in, and each sentence follows from the one before. It explains why the obvious idea looks good before it says why it fails. One result carries the entry, and the number of data sets, the models and the other scores are left to the notes. The limit is an ordinary sentence at the end. The last paragraph is the writer's advice and not the paper's, so it carries the mark of an opinion.
 
 Read it again before you write the first entry, and write every entry as you would tell a colleague about the paper. Its subject and its phrases are not a form to fill in, so another paper can need another order.
 
@@ -76,11 +78,20 @@ Read it again before you write the first entry, and write every entry as you wou
 - **Mark what is yours.** When you calculate or test something yourself, say so once, where it appears.
 - **Papers that share a method or disagree should say so.** Link one to the other with `[words](2612.00002)`.
 
+### Side notes and opinions
+
+Two kinds of paragraphs get a mark at their start, and the page then sets them apart. Each mark goes on one paragraph of `text` or `more`.
+
+- **`[!opinion]`** opens a paragraph with your own judgment: which result you would trust, what a comparison leaves out, whether the credit is deserved, what you would do. Say what it rests on, so that the reader can disagree. "Don't read much into the supervised model in that figure. It does worse than every single survey, so it's an easy opponent" is one. Most full entries have one such paragraph and none has more than two, because a reader wants to know what the paper says first.
+- **`[!note]`** opens a side note: something useful that the argument doesn't need, such as a link to an earlier paper. One to three sentences. Put it before the paragraph that it belongs to, because a wide page shows it in the margin beside that paragraph.
+
+What the authors found or concede is no opinion, and it stays unmarked. Don't mix the two in one paragraph: give the paper's result first, and start a new paragraph for what you make of it. A calculation of your own is a fact that you state as yours, and what you conclude from it is an opinion.
+
 ## Earlier papers
 
 The reader's memory holds what earlier briefings explained. Before writing, read the notes on the earlier papers closest to each paper in the themes. Mention an earlier paper when the new one changes what the reader learned from it: it removes an assumption, contradicts a result, explains a mechanism, or supplies what a method was missing.
 
-- Say what changes, in one or two sentences inside `text`, or inside `more` in a brief entry, and give the date: "On December 3 you read a distance estimator that assumes a known extinction law. This survey measures the law along the same sight lines."
+- Say what changes, in one or two sentences inside `text`, or inside `more` in a brief entry, and give the date. Mark it as a side note with `[!note]` when the entry reads well without it: "On December 3 you read a distance estimator that assumes a known extinction law. This survey measures the law along the same sight lines."
 - Check both sides in the papers' own text. From notes marked as unchecked, say what the paper is about, and take no number or result unless you have opened the paper again.
 - Say when the link is your own inference and neither paper makes it.
 - A shared topic is no reason for a mention. Most papers will have no link, and a page without any is normal.

@@ -380,3 +380,26 @@ def test_a_field_of_another_kind_and_a_wrong_setting_are_named(day):
     ap.save_json(args.memory / "config.json", {**say_nothing, "pageMinutes": "20"})
     with pytest.raises(ap.ApartureError, match="pageMinutes"):
         ap.check(args)
+
+
+
+def test_marks_open_a_paragraph_of_text_or_more(day):
+    _, briefing = day
+    paper = one(briefing)
+    assert ap.misplaced_marks({**briefing, "themes": [{"title": "", "intro": "", "papers": [{**paper, "text": "A.\n\n[!note] B."}]}]}) == []
+    bad = {**paper, "pitch": "[!opinion] A.", "text": "B. [!note] C."}
+    problems = ap.misplaced_marks({**briefing, "themes": [{"title": "", "intro": "", "papers": [bad]}]})
+    assert ["`pitch`" in problems[0], "open a paragraph" in problems[1], len(problems)] == [True, True, 2]
+    assert "[!" not in ap.fill_template(EMPTY_PAGE, {"text": "[!note] B."}, "")
+
+
+def test_marking_an_opinion_settles_a_remark_on_any_of_its_sentences(day):
+    old = "Res. First judged. Second judged."
+    for words in ("First judged.", "Second judged.", "First judged. Second judged."):
+        case = review.Review.__new__(review.Review)
+        for new, stands in ((old, True), ("Res.\n\n[!opinion] First judged. Second judged.", False)):
+            case.now = {("1", "text"): new}
+            assert case._stands(("1", "text"), words, old) is stands
+
+
+EMPTY_PAGE = "/* APARTURE-DATA-START *//* APARTURE-DATA-END */<!-- APARTURE-VISUALS-START --><!-- APARTURE-VISUALS-END -->"

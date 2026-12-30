@@ -141,6 +141,12 @@ def sentences(text):
     return [part for p in paragraphs for part in re.split(r"(?<=[.!?]) (?=\S)", " ".join(p.split())) if part]
 
 
+def mark_over(text, words):
+    """The mark of the paragraph that holds `words`, such as `[!opinion]`, or an empty text."""
+    holder = next((part for part in re.split(r"\n\s*\n", text) if words in one_line(part)), "")
+    return "".join(re.findall(r"^\s*(\[!\w+\])", holder))
+
+
 def shared_words(one, other):
     """How many words two texts share."""
     return len(set(re.findall(r"\w+", one.casefold())) & set(re.findall(r"\w+", other.casefold())))
@@ -274,12 +280,17 @@ class Review:
         return [text for spot, text in self.now.items() if self._key(*spot, "") == kind]
 
     def _stands(self, spot, words, old):
-        """Whether the sentence that holds `words` is still there as a whole. A qualifier added to it is a change."""
+        """Whether the sentence that holds `words` is still there as a whole, and as the same kind of paragraph.
+
+        A qualifier added to it is a change, and so is the mark of an opinion over it.
+        """
         hits = [one_line(sentence) for sentence in sentences(old) if words in one_line(sentence)]
         texts = self._texts_like(*spot)
         if hits:
+            texts = [text for text in texts if mark_over(text, words) == mark_over(old, words)]
             return any(hit == one_line(sentence) for text in texts for sentence in sentences(text) for hit in hits)
-        return any(words in one_line(text) for text in texts)  # The words run over several sentences.
+        # The words run over several sentences.
+        return any(words in one_line(text) and mark_over(text, words) == mark_over(old, words) for text in texts)
 
     def _is_open(self, where, said, texts):
         """Whether the sentence of a remark is in the briefing as it was.

@@ -233,9 +233,7 @@ describe('aparture brief', () => {
       .window;
     expect(document.querySelector('h1').textContent).toBe('Streams are wider');
     expect(document.querySelectorAll('article')).toHaveLength(2);
-    expect(document.querySelector('.status').textContent).toContain(
-      '2 papers explained from 5 screened'
-    );
+    expect(document.querySelector('.facts').textContent).toContain('2 papers explained from 5');
     const about = document.querySelector('.gaps').textContent;
     expect(about).toContain('A gap of the first half.');
     expect(about).toContain(`arXiv has no readable text of ${idOf(3)}.`);

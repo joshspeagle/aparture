@@ -90,7 +90,7 @@ Several coding agents can use a model on your own computer. Ollama describes the
 
 You can also react with the buttons on the page:
 
-<Shot name="briefing-reactions" href="/example-briefing.html" alt="Papers 6 to 8 of the example briefing, each with the buttons Star, Skip, Read it in full, and Note. Paper 6 has a star. Paper 7 is skipped with the reason Not my topic. A bar at the bottom says 2 reactions and has the button Copy for the chat." :width="900" :height="810">
+<Shot name="briefing-reactions" href="/example-briefing.html" alt="Papers 6 and 7 of the example briefing, each with the buttons Star, Skip, Read it in full, and Note. Paper 6 has a star. Paper 7 is skipped with the reason Not my topic. The bar at the bottom has the button Copy 2." :width="900" :height="810">
 
 Two reactions on the example page. <span class="ui-action">Copy for the chat</span> copies them as text, which you paste into the chat.
 

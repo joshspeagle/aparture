@@ -216,7 +216,7 @@ describe('the page of a saved run', () => {
     expect(textOf('h1')).toEqual(['A title']);
     expect(textOf('article h3')).toEqual(['1. A title']);
     expect(textOf('article .by')[0]).toMatch(/A\. Author et al\..*in part/);
-    expect(textOf('article .score summary')[0]).toContain('Fit 8.0, strength 6.0');
+    expect(textOf('article .score summary')[0]).toMatch(/Fit\s+8\.0.*Strength\s+6\.0/);
     // The profile can have changed since, so an old run does not show it.
     expect(document.querySelector('#profile')).toBeNull();
     expect(document.querySelector('figure a').href).toBe(`https://arxiv.org/html/${A}#S1.F1`);

@@ -106,6 +106,7 @@ def podcast_rules(folder):
 def plain(text):
     """A text of the page without its figures and its links between papers."""
     text = PAPER_LINK.sub(r"\1", FIGURE.sub("", text or ""))
+    text = re.sub(r"\[!note\]\s*", "", re.sub(r"\[!opinion\]\s*", "The briefing's opinion: ", text))
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 

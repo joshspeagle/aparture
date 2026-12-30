@@ -1363,6 +1363,23 @@ def edited(before, edit):
     return f"{before.rstrip()}\n\n{edit['replace']}\n"
 
 
+MARK = re.compile(r"\[!(?:note|opinion)\]\s*")  # Opens a side note or an opinion.
+
+
+def misplaced_marks(briefing):
+    """The marks of side notes and opinions that the page would show as they stand."""
+    problems = []
+    for (where, field), text in review.texts_of(briefing).items():
+        paragraphs = re.split(r"\n\s*\n", text)
+        if field not in ("text", "more") and MARK.search(text):
+            problems.append(f"{where}, `{field}`: only `text` and `more` can hold [!note] or [!opinion]")
+        elif any(MARK.fullmatch(part.strip()) for part in paragraphs):
+            problems.append(f"{where}, `{field}`: [!note] or [!opinion] needs its words in the same paragraph")
+        elif any(found.start() for part in paragraphs for found in MARK.finditer(part.lstrip())):
+            problems.append(f"{where}, `{field}`: [!note] or [!opinion] has to open a paragraph")
+    return problems
+
+
 def figure_marks(text):
     """The names in [[...]], first those the page draws, then the misplaced ones.
 
@@ -1496,7 +1513,7 @@ def check_briefing(briefing, papers, notes, sources, visuals_html, settings):
             edited((settings["folder"] / edit["file"]).read_text(encoding="utf-8-sig"), edit)
         except ApartureError as error:
             problems.append(f"edit: {error} Remove the edit once it is answered.")
-    problems += check_figures(briefing, notes, visuals_html)
+    problems += check_figures(briefing, notes, visuals_html) + misplaced_marks(briefing)
     return problems, checks
 
 
@@ -1569,6 +1586,8 @@ def with_figure(client, paper, record, figures):
 def fill_template(template, data, visuals_html):
     """Puts the briefing and its visuals into the page."""
     encoded = json.dumps(data, ensure_ascii=False, allow_nan=False).replace("<", "\\u003c")
+    if "[!(note|opinion)" not in template:  # The reader's own page, from before these marks.
+        encoded = MARK.sub("", encoded)
     encoded = encoded.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     for name, content in (("DATA", encoded), ("VISUALS", visuals_html)):
         opening, closing = ("/* ", " */") if name == "DATA" else ("<!-- ", " -->")

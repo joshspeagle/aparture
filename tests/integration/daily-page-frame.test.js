@@ -196,7 +196,12 @@ async function readPage() {
     read: 'full',
     notes: 'Notes.',
   });
-  const papers = [{ ...paper('2612.00001'), fit: 8, strength: 6 }, paper('2612.00002')];
+  const marked =
+    'Text.\n\n[!note] [An earlier one](2611.00001) says so.\n\n[!opinion] A weak test.';
+  const papers = [
+    { ...paper('2612.00001'), text: marked, fit: 8, strength: 6 },
+    paper('2612.00002'),
+  ];
   const lede = 'What the day shows.\n\nRead [the second](2612.00002) first, because it is short.';
   const all = [['2612.00001', 'Title', 8, 6, 'Reason', 'One data set']];
   const data = {
@@ -251,6 +256,30 @@ it('ends the opening with a link to the paper to read first', async () => {
   expect(find('.lede a').getAttribute('href')).toBe('#p-2612.00002');
 });
 
+it('gives every paper in brief, where a skip asks for its reason', async () => {
+  const { find, press, window } = await readPage();
+  const rows = [...window.document.querySelectorAll('.glance li')];
+  expect(rows.map((row) => row.querySelector('p').textContent)).toEqual(['Pitch.', 'Pitch.']);
+  expect(rows.map((row) => Boolean(row.querySelector('.first')))).toEqual([false, true]);
+  await press('.glance [data-id="2612.00001"] [data-act="skip"]');
+  expect(find('.glance [data-id="2612.00001"] .why').hidden).toBe(false);
+  await press('.glance [data-why="Too incremental"]');
+  expect(find('article [data-act="skip"]').getAttribute('aria-pressed')).toBe('true');
+  expect(find('#ap-text').value).toContain('skip 1 (2612.00001): Too incremental');
+  // The place for the reasons closes when the other one opens.
+  await press('article [data-act="skip"]');
+  await press('article [data-act="skip"]');
+  expect(find('.glance [data-id="2612.00001"] .why').hidden).toBe(true);
+  expect(find('article .why').hidden).toBe(false);
+});
+
+it('sets an opinion and a side note apart from the summary', async () => {
+  const { find } = await readPage();
+  expect(find('article .opinion').textContent).toBe('OpinionA weak test.');
+  expect(find('article .aside a').textContent).toBe('An earlier one');
+  expect(find('article .text').textContent).not.toContain('[!');
+});
+
 it('says why a paper has its grades', async () => {
   const { find } = await readPage();
   expect(find('article .score').open).toBe(false);
@@ -263,7 +292,7 @@ it('says why a paper has its grades', async () => {
 it('shows the profile, and sends what should change in it', async () => {
   const { find, press, window } = await readPage();
   expect(find('#profile details').open).toBe(false);
-  await press('.status a[href="#profile"]');
+  await press('.facts a[href="#profile"]');
   expect(find('#profile details').open).toBe(true);
   expect(find('#profile').textContent).toContain('My topics.');
   // People write it by hand, with no empty line before a list.

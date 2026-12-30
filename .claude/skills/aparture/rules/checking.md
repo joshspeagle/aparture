@@ -23,7 +23,7 @@ For each paper in a theme, write one sentence each, in your own words:
 - **Result:** what they found
 - **Limit:** where it stops working, or what it does not show
 
-Take everything from the page, and add nothing that you know from elsewhere. Leave a field empty when the page does not tell enough to write its sentence. In `lost`, quote each sentence that you could not follow, exactly as it stands, with a few words on why. Quote two sentences of the page that contradict each other there too.
+Take everything from the page, and add nothing that you know from elsewhere. Leave a field empty when the page does not tell enough to write its sentence. A paragraph that starts with `[!note]` stands beside the text on the page, and one that starts with `[!opinion]` is the writer's own judgment. In `lost`, quote each sentence that you could not follow, exactly as it stands, with a few words on why. Quote two sentences of the page that contradict each other there too.
 
 Then say how it reads. In `lost`, also quote each sentence that you had to read twice, and the first sentence of each paragraph that sets facts beside each other without saying how one leads to the next. Say what made it hard, such as "four numbers for three models" or "no link to the sentence before". Most papers have an empty list, because a term that the page explains, or a detail that you would look up, is no reason to be lost.
 
@@ -39,5 +39,7 @@ Compare every sentence of the briefing with the notes and the abstract of its pa
 - a statement about an earlier paper that its notes do not support
 
 Screen each `for_reader` as well, which the page shows as "For your work". Report it with "take it out" unless it names one piece of the reader's own work (a paper, a package, a project, or a paper that they starred) and says what this paper changes for it. Also report one that would suit anyone with the same interests, or that tells the reader to run, test, check, try or read something.
+
+A paragraph that starts with `[!opinion]` holds the writer's judgment. Check the facts in it, and leave the judgment alone. Outside such a paragraph, report a judgment that is told as if it were the paper's.
 
 Numbers that are rounded are correct. So is a judgment that the text marks as the writer's own. Leave style alone. For every other error, say in one sentence what the source says instead.

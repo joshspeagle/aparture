@@ -8,7 +8,7 @@ A briefing is one page about the papers of one run. In the app, open it from the
 
 ## The page
 
-<Shot name="briefing-parts" href="/example-briefing.html" alt="An example briefing from its opening to the introduction of the first theme, with numbered marks for the opening, the line about this run, the contents, and the first theme." :width="900" :height="1470" :pins="[[7.5, 7.0], [7.5, 47.8], [7.5, 54.6], [7.5, 81.6]]">
+<Shot name="briefing-parts" href="/example-briefing.html" alt="An example briefing from its opening to the overview, with numbered marks for the opening, the line about this run, and the overview, which gives each paper in one sentence with its grades and the buttons Star and Skip." :width="900" :height="1470" :pins="[[7.5, 7.0], [7.5, 49.4], [7.5, 58.6]]">
 
 The upper part of the example briefing. [Open the whole page](/aparture/example-briefing.html){target="_self"} to try its buttons. The papers are invented, as the line at mark 2 says, and the links to arXiv lead nowhere.
 
@@ -16,7 +16,7 @@ The upper part of the example briefing. [Open the whole page](/aparture/example-
 
 1. **Opening:** The headline is the day's most useful finding. The text covers the other themes and ends with the one paper to read.
 2. **About this run:** This line says what was missed or failed, such as a paper whose text could not be read. It is left out when there is nothing to say.
-3. **Contents:** This list shows the explained papers by theme, with their two grades. On a wide screen it stays beside the text, marks where you are, and shows what you starred or skipped. On a phone, the bar at the bottom opens it from anywhere.
+3. **In brief:** This overview gives every explained paper in one sentence, with its two grades, and you can star or skip a paper right there. Each theme has a color that it keeps through the page. On a wide screen, a list of contents also stays beside the text, marks where you are, and shows what you starred or skipped. On a phone, the bar at the bottom opens that list from anywhere.
 4. **Themes:** Each theme introduces a problem and then explains the papers that address it.
 
 The page ends with these parts:
@@ -31,14 +31,16 @@ A run without a matching paper gives a short page that says so.
 
 ## The entry of a paper
 
-Every paper in a theme was read from its text. A very long paper can be read in part, and its entry says so. The entry says what the paper contributes, and then explains the problem, the idea, the result, and the limit. Links at the end lead to the abstract, the PDF, arXiv's web version, and alphaXiv (a site where readers discuss arXiv papers). An entry can also have these parts:
+Every paper in a theme was read from its text. A very long paper can be read in part, and its entry says so. The entry says what the paper contributes, and then explains the problem, the idea, the result, and the limit. Links at the end lead to the abstract, the PDF, arXiv's web version, and alphaXiv (a site where readers discuss arXiv papers). Star, Skip and the two grades stand with the summary at its top. An entry can also have these parts:
 
+- **Opinion:** a paragraph with the writer's own judgment, set apart from what the paper says.
+- **Side note:** something beside the argument, such as an earlier paper. On a wide screen it stands in the margin.
 - **For your work:** what the paper changes for one named piece of your own work, such as a package or a paper. Most entries don't have it.
 - **A line below it:** the earlier reaction that brought the paper in.
 - **How it works:** the mechanism, for a reader who wants it.
 - **Full notes:** the notes that a model wrote while it read the paper, with quotes copied from it.
 
-<Shot name="briefing-paper" href="/example-briefing.html" alt="The end of an entry. A figure with a slider shows how a detection limit shifts the mean of the detected galaxies. Two paragraphs give the result and the limit. A line about an earlier star, the closed full notes, four links, and four buttons follow." :width="900" :height="1000">
+<Shot name="briefing-paper" href="/example-briefing.html" alt="The end of an entry. A figure with a slider shows how a detection limit shifts the mean of the detected galaxies. Two paragraphs give the result and the limit. A line about an earlier star, four links, and the closed full notes follow." :width="900" :height="1000">
 
 The second half of the entry of paper 1. The skill drew this figure for the page, and its slider moves the detection limit.
 
