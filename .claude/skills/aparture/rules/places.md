@@ -45,9 +45,19 @@ Some cloud products have one, such as the files of a project. A copy of the memo
 2. **When there is one:** Use it as `MEMORY`, and never replace it with the skill's. If `place` opened the skill's own copy, `join` that copy to this folder, and set `keptAt` as in step 1. If `place` opened this folder and says that the skill's copy holds something that it lacks, `join` that copy too. When the profile, the rules or the settings of the two differ, `join` says so. Ask the reader which to keep. An unattended run goes on with those of the folder, and names the difference in its message.
 3. **After every saved run and every closeout:** Pack the skill from that folder, so that the reader can save it when they are back.
 
+## A store for runs that wait to be saved
+
+An unattended run hands over a packed skill, and the reader may not save it that day. When the product has no folder that lasts, it can still have a private place where a session can write files and read them back, such as the files of a private artifact. The store holds copies, and the skill works without it. Without a store, the runs that the reader did not save are lost. For a connected drive, follow "With a connected drive" below.
+
+1. **Choose it once:** The place has to be private to the reader, and has to return a file unchanged. Test that with the largest `papers.jsonl`, and compare the two files. Ask the reader before the first use, because their profile and reactions are private.
+2. **Before a run:** Note which runs `MEMORY` holds. Copy these files of the store into a new folder, `STORE`, in the layout of the memory folder: `config.json`, `profile.md`, `learned.md`, `feedback.jsonl`, `profile-history/`, the runs that `MEMORY` lacks, and the notes that it lacks or has in another version. Run `join MEMORY STORE`.
+3. **When `join` says that a file differs:** Go on with the one of the skill, with one exception. The store's `profile.md` or `learned.md` is the newer one when its `feedback.jsonl` has an accepted change that the skill's did not have before the `join`, and the skill has none that the store lacks. An accepted change is a line `proposal-applied`, or a `proposal-decision` with `"proposal": "chat"` and `"decision": "accept"`. Then put the skill's file into `profile-history/`, as `FORMAT.md` says, and take the store's. A change of the settings leaves no such line, so ask about `config.json`. Name every difference in the message, and run `check MEMORY`.
+4. **After `closeout`:** Put the files into the store that `closeout` lists for the run, with `run.json` last. Add `feedback.jsonl` and `profile-history/` as they are now, and `config.json`, `profile.md` and `learned.md` unless a difference still waits for the reader. Replace a file only if the store still has the version that you copied.
+5. **When the store grows:** Remove a run once the installed skill holds it. Go by what you noted in step 2, because `join` adds the store's runs to `MEMORY`.
+
 ## Unattended runs
 
-Use a folder that lasts between sessions, as above. After `closeout`, pack the skill and attach the file to the message if you can. A day without new papers changes nothing, so there is nothing to pack.
+Use a folder that lasts between sessions, or a store as above. After `closeout`, pack the skill and attach the file to the message if you can. A day without new papers changes nothing, so there is nothing to pack.
 
 If this session can neither reach such a folder nor hand over a file, say in the message that the run is not in the memory. The next run then covers the same papers again.
 
