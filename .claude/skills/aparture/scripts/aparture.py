@@ -1134,7 +1134,9 @@ SHORT_SCALES = {"k": 3, "M": 6, "B": 9}
 # and TeX subscripts or multi-letter units ("50M_\odot", "50Mpc").
 SHORT_SCALE_VALUE = re.compile(r"(?<![\w.,])(\d+(?:,\d{3})*(?:\.\d+)?)([kMB])(?![^\W\d_]|_|\\)")
 SMALL_NUMBERS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
-SMALL_NUMBERS += ["eleven", "twelve"]
+SMALL_NUMBERS += ["eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen"]
+SMALL_NUMBERS += ["seventeen", "eighteen", "nineteen", "twenty"]
+TENS = {"twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"}
 # A single digit counts as a result when one of these follows it.
 UNITS = {"%", "percent", "times", "×", "σ", "sigma", "point", "points", "solar", "dex", "mag", "mas", "km"}
 UNITS |= {"pc", "kpc", "Mpc", "yr", "Myr", "Gyr", "year", "years", "day", "days", "hours", "K", "GB"}
@@ -1194,6 +1196,28 @@ def numbers_in(text):
     return found
 
 
+def number_word(words, i):
+    """The number word at `i`, or None. In "one hundred and twenty" and "twenty five", no word counts alone."""
+    word, after = words[i].lower(), after_word(words, i)
+    if word not in SMALL_NUMBERS:
+        return None
+    number = SMALL_NUMBERS.index(word) + 1
+    before = [w.lower() for w in words[max(0, i - 2) : i]]
+    if before[-1:] == ["and"]:
+        before = [w for w in before[:-1] if w not in TENS]
+    is_digit = after in SMALL_NUMBERS[:9]
+    if after == "hundred" or (word in TENS and is_digit) or {*before[-1:]} & {"hundred", *SCALES}:
+        return None
+    if before and before[-1] in TENS and number < 10:
+        return None
+    return Decimal(number)
+
+
+def after_word(words, i):
+    """The word behind the one at `i`, in small letters."""
+    return words[i + 1].lower() if i + 1 < len(words) else ""
+
+
 def source_numbers(*texts):
     """Every number that a source states, in each way a briefing could tell it.
 
@@ -1208,8 +1232,8 @@ def source_numbers(*texts):
         words = tokens(text)
         for i, word in enumerate(words):
             digits = word.lstrip("-").replace(",", "")
-            if word.lower() in SMALL_NUMBERS:
-                found.add(Decimal(SMALL_NUMBERS.index(word.lower()) + 1))
+            if small := number_word(words, i):
+                found |= {small.scaleb(SCALES.get(after_word(words, i), 0)), measured(small, words, i)} - {None}
             if not re.fullmatch(r"\d+(\.\d+)?", digits):
                 continue
             number, after = Decimal(digits), words[i + 1 : i + 5]

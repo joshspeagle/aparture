@@ -22,7 +22,7 @@ console.log(JSON.stringify({
 """
 PIECES = [
     "8,192", "8,000", "1.2 million", "1.2M", "$1.2\\times10^{6}$", "3 × 10⁻³", "0.873", "87.3%", "-0.5",
-    "eleven", "11", "5 times", "5 papers", "On 14 May 2026", "2026-05-14", "in 2026", "10 000", "12 345 678", "$65\\,536$",
+    "eleven", "11", "twenty", "20", "hundred", "and", "thousand", "forty", "5 times", "5 papers", "On 14 May 2026", "2026-05-14", "in 2026", "10 000", "12 345 678", "$65\\,536$",
     "$\\alpha = 0.05$", "\\Lambda", "\\lambda_1", "\\varepsilon", "σ", "3 σ", "Schr\u00f6dinger", "e\u0301tude",
     "state-of-the-art", "state-of-\nthe-art", "(2-3)", "x-1", "x_2", "a — b", "a\u2013b", "“quoted”", "it’s",
     "ﬁt", "½", "x²", "m s⁻¹", "[[v-1]]", "[a](2612.00001)", "~5 kpc", "\u223c 5", "≤ 7", "\\leq 7", "K", "70 K",
@@ -70,9 +70,22 @@ def test_the_app_and_the_skill_judge_quotes_and_numbers_alike():
         ("It takes $12\\,{\\rm ms}$.", "12 ms", True),
         ("The pair $(3\\,4000)$", "34,000", False),
         ("Up to $10^3\\,100$ times", "3,100", False),
+        ("We fit twenty Kepler transits.", "20 transits", True),
+        ("We fit twenty-five transits.", "20 transits", False),
+        ("We fit twenty five transits.", "20 transits", False),
+        ("We fit forty five transits.", "It has 5 kpc", False),
+        ("We fit twenty thousand stars.", "20 stars", False),
+        ("We fit twenty thousand stars.", "20,000 stars", True),
+        ("We fit fifteen hundred stars.", "15 stars", False),
+        ("We fit one hundred and twenty stars.", "20 stars", False),
+        ("We fit twelve and twenty stars.", "20 stars", True),
+        ("It formed ten billion years ago.", "10 Gyr", True),
+        ("It formed ten billion years ago.", "10 Myr", False),
+        ("It is ten thousand years old.", "10 kyr", True),
+        ("They lie five million parsecs away.", "5 Mpc", True),
     ],
 )
-def test_a_thin_space_can_stand_between_thousands(source, told, ok):
+def test_thin_spaces_and_number_words_are_read(source, told, ok):
     assert (ap.unsourced(told, ap.source_numbers(source), "x") == []) is ok
     assert (not app_checks([], [[source, told]])["unsourced"][0]) is ok
 
