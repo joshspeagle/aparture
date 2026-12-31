@@ -932,6 +932,16 @@ def _paper_id(notes: pathlib.Path) -> str:
     return notes.stem.replace("_", "/", 1)
 
 
+def _without_model(reading: str) -> str:
+    """Return a reading without the name of its model, for comparing two copies of it."""
+    head = reading.split("\n")
+    for index, line in enumerate(head[:5]):
+        if line.startswith("arXiv:"):
+            head[index] = re.sub(r", model .+?\.(?=\s+[A-Z]|$)", ".", line, count=1)
+            break
+    return "\n".join(head).strip()
+
+
 def _join_readings(
     folder: pathlib.Path, found: list[Reading], run_id: str, new_id: str, lines: list[str]
 ) -> int:
@@ -957,7 +967,10 @@ def _join_readings(
             continue
         if reading in map(str.strip, mine):
             continue
-        if any(is_from(r, new_id) for r in mine):
+        same_run = [r for r in mine if is_from(r, new_id)]
+        if any(_without_model(r) == _without_model(reading) for r in same_run):
+            continue
+        if same_run:
             lines.append(f"{path} has other notes of run {new_id}, and yours were kept.")
             continue
         add_reading(folder, _paper_id(path), f"# {reading}", new_id)
