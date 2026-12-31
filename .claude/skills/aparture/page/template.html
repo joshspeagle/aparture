@@ -28,7 +28,7 @@ footer: arXiv asks products that use its data to show that text.
 <style>
 /* Colors. The ones before --h1 are the same as in styles/tokens.css of the web app. --c1, --c2 and --c3 are for data,
    in this order. They stay distinct for color-blind readers in both themes. Text uses --ink
-   and --mute. --field outlines boxes and buttons. --fill is a ground for white text.
+   and --mute, and a figure's label in --c1, --c2 or --c3 is drawn in the shade of it for words. --field outlines boxes and buttons. --fill is a ground for white text.
    Each theme has a color of its own, --h1 to --h5 as a ground for white text and --h1i to --h5i for words. */
 :root {
   color-scheme: light;
@@ -241,6 +241,9 @@ summary::-webkit-details-marker { display: none; }
 .viz svg, .viz img, .viz canvas { display: block; max-width: 100%; }
 .viz img { max-height: 520px; background: #fff; padding: 8px; }
 .viz svg text { font-family: var(--sans); fill: var(--ink); }
+.viz svg text[fill='var(--c1)'] { fill: var(--h1i); }
+.viz svg text[fill='var(--c2)'] { fill: var(--h2i); }
+.viz svg text[fill='var(--c3)'] { fill: var(--h3i); }
 .viz svg .mute, .viz .mute { fill: var(--mute); color: var(--mute); }
 .viz input[type=range] { width: 100%; height: 44px; accent-color: var(--accent); }
 .cap { margin-top: 10px; font: 0.90625rem/1.5 var(--sans); color: var(--mute); }

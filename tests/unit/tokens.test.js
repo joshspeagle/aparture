@@ -166,6 +166,16 @@ describe('the page of a briefing', () => {
     expect(Number(tokenOf('text-field'))).toBeGreaterThanOrEqual(16);
   });
 
+  // The colors for data are too pale for words, so a label gets the readable shade of its line.
+  it.each([1, 2, 3])('draws a label in color %i of a figure in its shade for words', (n) => {
+    expect(page).toContain(`.viz svg text[fill='var(--c${n})'] { fill: var(--h${n}i); }`);
+    for (const colors of [light, dark]) {
+      for (const ground of [colors.bg, colors.surface]) {
+        expect(contrast(colors[`h${n}i`], ground)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
   it.each(Object.entries({ light, dark }))('keeps its contrast in the %s theme', (_, colors) => {
     const white = parse('#ffffff');
     for (const ground of [colors.bg, colors.surface]) {
