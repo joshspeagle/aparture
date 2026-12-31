@@ -25,6 +25,7 @@ minutes: 30
 - **`source`:** `script` when the text was saved to a file, `browser` when you read it on a page. Code cannot check a quote from a browser, so find it on the page again after you write it down.
 - **`minutes`:** how long a careful reading of the main text would take.
 - **`html: no`:** add this line when a paper that you read in a browser has no HTML version, so that the page leaves out the link.
+- **`model: NAME`:** add this line when another model read this paper than the one that you give to `save`. The memory then names that model beside the notes.
 
 `build` looks for the quotes in the saved text. It stops when a paper's entry has a number that is in neither its notes, its text nor its abstract. The headline, the opening, the themes and the captions may use all notes and the abstracts of the papers on the page.
 

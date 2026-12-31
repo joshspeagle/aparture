@@ -6,6 +6,7 @@ import sys
 import time
 import types
 from datetime import date, timedelta
+from pathlib import Path
 
 import pytest
 from test_aparture import (
@@ -105,6 +106,19 @@ def test_a_run_can_be_saved_again_after_another_full_read(tmp_path):
         "2612.00003",
     ]
     assert (args.memory / "notes/2612.00001.md").read_text().count("72.7 for 78") == 1
+
+
+def test_save_names_the_model_that_read_a_paper(tmp_path):
+    """A second model can read a paper that the first one declined."""
+    args, _ = make_run(tmp_path)
+    notes = args.run / "notes/2612.00002.md"
+    notes.write_text(notes.read_text().replace("read: abstract", "read: abstract\nmodel: second-model"))
+    ap.build(args)
+    args.model = "first-model"
+    ap.save(args)
+    first, second = ((Path(args.memory) / f"notes/2612.0000{k}.md").read_text() for k in (1, 2))
+    assert "model first-model. Read: full." in first
+    assert "model second-model. Read: abstract." in second and "\nmodel:" not in second
 
 
 def test_a_run_saved_again_replaces_its_own_reading(tmp_path):

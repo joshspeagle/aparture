@@ -1986,7 +1986,7 @@ def save(args):
         return "The numbers used in the briefing were checked against these notes."
 
     texts = {
-        i: f"# {day['papers'][i]['title']}\n\narXiv:{i}. Run {run_id}, model {args.model}. "
+        i: f"# {day['papers'][i]['title']}\n\narXiv:{i}. Run {run_id}, model {note.get('model', args.model)}. "
         f"Read: {note['read']}. {note_check(note)}"
         f"\n\n{note['text']}"
         for i, note in notes.items()
