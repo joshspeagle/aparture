@@ -39,3 +39,10 @@ def test_a_helper_finishes_one_paper_before_the_next_and_a_declined_pair_is_divi
     tell, declined = rules.split("## When a model declines a group")
     assert "to finish one piece before it opens the next: the grades of one file, or the notes on one paper" in tell
     assert "Give each of the other papers to a new helper of its own, once" in declined
+
+
+def test_unattended_runs_are_told_how_to_avoid_questions_about_permission():
+    rules = (ap.SKILL_DIR / "rules/places.md").read_text(encoding="utf-8")
+    section = rules.split("## Unattended runs")[1].split("\n## ")[0]
+    assert "Keep every script in a file, and start it with one short command" in section
+    assert "Make a trial run while the reader is present" in section

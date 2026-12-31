@@ -59,6 +59,12 @@ An unattended run hands over a packed skill, and the reader may not save it that
 
 Use a folder that lasts between sessions, or a store as above. After `closeout`, pack the skill and attach the file to the message if you can. A day without new papers changes nothing, so there is nothing to pack.
 
+Many products ask the user before some commands, and a run that waits for an answer stands still until somebody gives it. The product's permission settings decide which commands those are, so these habits make such questions rarer and cannot rule them out:
+
+- Keep every script in a file, and start it with one short command. Use no scripts inside a command, no loops that wait, and no long chains of commands.
+- Read, search and write files with the product's own tools for that.
+- Make a trial run while the reader is present. It shows which steps ask for permission, and the reader can then allow them where the product offers that.
+
 If this session can neither reach such a folder nor hand over a file, say in the message that the run is not in the memory. The next run then covers the same papers again.
 
 ## Updating the skill
