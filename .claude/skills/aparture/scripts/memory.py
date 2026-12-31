@@ -30,7 +30,7 @@ import tempfile
 import time
 import zipfile
 import zlib
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from typing import Any
 
 FORMAT = 1
@@ -1622,5 +1622,28 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def run_script(command: Callable[[], int | None]) -> None:
+    """Run a script's `main`, and end quietly when the output is closed early, as `head -1` does.
+
+    This is the form that Python's `signal` module documents under "Note on
+    SIGPIPE". The requests to arXiv turn a broken connection into a message of
+    their own, so this error is always about the output.
+    """
+    try:
+        try:
+            status: int | str | None = command()
+        except SystemExit as stop:
+            # A script that catches OSError ends with the error's text.
+            if isinstance(stop.__context__, BrokenPipeError):
+                raise stop.__context__ from None
+            status = stop.code
+        sys.stdout.flush()
+    except BrokenPipeError:
+        # Python writes the rest at its exit, so that has to go somewhere.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        status = 1
+    sys.exit(status)
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    run_script(main)

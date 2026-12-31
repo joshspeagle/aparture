@@ -479,6 +479,39 @@ def test_a_pdf_that_pdftotext_cannot_read_is_kept(tmp_path, monkeypatch, capsys)
     assert seen["command"][1:3] == ["-enc", "UTF-8"] and seen["kwargs"]["timeout"] == 60
 
 
+@pytest.mark.parametrize("unbuffered", ["", "1"])
+@pytest.mark.parametrize("command", ["shortlist", "check", "podcast"])
+def test_an_output_that_closes_early_leaves_no_traceback(tmp_path, command, unbuffered):
+    args, _ = make_run(tmp_path)
+    # Long enough to fail while it is printed. The others can also fail when Python writes the rest at its exit.
+    grades = [[f"2612.0000{k}", 8, 5, "r" * 50_000] for k in range(1, 5)]
+    ap.save_json(args.run / "grades/01.json", grades)
+    call = {
+        "shortlist": ["aparture.py", "shortlist", "--run", args.run],
+        "check": ["memory.py", "check", args.memory],
+        "podcast": ["podcast.py", "--help"],
+    }[command]
+    read, write = os.pipe()
+    os.close(read)
+    try:
+        script = [sys.executable, ap.SKILL_DIR / "scripts" / call[0], *call[1:]]
+        env = {**os.environ, "PYTHONUNBUFFERED": unbuffered}
+        done = subprocess.run(script, stdout=write, stderr=subprocess.PIPE, text=True, env=env)
+    finally:
+        os.close(write)
+    assert done.stderr == ""
+
+
+@pytest.mark.parametrize("result", [0, 2, None])
+def test_a_script_keeps_its_status_and_its_message(result):
+    with pytest.raises(SystemExit) as stop:
+        memory.run_script(lambda: result)
+    assert stop.value.code == result
+    with pytest.raises(SystemExit) as stop:
+        memory.run_script(lambda: sys.exit("A message"))
+    assert stop.value.code == "A message"
+
+
 def test_a_long_wait_that_arxiv_asks_for_ends_the_command(monkeypatch):
     slept = []
 
