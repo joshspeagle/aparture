@@ -1061,13 +1061,14 @@ def tokens(value):
         except KeyError:
             return TEX_SYMBOLS.get(name, match.group())
 
+    value = re.sub(r"(?<=\d)\\,(?=\d{3}(?!\d))", " ", value)  # 65\,536 in TeX is 65 536.
     value = re.sub("[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+", lambda m: "^" + m.group().translate(SUPERSCRIPTS), value)
     value = re.sub(r"\\([A-Za-z]+)", symbol, value)
     value = unicodedata.normalize("NFKC", value).translate(QUOTE_MARKS).replace("\u223c", "~")
     value = re.sub("[\u00ad${}]", "", value).replace("\u2014", " \u2014 ")
     value = re.sub("[\u2010-\u2013\u2212]", "-", value)
     value = re.sub(r"(?<=[^\W\d_])-\n?(?=[^\W\d_])", "", value)
-    value = re.sub(r"(?<![\w.,])\d{1,3}(?: \d{3})+(?!\d)", lambda m: m.group().replace(" ", ""), value)
+    value = re.sub(r"(?<![\w.,^])\d{1,3}(?: \d{3})+(?!\d)", lambda m: m.group().replace(" ", ""), value)
     return [re.sub(r"\s", "", token) for token in TOKEN.findall(value)]
 
 

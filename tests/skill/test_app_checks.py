@@ -22,7 +22,7 @@ console.log(JSON.stringify({
 """
 PIECES = [
     "8,192", "8,000", "1.2 million", "1.2M", "$1.2\\times10^{6}$", "3 × 10⁻³", "0.873", "87.3%", "-0.5",
-    "eleven", "11", "5 times", "5 papers", "On 14 May 2026", "2026-05-14", "in 2026", "10 000", "12 345 678",
+    "eleven", "11", "5 times", "5 papers", "On 14 May 2026", "2026-05-14", "in 2026", "10 000", "12 345 678", "$65\\,536$",
     "$\\alpha = 0.05$", "\\Lambda", "\\lambda_1", "\\varepsilon", "σ", "3 σ", "Schr\u00f6dinger", "e\u0301tude",
     "state-of-the-art", "state-of-\nthe-art", "(2-3)", "x-1", "x_2", "a — b", "a\u2013b", "“quoted”", "it’s",
     "ﬁt", "½", "x²", "m s⁻¹", "[[v-1]]", "[a](2612.00001)", "~5 kpc", "\u223c 5", "≤ 7", "\\leq 7", "K", "70 K",
@@ -59,6 +59,22 @@ def test_the_app_and_the_skill_judge_quotes_and_numbers_alike():
     for (source, told), mine in zip(pairs, app["unsourced"], strict=True):
         theirs = ap.unsourced(told, ap.source_numbers(source), "x")
         assert bool(mine) == bool(theirs), (source, told, mine, theirs)
+
+
+@pytest.mark.skipif(not ap.shutil.which("node"), reason="needs Node")
+@pytest.mark.parametrize(
+    ("source", "told", "ok"),
+    [
+        ("It stores $65\\,536$ values.", "65,536 values", True),
+        ("It has $2\\,345\\,678$ weights.", "about 2.3 million weights", True),
+        ("It takes $12\\,{\\rm ms}$.", "12 ms", True),
+        ("The pair $(3\\,4000)$", "34,000", False),
+        ("Up to $10^3\\,100$ times", "3,100", False),
+    ],
+)
+def test_a_thin_space_can_stand_between_thousands(source, told, ok):
+    assert (ap.unsourced(told, ap.source_numbers(source), "x") == []) is ok
+    assert (not app_checks([], [[source, told]])["unsourced"][0]) is ok
 
 
 def test_the_number_of_a_paper_needs_no_source():
