@@ -207,9 +207,9 @@ def load_day(run):
     Returns:
         A dict with from, through, categories, papers by number, `complete`
         (the categories that were read on every date), `again` (the run whose
-        papers these are, or None), and `pages`: the first and last date that
-        each file covers. The script reads all dates up to its last one, so its
-        files start at "".
+        papers these are, or None), `addedLater` (the count from `added_later`,
+        or None), and `pages`: the first and last date that each file covers. The
+        script reads all dates up to its last one, so its files start at "".
     """
     parts = [load_json(path) for path in sorted(Path(run, "papers").glob("*.json"))]
     if not parts:
@@ -237,6 +237,7 @@ def load_day(run):
         ],
         "papers": papers,
         "again": next((part["again"] for part in parts if part.get("again")), None),
+        "addedLater": next((part["addedLater"] for part in parts if part.get("addedLater")), None),
     }
 
 
@@ -652,17 +653,28 @@ def fetch(args):
     if not papers:
         print(f"No new papers since {covered}. There is nothing to screen.")
         return
-    dates = (
-        dates
-        or sorted({date.fromisoformat(p["announced"]) for p in papers if p.get("announced")})
-        or [covered]
-    )
-    write_run(args.run, papers, left_out, dates, settings)
-    print(f"{len(papers)} papers from {len(dates)} announcement(s), {dates[0]} to {dates[-1]}.")
+    added = added_later(papers, covered)
+    late = added["papers"] if added else 0
+    stamps = sorted({date.fromisoformat(p["announced"]) for p in papers})
+    write_run(args.run, papers, left_out, dates or stamps, settings, added=added)
+    # A holiday can bring held papers alone, whose dates are no announcement's.
+    shown = dates or [day for day in stamps if day > covered]
+    new = f"from {len(shown)} announcement(s), {shown[0]} to {shown[-1]}" if len(papers) > late else ""
+    if not added:
+        print(f"{len(papers)} papers {new}.")
+    else:
+        before = f"{late} announced by {added['date']} that the last run did not screen"
+        print(f"{len(papers)} papers: {f'{len(papers) - late} {new}, and ' if new else ''}{before}.")
     if left_out:
         print(f"{len(left_out)} changed records of older papers were left out. RUN/left-out.json lists them.")
     if capped:
         print(f"The gap is longer than {MAX_CATCH_UP_DAYS} days. Say in gaps what the briefing leaves out.")
+
+
+def added_later(papers, covered):
+    """How many papers carry a date that an earlier run covered, with the newest such date, or None."""
+    dates = [p["announced"] for p in papers if date.fromisoformat(p["announced"]) <= covered]
+    return {"date": max(dates), "papers": len(dates)} if dates else None
 
 
 def fetch_again(run, run_id, settings):
@@ -695,16 +707,18 @@ def fetch_again(run, run_id, settings):
         print(f"arXiv did not return {', '.join(missing[:10])}{' and others' if len(missing) > 10 else ''}. Say so in gaps.")
 
 
-def write_run(run, papers, left_out, dates, settings, again=None):
+def write_run(run, papers, left_out, dates, settings, again=None, added=None):
     """Writes the papers and the shuffled groups of abstracts.
 
     Under each abstract stand the closest earlier papers with the reader's
     reactions to them, so that whoever grades can use both. `again` names the
-    run whose papers these are, when they are read once more.
+    run whose papers these are, when they are read once more. `added` is what
+    `added_later` returned.
     """
     run = Path(run)
     (run / "run.json").unlink(missing_ok=True)  # New papers make a new run.
-    (run / "ungraded.json").unlink(missing_ok=True)
+    for left_over in ("ungraded.json", "shortlist.md"):
+        (run / left_over).unlink(missing_ok=True)
     papers = [{**paper, "own": True} if is_own(paper, settings["names"]) else paper for paper in papers]
     earlier = recall.Memory(remembered(settings["folder"], again))
 
@@ -721,6 +735,7 @@ def write_run(run, papers, left_out, dates, settings, again=None):
             "categories": settings["categories"],
             "papers": papers,
             **({"again": again} if again else {}),
+            **({"addedLater": added} if added else {}),
         },
     )
     save_json(run / "left-out.json", left_out)
@@ -825,7 +840,9 @@ def split(args):
 
 
 def shortlist(args):
-    """Print the highest-scoring graded candidates for ranking and full reads."""
+    """Print the highest-scoring graded candidates for ranking and full reads, and save the same text."""
+    file = Path(args.run, "shortlist.md")
+    file.unlink(missing_ok=True)  # So that grades with errors leave no older list.
     papers = load_day(args.run)["papers"]
     grades = load_grades(args.run, papers)
     ungraded = load_ungraded(args.run)
@@ -834,23 +851,28 @@ def shortlist(args):
     best = sorted(best, key=lambda i: grades[i][:2], reverse=True)[:SHORTLIST_SIZE]
     top = best[:SHORTLIST_ABSTRACTS]
     random.Random(len(papers)).shuffle(best)
-    print(
+    lines = [
         f"{len(grades)} of {len(papers)} papers are graded. The {len(best)} best fits follow in random order, "
         f"with the abstracts of the first {len(top)} by grade.\n"
-    )
+    ]
     if ungraded:
-        print(f"Without a grade, so name them in gaps: {', '.join(ungraded)}.\n")
+        lines.append(f"Without a grade, so name them in gaps: {', '.join(ungraded)}.\n")
     if own:
-        print("By the reader, so each gets one line under `also` and no full read:")
-        print("".join(f"{i}  {papers[i]['title']}\n    {papers[i].get('abstract') or ''}\n" for i in own))
+        lines.append("By the reader, so each gets one line under `also` and no full read:")
+        lines.append("".join(f"{i}  {papers[i]['title']}\n    {papers[i].get('abstract') or ''}\n" for i in own))
     for paper_id in best:
         fit, strength, reason, strength_reason = grades[paper_id]
-        print(f"{paper_id}  fit {fit:.1f}  strength {strength:.1f}  {papers[paper_id]['title']}")
-        print(f"    {reason}")
+        lines.append(f"{paper_id}  fit {fit:.1f}  strength {strength:.1f}  {papers[paper_id]['title']}")
+        lines.append(f"    {reason}")
         if strength_reason:
-            print(f"    Strength: {strength_reason}")
+            lines.append(f"    Strength: {strength_reason}")
         if paper_id in top and papers[paper_id].get("abstract"):
-            print(f"    {papers[paper_id]['abstract']}\n")
+            lines.append(f"    {papers[paper_id]['abstract']}\n")
+    listed = "\n".join(lines)
+    file.write_text(f"{listed.rstrip()}\n", encoding="utf-8", newline="\n")
+    # First, because some tools show only the start of a long output.
+    print(f"{file} holds this list of {len(best) + len(own)} papers. Read it to its end if the output is cut.\n")
+    print(listed)
 
 
 # --- Full text --------------------------------------------------------------
@@ -1047,7 +1069,8 @@ def read_notes(path):
     """Reads the notes on one paper.
 
     The file opens with a few `key: value` lines between two `---` lines. The
-    rest is the text that the page shows, without the part for the writer.
+    rest is the text that the page shows, without the part for the writer, which
+    stands under `writer`.
     """
     parts = re.split(r"^---\s*$", path.read_text(encoding="utf-8-sig"), maxsplit=2, flags=re.MULTILINE)
     if len(parts) != 3 or parts[0].strip():
@@ -1060,21 +1083,21 @@ def read_notes(path):
     if "minutes" in header:
         if not re.fullmatch(r"\d+", header["minutes"]):
             raise ApartureError(f"{path.name}: `minutes` must be a whole number.")
-    return {**header, "text": without_writer_part(parts[2])}
+    text, writer = without_writer_part(parts[2])
+    return {**header, "text": text, "writer": writer}
 
 
 def without_writer_part(text):
-    """The notes without the section "For the writer", up to the next section."""
-    kept, level, in_code = [], 0, False
+    """The notes without the section "For the writer", up to the next section, and that section."""
+    kept, left_out, level, in_code = [], [], 0, False
     for line in text.splitlines():
         in_code ^= line.lstrip().startswith("```")
         heading = None if in_code else re.match(r"(#{1,4}) +(\S.*)", line)
         if heading and (not level or len(heading.group(1)) <= level):
             is_for_writer = heading.group(2).strip(" #:*").casefold() == "for the writer"
             level = max(3, len(heading.group(1))) if is_for_writer else 0  # The other sections have ###.
-        if not level:
-            kept.append(line)
-    return "\n".join(kept).strip()
+        (left_out if level else kept).append(line)
+    return "\n".join(kept).strip(), "\n".join(left_out).strip()
 
 
 def quotes_in(text):
@@ -1197,21 +1220,35 @@ def stated_in(number, known, unit=None):
     return any(abs(Decimal(k) - number) <= allowed for k in same)
 
 
-def unsourced(told, known, sources):
+def unsourced(told, known, sources, writer=""):
     """The problem of a text whose numbers have no source, as a list.
 
     Args:
         told: The text.
         known: What `source_numbers` found in its sources.
         sources: The words that name the sources in the message.
+        writer: What the notes hold under "For the writer", which is no source.
     """
-    unknown = {
-        number
-        for number, measure in numbers_in(told)
-        if not (stated_in(number, known) or (measure and stated_in(measure[1], known, measure[0])))
-    }
-    listed = ", ".join(f"{number:,f}" for number in sorted(unknown))
-    return [f"numbers that are not in {sources}: {listed}"] if unknown else []
+
+    def is_in(number, measure, known):
+        return stated_in(number, known) or bool(measure and stated_in(measure[1], known, measure[0]))
+
+    unknown = [(number, measure) for number, measure in numbers_in(told) if not is_in(number, measure, known)]
+    if not unknown:
+        return []
+
+    def listed(found):
+        return ", ".join(f"{number:,f}" for number in sorted({number for number, _ in found}))
+
+    problem = f"numbers that are not in {sources}: {listed(unknown)}"
+    aside = source_numbers(writer)
+    misplaced = [pair for pair in unknown if is_in(*pair, aside)]
+    if misplaced:
+        problem += (
+            f'. For {listed(misplaced)}, the notes have a number under "For the writer" alone, and that section does not count. '
+            "If the number is right, write it above that section, with its place in the paper or as your own calculation"
+        )
+    return [problem]
 
 
 PAPER_TEXTS = ("short", "pitch", "text", "more", "for_reader")
@@ -1253,7 +1290,8 @@ def check_paper(paper, record, notes, source, earlier_notes=""):
             problems.append(f"a quote does not match the paper: {quote[:60]!r}")
     caption = str((paper.get("figure") or {}).get("caption") or "")
     known = source_numbers(notes["text"], source, record.get("abstract") or "", earlier_notes)
-    return problems + unsourced("\n\n".join([*layers, caption]), known, "its notes or the paper"), how
+    told = "\n\n".join([*layers, caption])
+    return problems + unsourced(told, known, "its notes or the paper", notes.get("writer", "")), how
 
 
 def check_shape(briefing):
@@ -1454,6 +1492,7 @@ def check_briefing(briefing, papers, notes, sources, visuals_html, settings):
     # The texts that speak about several papers can use all notes and the abstracts of the listed papers.
     counts = [len(papers), sum(note["read"] != "abstract" for note in notes.values())]
     shared = [note["text"] for note in notes.values()] + [str(count) for count in counts]
+    writer = "\n\n".join(note.get("writer", "") for note in notes.values())
     entries = [("theme", p) for theme in briefing["themes"] for p in theme["papers"]]
     entries += [(part, p) for part in ("also", "missed") for p in briefing.get(part, [])]
     for part, entry in entries:
@@ -1485,10 +1524,10 @@ def check_briefing(briefing, papers, notes, sources, visuals_html, settings):
             problems += [f"{where}: {problem}" for problem in found]
         else:
             line = str(entry.get("line" if part == "also" else "reason") or "")
-            known = source_numbers(
-                abstract, papers[paper_id]["title"], notes.get(paper_id, {}).get("text", "")
-            )
-            problems += [f"{where}: {problem}" for problem in unsourced(line, known, "its abstract or notes")]
+            note = notes.get(paper_id, {})
+            known = source_numbers(abstract, papers[paper_id]["title"], note.get("text", ""))
+            found = unsourced(line, known, "its abstract or notes", note.get("writer", ""))
+            problems += [f"{where}: {problem}" for problem in found]
             if not line:
                 problems.append(f"{where}: no text")
 
@@ -1497,14 +1536,14 @@ def check_briefing(briefing, papers, notes, sources, visuals_html, settings):
     told += [(f"theme {n}", f"{t['title']}\n\n{t['intro']}") for n, t in enumerate(briefing["themes"], 1)]
     for where, text in told:
         problems += [
-            f"{where}: {problem}" for problem in unsourced(text, known, "the notes or the abstracts")
+            f"{where}: {problem}" for problem in unsourced(text, known, "the notes or the abstracts", writer)
         ]
     known |= source_numbers(visuals_html)
     for visual in briefing.get("visuals", []):
         caption = f"{visual.get('title')}\n\n{visual.get('note')}"
         problems += [
             f"figure {visual['id']}: {problem}"
-            for problem in unsourced(caption, known, "the notes, the abstracts or visuals.html")
+            for problem in unsourced(caption, known, "the notes, the abstracts or visuals.html", writer)
         ]
 
     edit = briefing.get("edit")
@@ -1816,6 +1855,7 @@ def build(args):
         "again": day["again"],
         "date": day["through"],
         "covers": {key: day[key] for key in ("from", "through", "categories")},
+        "addedLater": day["addedLater"],
         "counts": {
             "screened": len(papers),
             "read": sum(note["read"] != "abstract" for note in notes.values()),
@@ -1912,6 +1952,7 @@ def save(args):
         "models": {"all": args.model},
         "gaps": briefing.get("gaps", []),
         "source": None,
+        **({"addedLater": day["addedLater"]} if day["addedLater"] else {}),
     }
     if day["again"]:
         # The first run knows how far it got. This one asked for the papers of that run alone.
@@ -2230,4 +2271,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    memory.run_script(main)

@@ -30,7 +30,7 @@ import tempfile
 import time
 import zipfile
 import zlib
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from typing import Any
 
 FORMAT = 1
@@ -932,6 +932,16 @@ def _paper_id(notes: pathlib.Path) -> str:
     return notes.stem.replace("_", "/", 1)
 
 
+def _without_model(reading: str) -> str:
+    """Return a reading without the name of its model, for comparing two copies of it.
+
+    The name ends where the sentences begin that the skill and the app write
+    after it. A line in other words stays whole, so that no difference is hidden.
+    """
+    line = r"^(arXiv:.*?), model .+?\.(?= (?:Read: |Written by ))"
+    return re.sub(line, r"\1.", reading, count=1, flags=re.MULTILINE).strip()
+
+
 def _join_readings(
     folder: pathlib.Path, found: list[Reading], run_id: str, new_id: str, lines: list[str]
 ) -> int:
@@ -957,7 +967,10 @@ def _join_readings(
             continue
         if reading in map(str.strip, mine):
             continue
-        if any(is_from(r, new_id) for r in mine):
+        same_run = [r for r in mine if is_from(r, new_id)]
+        if any(_without_model(r) == _without_model(reading) for r in same_run):
+            continue
+        if same_run:
             lines.append(f"{path} has other notes of run {new_id}, and yours were kept.")
             continue
         add_reading(folder, _paper_id(path), f"# {reading}", new_id)
@@ -1609,5 +1622,29 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def run_script(command: Callable[[], int | None]) -> None:
+    """Run a script's `main`, and end quietly when the output is closed early, as `head -1` does.
+
+    This is the form that Python's `signal` module documents under "Note on
+    SIGPIPE". The requests to arXiv turn a broken connection into a message of
+    their own, so this error is always about the output.
+    """
+    try:
+        try:
+            status: int | str | None = command()
+        except SystemExit as stop:
+            # A script that catches OSError ends with the error's text.
+            if isinstance(stop.__context__, BrokenPipeError):
+                raise stop.__context__ from None
+            status = stop.code
+        if sys.stdout:  # None when the script starts with a closed output.
+            sys.stdout.flush()
+    except BrokenPipeError:
+        # Python writes the rest at its exit, so that has to go somewhere.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        status = 1
+    sys.exit(status)
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    run_script(main)

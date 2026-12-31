@@ -14,7 +14,7 @@ The upper part of the example briefing. [Open the whole page](/aparture/example-
 
 </Shot>
 
-1. **Opening:** The headline is the day's most useful finding. The text covers the other themes and ends with the one paper to read.
+1. **Opening:** The headline is the day's most useful finding. The text covers the other themes and ends with the one paper to read. The line above it also gives the number of papers from days that an earlier briefing covered without them, when there are any.
 2. **About this run:** This line says what was missed or failed, such as a paper whose text could not be read. It is left out when there is nothing to say.
 3. **In brief:** This overview gives every explained paper in one sentence, with its two grades, and you can star or skip a paper right there. Each theme has a color that it keeps through the page. On a wide screen, a list of contents also stays beside the text, marks where you are, and shows what you starred or skipped. On a phone, the bar at the bottom opens that list from anywhere.
 4. **Themes:** Each theme introduces a problem and then explains the papers that address it.

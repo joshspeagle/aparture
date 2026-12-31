@@ -41,6 +41,29 @@ def test_every_text_needs_a_source_for_its_numbers(tmp_path, where, change):
 
 
 @pytest.mark.parametrize(
+    ("told", "aside"),
+    [
+        ("A slope of 47", None),  # In no part of the notes.
+        ("A slope of 2.84", "2.84"),  # 2.844, rounded.
+        ("Slopes of 2.84 and 47", "2.84"),
+    ],
+)
+@pytest.mark.parametrize("place", ["paper", "opening"])
+def test_a_number_for_the_writer_alone_is_refused_with_the_reason(tmp_path, told, aside, place):
+    args, briefing = make_run(tmp_path)
+    with (args.run / "notes/2612.00001.md").open("a") as file:
+        file.write("\n\n### For the writer\n\nThe slope is 2.844.\n")
+    (one(briefing) if place == "paper" else briefing).update({"pitch" if place == "paper" else "lede": told})
+    ap.save_json(args.run / "briefing.json", briefing)
+    with pytest.raises(ap.ApartureError) as error:
+        ap.build(args)
+    assert "numbers that are not in" in str(error.value)
+    reason = f'For {aside}, the notes have a number under "For the writer" alone, and that section does not count.'
+    assert (reason in str(error.value)) == bool(aside)
+    assert ("For the writer" in str(error.value)) == bool(aside)
+
+
+@pytest.mark.parametrize(
     ("told", "source", "ok"),
     [
         ("about 8,000 features", "8,192 features", True),

@@ -711,6 +711,33 @@ describe('the page', () => {
     expect(data.all[1]).toEqual([B, `Title of ${B}`, null, null, 'No grade.', '']);
   });
 
+  it.each([
+    [{ date: '2026-12-23', papers: 241 }, '241 of the screened papers were announced by'],
+    [{ date: '2026-12-23', papers: 1 }, '1 of the screened papers was announced by'],
+    [undefined, null],
+  ])('says how many papers came to a covered announcement: %j', async (addedLater, words) => {
+    const day = { from: '2026-12-24', through: '2026-12-24', categories: ['stat.ME'], addedLater };
+    const grades = new Map([[A, { fit: 8, strength: 6, reason: 'Core topic' }]]);
+    const run = '2026-12-24';
+    const html = await buildPage(tidy([paper(A)]), { run, day, grades, material, log: () => {} });
+    const saved = await buildSavedPage({
+      run: { run, categories: ['stat.ME'], addedLater },
+      papers: new Map(),
+      briefing: { headline: 'H', lede: 'L', themes: [], also: [], missed: [] },
+      readings: new Map(),
+    });
+    for (const page of [html, saved]) {
+      const { window } = new JSDOM(page, {
+        runScripts: 'dangerously',
+        url: 'https://example.test/',
+      });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const status = window.document.querySelector('.status').textContent;
+      if (words) expect(status).toContain(words);
+      else expect(status).toBe('Written by an AI.');
+    }
+  });
+
   it('refuses a template without its markers', () => {
     expect(() => fillTemplate('<html></html>', {})).toThrow('lost its markers');
   });

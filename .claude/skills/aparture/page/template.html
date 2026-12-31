@@ -13,6 +13,8 @@ To fill it by hand, copy this file and replace:
    "read" is "full", "part" or "abstract". "html" is false for a paper with no web version on arXiv.
    "all" lists every screened paper as [number, title, fit, strength, reason, reason for strength].
    "profile" holds the reader's profile and learned rules. Leave it out to leave out that part.
+   "addedLater" counts the papers of dates that an earlier briefing covered without them, as
+   {"date": "2026-12-24", "papers": 12}, with the newest such date. Leave it out when there are none.
 2. the text between APARTURE-VISUALS-START and APARTURE-VISUALS-END, with the figures made
    for the day. A paragraph that holds only [[v-name]] puts the figure in that place.
 
@@ -28,7 +30,7 @@ footer: arXiv asks products that use its data to show that text.
 <style>
 /* Colors. The ones before --h1 are the same as in styles/tokens.css of the web app. --c1, --c2 and --c3 are for data,
    in this order. They stay distinct for color-blind readers in both themes. Text uses --ink
-   and --mute. --field outlines boxes and buttons. --fill is a ground for white text.
+   and --mute, and a figure's label in --c1, --c2 or --c3 is drawn in the shade of it for words. --field outlines boxes and buttons. --fill is a ground for white text.
    Each theme has a color of its own, --h1 to --h5 as a ground for white text and --h1i to --h5i for words. */
 :root {
   color-scheme: light;
@@ -241,6 +243,9 @@ summary::-webkit-details-marker { display: none; }
 .viz svg, .viz img, .viz canvas { display: block; max-width: 100%; }
 .viz img { max-height: 520px; background: #fff; padding: 8px; }
 .viz svg text { font-family: var(--sans); fill: var(--ink); }
+.viz svg text[fill='var(--c1)'] { fill: var(--h1i); }
+.viz svg text[fill='var(--c2)'] { fill: var(--h2i); }
+.viz svg text[fill='var(--c3)'] { fill: var(--h3i); }
 .viz svg .mute, .viz .mute { fill: var(--mute); color: var(--mute); }
 .viz input[type=range] { width: 100%; height: 44px; accent-color: var(--accent); }
 .cap { margin-top: 10px; font: 0.90625rem/1.5 var(--sans); color: var(--mute); }
@@ -650,6 +655,7 @@ const paper = (p) => `<article id="p-${esc(p.id)}"><h3><span class="n">${numberO
 const list = (items, field) => `<ul class="short">${items.map((p) => `<li id="p-${esc(p.id)}"><h3>${numberOf.get(p.id)}. ${out(abs(p.id), inline(p.title))}</h3><p>${inline(p[field])}</p>${by(p)}${score(p)}${acts(p)}</li>`).join('')}</ul>`;
 
 const total = minutes([D.lede, ...themes.flatMap((t) => [t.intro, ...t.papers.flatMap((p) => [p.pitch, p.text, p.for_reader])]), ...also.map((p) => p.line)].join(' '));
+const late = D.addedLater;
 const span = D.covers.from === D.covers.through ? day(D.covers.through, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : `${day(D.covers.from, { month: 'long', day: 'numeric' })} to ${day(D.covers.through, { month: 'long', day: 'numeric' })}`;
 document.title = `arXiv briefing, ${day(D.date, { month: 'long', day: 'numeric' })}`;
 
@@ -677,7 +683,7 @@ $('#page').innerHTML = `
 <div class="mast"><span class="brand">${document.getElementById('logo').innerHTML.trim() || 'Ap<b>ar</b>ture'}</span><span>${esc(span)}</span></div>
 <h1>${inline(D.headline)}</h1>
 <div class="facts"><span>${ICON.list}${main.length} papers explained from ${Number(D.counts.screened).toLocaleString()}</span><span>${ICON.time}About ${total} ${total === 1 ? 'minute' : 'minutes'}</span>${D.profile?.text ? `<a href="#profile">${ICON.who}Your profile</a>` : ''}</div>
-<p class="status">Written by an AI${D.again ? `, as a new run of the briefing of ${day(D.again.slice(0, 10), { month: 'long', day: 'numeric' })}` : ''}${D.updated ? `, updated ${day(D.updated, { month: 'long', day: 'numeric', year: 'numeric' })}` : ''}.</p>
+<p class="status">Written by an AI${D.again ? `, as a new run of the briefing of ${day(D.again.slice(0, 10), { month: 'long', day: 'numeric' })}` : ''}${D.updated ? `, updated ${day(D.updated, { month: 'long', day: 'numeric', year: 'numeric' })}` : ''}.${late ? ` ${late.papers.toLocaleString()} of the screened papers ${late.papers === 1 ? 'was' : 'were'} announced by ${day(late.date, { month: 'long', day: 'numeric' })}, but an earlier briefing did not have ${late.papers === 1 ? 'it' : 'them'} yet.` : ''}</p>
 <div class="lede text">${text(D.lede, place())}</div>
 ${D.gaps?.length ? `<div class="gaps">${ICON.info}<p>About this run: ${D.gaps.map(inline).join(' ')}</p></div>` : ''}
 ${main.length ? glance() : ''}
