@@ -75,7 +75,7 @@ If scripts cannot run at all, get the papers with a browser, check yourself that
 The reader answers in ordinary words, or with the text that the page's buttons produce. Act at once.
 
 - "Star 3", "already knew 5", "skip 7, simulation only", or the text from the page: save it with `react`, as `rules/memory.md` says, and say what was saved.
-- "Read 11 in full": read it, move its entry into the theme where it belongs, have the entry checked by `rules/checking.md`, build the page, and save the run again. This changes the numbers of the papers after it, so go by arXiv numbers. The page's text gives both. A paper by the reader, and one that the model declined, keeps its place, so answer about it in the chat.
+- "Read 11 in full": read it, move its entry into the theme where it belongs, have the entry checked by `rules/checking.md`, build the page, and save the run again. This changes the numbers of the papers after it, so go by arXiv numbers. The page's text gives both. A paper by the reader, and one that the model declined, keeps its place, so answer about it in the chat. With a second model, follow the end of `rules/helpers.md` for a declined paper.
 - "Why was the Gaia paper left out?": find it in `RUN/grades`, or in the page's "Everything screened", and give the recorded reasons. If it is in neither, say whether its categories are in `config.json`. Offer to correct the profile if the reason is wrong.
 - "Make a podcast of it": follow `rules/podcast.md`.
 - "Make the page darker and drop the short list": change the page now, and offer to keep the change, as the end of `page/visuals.md` describes.
