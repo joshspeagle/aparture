@@ -1065,7 +1065,8 @@ def read_notes(path):
     """Reads the notes on one paper.
 
     The file opens with a few `key: value` lines between two `---` lines. The
-    rest is the text that the page shows, without the part for the writer.
+    rest is the text that the page shows, without the part for the writer, which
+    stands under `writer`.
     """
     parts = re.split(r"^---\s*$", path.read_text(encoding="utf-8-sig"), maxsplit=2, flags=re.MULTILINE)
     if len(parts) != 3 or parts[0].strip():
@@ -1078,21 +1079,21 @@ def read_notes(path):
     if "minutes" in header:
         if not re.fullmatch(r"\d+", header["minutes"]):
             raise ApartureError(f"{path.name}: `minutes` must be a whole number.")
-    return {**header, "text": without_writer_part(parts[2])}
+    text, writer = without_writer_part(parts[2])
+    return {**header, "text": text, "writer": writer}
 
 
 def without_writer_part(text):
-    """The notes without the section "For the writer", up to the next section."""
-    kept, level, in_code = [], 0, False
+    """The notes without the section "For the writer", up to the next section, and that section."""
+    kept, left_out, level, in_code = [], [], 0, False
     for line in text.splitlines():
         in_code ^= line.lstrip().startswith("```")
         heading = None if in_code else re.match(r"(#{1,4}) +(\S.*)", line)
         if heading and (not level or len(heading.group(1)) <= level):
             is_for_writer = heading.group(2).strip(" #:*").casefold() == "for the writer"
             level = max(3, len(heading.group(1))) if is_for_writer else 0  # The other sections have ###.
-        if not level:
-            kept.append(line)
-    return "\n".join(kept).strip()
+        (left_out if level else kept).append(line)
+    return "\n".join(kept).strip(), "\n".join(left_out).strip()
 
 
 def quotes_in(text):
@@ -1215,21 +1216,35 @@ def stated_in(number, known, unit=None):
     return any(abs(Decimal(k) - number) <= allowed for k in same)
 
 
-def unsourced(told, known, sources):
+def unsourced(told, known, sources, writer=""):
     """The problem of a text whose numbers have no source, as a list.
 
     Args:
         told: The text.
         known: What `source_numbers` found in its sources.
         sources: The words that name the sources in the message.
+        writer: What the notes hold under "For the writer", which is no source.
     """
-    unknown = {
-        number
-        for number, measure in numbers_in(told)
-        if not (stated_in(number, known) or (measure and stated_in(measure[1], known, measure[0])))
-    }
-    listed = ", ".join(f"{number:,f}" for number in sorted(unknown))
-    return [f"numbers that are not in {sources}: {listed}"] if unknown else []
+
+    def is_in(number, measure, known):
+        return stated_in(number, known) or bool(measure and stated_in(measure[1], known, measure[0]))
+
+    unknown = [(number, measure) for number, measure in numbers_in(told) if not is_in(number, measure, known)]
+    if not unknown:
+        return []
+
+    def listed(found):
+        return ", ".join(f"{number:,f}" for number in sorted({number for number, _ in found}))
+
+    problem = f"numbers that are not in {sources}: {listed(unknown)}"
+    aside = source_numbers(writer)
+    misplaced = [pair for pair in unknown if is_in(*pair, aside)]
+    if misplaced:
+        problem += (
+            f'. The notes have {listed(misplaced)} under "For the writer" alone, and that section does not count. '
+            "If the number is right, write it above that section, with its place in the paper or as your own calculation"
+        )
+    return [problem]
 
 
 PAPER_TEXTS = ("short", "pitch", "text", "more", "for_reader")
@@ -1271,7 +1286,8 @@ def check_paper(paper, record, notes, source, earlier_notes=""):
             problems.append(f"a quote does not match the paper: {quote[:60]!r}")
     caption = str((paper.get("figure") or {}).get("caption") or "")
     known = source_numbers(notes["text"], source, record.get("abstract") or "", earlier_notes)
-    return problems + unsourced("\n\n".join([*layers, caption]), known, "its notes or the paper"), how
+    told = "\n\n".join([*layers, caption])
+    return problems + unsourced(told, known, "its notes or the paper", notes.get("writer", "")), how
 
 
 def check_shape(briefing):
@@ -1472,6 +1488,7 @@ def check_briefing(briefing, papers, notes, sources, visuals_html, settings):
     # The texts that speak about several papers can use all notes and the abstracts of the listed papers.
     counts = [len(papers), sum(note["read"] != "abstract" for note in notes.values())]
     shared = [note["text"] for note in notes.values()] + [str(count) for count in counts]
+    writer = "\n\n".join(note.get("writer", "") for note in notes.values())
     entries = [("theme", p) for theme in briefing["themes"] for p in theme["papers"]]
     entries += [(part, p) for part in ("also", "missed") for p in briefing.get(part, [])]
     for part, entry in entries:
@@ -1503,10 +1520,10 @@ def check_briefing(briefing, papers, notes, sources, visuals_html, settings):
             problems += [f"{where}: {problem}" for problem in found]
         else:
             line = str(entry.get("line" if part == "also" else "reason") or "")
-            known = source_numbers(
-                abstract, papers[paper_id]["title"], notes.get(paper_id, {}).get("text", "")
-            )
-            problems += [f"{where}: {problem}" for problem in unsourced(line, known, "its abstract or notes")]
+            note = notes.get(paper_id, {})
+            known = source_numbers(abstract, papers[paper_id]["title"], note.get("text", ""))
+            found = unsourced(line, known, "its abstract or notes", note.get("writer", ""))
+            problems += [f"{where}: {problem}" for problem in found]
             if not line:
                 problems.append(f"{where}: no text")
 
@@ -1515,14 +1532,14 @@ def check_briefing(briefing, papers, notes, sources, visuals_html, settings):
     told += [(f"theme {n}", f"{t['title']}\n\n{t['intro']}") for n, t in enumerate(briefing["themes"], 1)]
     for where, text in told:
         problems += [
-            f"{where}: {problem}" for problem in unsourced(text, known, "the notes or the abstracts")
+            f"{where}: {problem}" for problem in unsourced(text, known, "the notes or the abstracts", writer)
         ]
     known |= source_numbers(visuals_html)
     for visual in briefing.get("visuals", []):
         caption = f"{visual.get('title')}\n\n{visual.get('note')}"
         problems += [
             f"figure {visual['id']}: {problem}"
-            for problem in unsourced(caption, known, "the notes, the abstracts or visuals.html")
+            for problem in unsourced(caption, known, "the notes, the abstracts or visuals.html", writer)
         ]
 
     edit = briefing.get("edit")
