@@ -13,8 +13,8 @@ To fill it by hand, copy this file and replace:
    "read" is "full", "part" or "abstract". "html" is false for a paper with no web version on arXiv.
    "all" lists every screened paper as [number, title, fit, strength, reason, reason for strength].
    "profile" holds the reader's profile and learned rules. Leave it out to leave out that part.
-   "addedLater" is there when arXiv added papers to a date that an earlier briefing covered, as
-   {"date": "2026-12-24", "papers": 12}, with the newest such date.
+   "addedLater" counts the papers of dates that an earlier briefing covered without them, as
+   {"date": "2026-12-24", "papers": 12}, with the newest such date. Leave it out when there are none.
 2. the text between APARTURE-VISUALS-START and APARTURE-VISUALS-END, with the figures made
    for the day. A paragraph that holds only [[v-name]] puts the figure in that place.
 

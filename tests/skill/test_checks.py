@@ -58,7 +58,7 @@ def test_a_number_for_the_writer_alone_is_refused_with_the_reason(tmp_path, told
     with pytest.raises(ap.ApartureError) as error:
         ap.build(args)
     assert "numbers that are not in" in str(error.value)
-    reason = f'The notes have {aside} under "For the writer" alone, and that section does not count.'
+    reason = f'For {aside}, the notes have a number under "For the writer" alone, and that section does not count.'
     assert (reason in str(error.value)) == bool(aside)
     assert ("For the writer" in str(error.value)) == bool(aside)
 

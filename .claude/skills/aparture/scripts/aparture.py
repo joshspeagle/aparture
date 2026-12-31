@@ -654,14 +654,17 @@ def fetch(args):
         print(f"No new papers since {covered}. There is nothing to screen.")
         return
     added = added_later(papers, covered)
-    counted = f"{len(papers) - (added['papers'] if added else 0)} papers"
-    announced = f"{counted} from {len(dates)} announcement(s), {dates[0]} to {dates[-1]}." if dates else ""
-    dates = dates or sorted({date.fromisoformat(p["announced"]) for p in papers})
-    write_run(args.run, papers, left_out, dates, settings, added=added)
-    if announced:
-        print(announced)
-    if added:
-        print(f"{added['papers']} papers announced by {added['date']} that the last run did not screen.")
+    late = added["papers"] if added else 0
+    stamps = sorted({date.fromisoformat(p["announced"]) for p in papers})
+    write_run(args.run, papers, left_out, dates or stamps, settings, added=added)
+    # A holiday can bring held papers alone, whose dates are no announcement's.
+    shown = dates or [day for day in stamps if day > covered]
+    new = f"from {len(shown)} announcement(s), {shown[0]} to {shown[-1]}" if len(papers) > late else ""
+    if not added:
+        print(f"{len(papers)} papers {new}.")
+    else:
+        before = f"{late} announced by {added['date']} that the last run did not screen"
+        print(f"{len(papers)} papers: {f'{len(papers) - late} {new}, and ' if new else ''}{before}.")
     if left_out:
         print(f"{len(left_out)} changed records of older papers were left out. RUN/left-out.json lists them.")
     if capped:
@@ -838,6 +841,8 @@ def split(args):
 
 def shortlist(args):
     """Print the highest-scoring graded candidates for ranking and full reads, and save the same text."""
+    file = Path(args.run, "shortlist.md")
+    file.unlink(missing_ok=True)  # So that grades with errors leave no older list.
     papers = load_day(args.run)["papers"]
     grades = load_grades(args.run, papers)
     ungraded = load_ungraded(args.run)
@@ -864,7 +869,6 @@ def shortlist(args):
         if paper_id in top and papers[paper_id].get("abstract"):
             lines.append(f"    {papers[paper_id]['abstract']}\n")
     listed = "\n".join(lines)
-    file = Path(args.run, "shortlist.md")
     file.write_text(f"{listed.rstrip()}\n", encoding="utf-8", newline="\n")
     # First, because some tools show only the start of a long output.
     print(f"{file} holds this list of {len(best) + len(own)} papers. Read it to its end if the output is cut.\n")
@@ -1241,7 +1245,7 @@ def unsourced(told, known, sources, writer=""):
     misplaced = [pair for pair in unknown if is_in(*pair, aside)]
     if misplaced:
         problem += (
-            f'. The notes have {listed(misplaced)} under "For the writer" alone, and that section does not count. '
+            f'. For {listed(misplaced)}, the notes have a number under "For the writer" alone, and that section does not count. '
             "If the number is right, write it above that section, with its place in the paper or as your own calculation"
         )
     return [problem]

@@ -933,13 +933,13 @@ def _paper_id(notes: pathlib.Path) -> str:
 
 
 def _without_model(reading: str) -> str:
-    """Return a reading without the name of its model, for comparing two copies of it."""
-    head = reading.split("\n")
-    for index, line in enumerate(head[:5]):
-        if line.startswith("arXiv:"):
-            head[index] = re.sub(r", model .+?\.(?=\s+[A-Z]|$)", ".", line, count=1)
-            break
-    return "\n".join(head).strip()
+    """Return a reading without the name of its model, for comparing two copies of it.
+
+    The name ends where the sentences begin that the skill and the app write
+    after it. A line in other words stays whole, so that no difference is hidden.
+    """
+    line = r"^(arXiv:.*?), model .+?\.(?= (?:Read: |Written by )|$)"
+    return re.sub(line, r"\1.", reading, count=1, flags=re.MULTILINE).strip()
 
 
 def _join_readings(
@@ -1637,7 +1637,8 @@ def run_script(command: Callable[[], int | None]) -> None:
             if isinstance(stop.__context__, BrokenPipeError):
                 raise stop.__context__ from None
             status = stop.code
-        sys.stdout.flush()
+        if sys.stdout:  # None when the script starts with a closed output.
+            sys.stdout.flush()
     except BrokenPipeError:
         # Python writes the rest at its exit, so that has to go somewhere.
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())

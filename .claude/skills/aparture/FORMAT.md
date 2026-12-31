@@ -42,7 +42,7 @@ Every field shown below is required unless its description says otherwise, and m
 
 - `key` is optional. It is a random text that a program gives its run at the start, so that it can save a later version of the same run.
 - `again` is optional. It names an earlier run whose papers this run read once more.
-- `addedLater` is optional. arXiv can add papers to an announcement after a run covered it. The next run screens them, and counts them here with the newest of their dates, such as `{"date": "2026-12-24", "papers": 12}`.
+- `addedLater` is optional. It counts the papers of announcements that an earlier run covered without them, because arXiv added them later or because their category is new in the settings. It has the newest of their dates, such as `{"date": "2026-12-24", "papers": 12}`.
 - `gaps` says in words what the run missed.
 - `form` is `skill`, `app` or `loaded`. A loaded run was made before this format, and `source` names its old file.
 - `screened` is how many papers the run looked at. It exceeds the lines in `papers.jsonl` only when some were not saved, and `gaps` then says so. It is `null` when unknown.

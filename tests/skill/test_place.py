@@ -210,6 +210,20 @@ def test_join_is_silent_when_notes_differ_in_the_name_of_the_model_alone(tmp_pat
     assert (args.memory / "notes/2612.00001.md").read_bytes() == before
 
 
+@pytest.mark.parametrize(
+    ("one", "other", "same"),
+    [
+        ("A. Read: full. Its numbers.", "B 5.6 (v. New). Read: full. Its numbers.", True),
+        ("A. Read: full. Its numbers.", "B. Read: part. Its numbers.", False),
+        ("A. Written by a model.", "Llama 4. Instruct. Written by a model.", True),
+        ("A. 8 of 30 pages were read. The rest", "B. 30 of 30 pages were read. The rest", False),
+    ],
+)
+def test_only_the_name_of_the_model_is_left_out_of_the_comparison(one, other, same):
+    first, second = (memory._without_model(f"T\n\narXiv:1. Run 2026-12-24, model {m}\n\nN") for m in (one, other))
+    assert (first == second) == same
+
+
 @pytest.mark.parametrize("keyless", [False, True])
 @pytest.mark.parametrize("stop_at", ["briefing.json", "2612.00001.md", "run.json"])
 def test_an_interrupted_join_can_be_repeated(tmp_path, monkeypatch, stop_at, keyless):

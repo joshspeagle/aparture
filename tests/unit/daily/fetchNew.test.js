@@ -65,6 +65,15 @@ describe('papers that arXiv added to a covered announcement', () => {
     expect(log).toContain('2 papers announced by 2026-12-24 that the last run did not screen.');
   });
 
+  it('are not counted by a date that was only estimated', async () => {
+    const { found } = await fetchPapers({
+      ...paper('2612.00004'),
+      published: '2026-12-22T15:00:00Z',
+    });
+    expect(found.papers).toHaveLength(1);
+    expect(found).not.toHaveProperty('addedLater');
+  });
+
   it('leave no trace when there are none', async () => {
     const { found, log } = await fetchPapers(paper('2612.00003', '2026-12-28'));
     expect(found).not.toHaveProperty('addedLater');

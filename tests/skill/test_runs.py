@@ -235,11 +235,32 @@ def test_papers_added_to_a_covered_day_are_caught(tmp_path, monkeypatch):
 def test_papers_of_a_covered_day_are_counted_apart(tmp_path, monkeypatch, capsys):
     run_fetch(tmp_path, monkeypatch, [oai(*DAY)], covered="2026-12-24", screened=["2612.27766", "2612.37900"])
     out = capsys.readouterr().out
-    assert "1 papers from 1 announcement(s), 2026-12-25 to 2026-12-25." in out
-    assert "1 papers announced by 2026-12-24 that the last run did not screen." in out
+    new, before = "1 from 1 announcement(s), 2026-12-25 to 2026-12-25", "1 announced by 2026-12-24"
+    assert f"2 papers: {new}, and {before} that the last run did not screen." in out
     day = ap.load_day(tmp_path / "run")
     assert day["addedLater"] == {"date": "2026-12-24", "papers": 1}
     assert (day["from"], day["through"]) == ("2026-12-25", "2026-12-25")
+
+
+HELD = rec("2612.20000", "2026-12-25", "Mon, 14 Dec 2026 10:00:00 GMT")
+
+
+@pytest.mark.parametrize(
+    ("records", "told"),
+    [
+        ([HELD], "1 papers from 1 announcement(s), 2026-12-25 to 2026-12-25."),
+        ([DAY[2]], "1 papers: 1 announced by 2026-12-24 that the last run did not screen."),
+        (
+            [HELD, DAY[2]],
+            "2 papers: 1 from 1 announcement(s), 2026-12-25 to 2026-12-25, and 1 announced by 2026-12-24 that",
+        ),
+    ],
+)
+def test_every_paper_is_counted_on_a_day_without_an_announcement(tmp_path, monkeypatch, capsys, records, told):
+    """A date with held papers alone is no announcement date."""
+    known = {"covered": "2026-12-24", "screened": ["2612.27766", "2612.37900"]}
+    run_fetch(tmp_path, monkeypatch, [oai(DAY[1], DAY[3], *records)], **known)
+    assert told in capsys.readouterr().out
 
 
 def test_a_run_without_papers_of_a_covered_day_reads_as_before(tmp_path, monkeypatch, capsys):
@@ -502,6 +523,14 @@ def test_an_output_that_closes_early_leaves_no_traceback(tmp_path, command, unbu
     assert done.stderr == ""
 
 
+@pytest.mark.skipif(os.name == "nt", reason="needs a shell of Unix")
+def test_a_script_runs_without_any_output(tmp_path):
+    args, _ = make_run(tmp_path)
+    script = ap.SKILL_DIR / "scripts/podcast.py"
+    call = f'"{sys.executable}" "{script}" rules plan "{tmp_path}" >&-'
+    assert "Traceback" not in subprocess.run(call, shell=True, capture_output=True, text=True).stderr
+
+
 @pytest.mark.parametrize("result", [0, 2, None])
 def test_a_script_keeps_its_status_and_its_message(result):
     with pytest.raises(SystemExit) as stop:
@@ -631,6 +660,10 @@ def test_the_shortlist_is_also_a_file_that_the_output_names_first(tmp_path, caps
     saved = (args.run / "shortlist.md").read_text(encoding="utf-8")
     assert saved.strip() == printed.strip()
     assert all(row[0] in saved for row in grades) and "Reason σ" in saved
+    ap.save_json(args.run / "grades/01.json", grades[:1])
+    with pytest.raises(ap.ApartureError, match="need corrections"):
+        ap.shortlist(args)
+    assert not (args.run / "shortlist.md").exists()
 
 
 def test_commands_read_and_write_utf8_on_every_system(tmp_path):
