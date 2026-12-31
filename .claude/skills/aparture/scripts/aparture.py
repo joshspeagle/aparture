@@ -207,9 +207,9 @@ def load_day(run):
     Returns:
         A dict with from, through, categories, papers by number, `complete`
         (the categories that were read on every date), `again` (the run whose
-        papers these are, or None), and `pages`: the first and last date that
-        each file covers. The script reads all dates up to its last one, so its
-        files start at "".
+        papers these are, or None), `addedLater` (the count from `added_later`,
+        or None), and `pages`: the first and last date that each file covers. The
+        script reads all dates up to its last one, so its files start at "".
     """
     parts = [load_json(path) for path in sorted(Path(run, "papers").glob("*.json"))]
     if not parts:
@@ -237,6 +237,7 @@ def load_day(run):
         ],
         "papers": papers,
         "again": next((part["again"] for part in parts if part.get("again")), None),
+        "addedLater": next((part["addedLater"] for part in parts if part.get("addedLater")), None),
     }
 
 
@@ -652,17 +653,25 @@ def fetch(args):
     if not papers:
         print(f"No new papers since {covered}. There is nothing to screen.")
         return
-    dates = (
-        dates
-        or sorted({date.fromisoformat(p["announced"]) for p in papers if p.get("announced")})
-        or [covered]
-    )
-    write_run(args.run, papers, left_out, dates, settings)
-    print(f"{len(papers)} papers from {len(dates)} announcement(s), {dates[0]} to {dates[-1]}.")
+    added = added_later(papers, covered)
+    counted = f"{len(papers) - (added['papers'] if added else 0)} papers"
+    announced = f"{counted} from {len(dates)} announcement(s), {dates[0]} to {dates[-1]}." if dates else ""
+    dates = dates or sorted({date.fromisoformat(p["announced"]) for p in papers})
+    write_run(args.run, papers, left_out, dates, settings, added=added)
+    if announced:
+        print(announced)
+    if added:
+        print(f"{added['papers']} papers announced by {added['date']} that the last run did not screen.")
     if left_out:
         print(f"{len(left_out)} changed records of older papers were left out. RUN/left-out.json lists them.")
     if capped:
         print(f"The gap is longer than {MAX_CATCH_UP_DAYS} days. Say in gaps what the briefing leaves out.")
+
+
+def added_later(papers, covered):
+    """How many papers carry a date that an earlier run covered, with the newest such date, or None."""
+    dates = [p["announced"] for p in papers if date.fromisoformat(p["announced"]) <= covered]
+    return {"date": max(dates), "papers": len(dates)} if dates else None
 
 
 def fetch_again(run, run_id, settings):
@@ -695,12 +704,13 @@ def fetch_again(run, run_id, settings):
         print(f"arXiv did not return {', '.join(missing[:10])}{' and others' if len(missing) > 10 else ''}. Say so in gaps.")
 
 
-def write_run(run, papers, left_out, dates, settings, again=None):
+def write_run(run, papers, left_out, dates, settings, again=None, added=None):
     """Writes the papers and the shuffled groups of abstracts.
 
     Under each abstract stand the closest earlier papers with the reader's
     reactions to them, so that whoever grades can use both. `again` names the
-    run whose papers these are, when they are read once more.
+    run whose papers these are, when they are read once more. `added` is what
+    `added_later` returned.
     """
     run = Path(run)
     (run / "run.json").unlink(missing_ok=True)  # New papers make a new run.
@@ -721,6 +731,7 @@ def write_run(run, papers, left_out, dates, settings, again=None):
             "categories": settings["categories"],
             "papers": papers,
             **({"again": again} if again else {}),
+            **({"addedLater": added} if added else {}),
         },
     )
     save_json(run / "left-out.json", left_out)
@@ -1816,6 +1827,7 @@ def build(args):
         "again": day["again"],
         "date": day["through"],
         "covers": {key: day[key] for key in ("from", "through", "categories")},
+        "addedLater": day["addedLater"],
         "counts": {
             "screened": len(papers),
             "read": sum(note["read"] != "abstract" for note in notes.values()),
@@ -1912,6 +1924,7 @@ def save(args):
         "models": {"all": args.model},
         "gaps": briefing.get("gaps", []),
         "source": None,
+        **({"addedLater": day["addedLater"]} if day["addedLater"] else {}),
     }
     if day["again"]:
         # The first run knows how far it got. This one asked for the papers of that run alone.

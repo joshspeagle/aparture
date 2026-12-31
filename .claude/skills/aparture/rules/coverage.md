@@ -4,7 +4,7 @@ A run covers every arXiv announcement since the last run's `coveredThrough` date
 
 ## With the script
 
-`fetch` reads arXiv's bulk records, the interface that arXiv provides for this purpose. It keeps new papers and leaves out revisions. arXiv's records do not separate a late cross-list from a correction, so papers of the last 30 days with one version are kept and marked `late`, and the rest are listed in `RUN/left-out.json`. A paper that arXiv added to a covered date after the last run is also marked `late`. It writes:
+`fetch` reads arXiv's bulk records, the interface that arXiv provides for this purpose. It keeps new papers and leaves out revisions. arXiv's records do not separate a late cross-list from a correction, so papers of the last 30 days with one version are kept and marked `late`, and the rest are listed in `RUN/left-out.json`. A paper that arXiv added to a covered date after the last run is also marked `late`. `fetch` counts these papers in a line of their own, and the page states the number. It writes:
 
 - `RUN/papers/01.json`: every new paper, with its abstract
 - `RUN/groups/01.md` and so on: about 40 abstracts each, in random order

@@ -232,6 +232,36 @@ def test_papers_added_to_a_covered_day_are_caught(tmp_path, monkeypatch):
     assert papers["2612.37785"]["late"]
 
 
+def test_papers_of_a_covered_day_are_counted_apart(tmp_path, monkeypatch, capsys):
+    run_fetch(tmp_path, monkeypatch, [oai(*DAY)], covered="2026-12-24", screened=["2612.27766", "2612.37900"])
+    out = capsys.readouterr().out
+    assert "1 papers from 1 announcement(s), 2026-12-25 to 2026-12-25." in out
+    assert "1 papers announced by 2026-12-24 that the last run did not screen." in out
+    day = ap.load_day(tmp_path / "run")
+    assert day["addedLater"] == {"date": "2026-12-24", "papers": 1}
+    assert (day["from"], day["through"]) == ("2026-12-25", "2026-12-25")
+
+
+def test_a_run_without_papers_of_a_covered_day_reads_as_before(tmp_path, monkeypatch, capsys):
+    run_fetch(tmp_path, monkeypatch, [oai(*DAY)], covered="2026-12-23")
+    assert "4 papers from 2 announcement(s), 2026-12-24 to 2026-12-25." in capsys.readouterr().out
+    assert "addedLater" not in ap.load_json(tmp_path / "run/papers/01.json")
+
+
+def test_the_count_of_a_covered_day_reaches_the_page_and_the_memory(tmp_path):
+    args, _ = make_run(tmp_path)
+    day = ap.load_json(args.run / "papers/01.json")
+    late = {"date": "2026-12-23", "papers": 2}
+    ap.save_json(args.run / "papers/01.json", {**day, "addedLater": late})
+    ap.build(args)
+    [page] = args.run.glob("aparture-*.html")
+    assert page_data(page)["addedLater"] == late
+    ap.save(args)
+    saved = ap.load_json(args.memory / "runs/2026-12-24/run.json")
+    assert (saved["addedLater"], saved["coveredThrough"]) == (late, "2026-12-24")
+    assert memory.check(args.memory) == []
+
+
 def test_a_long_gap_is_cut_at_thirty_days(tmp_path, monkeypatch, capsys):
     client = run_fetch(tmp_path, monkeypatch, [oai(*DAY)], covered="2026-06-02")
     assert "from=2026-11-20" in client.urls[0]

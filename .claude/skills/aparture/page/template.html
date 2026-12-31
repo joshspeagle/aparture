@@ -13,6 +13,8 @@ To fill it by hand, copy this file and replace:
    "read" is "full", "part" or "abstract". "html" is false for a paper with no web version on arXiv.
    "all" lists every screened paper as [number, title, fit, strength, reason, reason for strength].
    "profile" holds the reader's profile and learned rules. Leave it out to leave out that part.
+   "addedLater" is there when arXiv added papers to a date that an earlier briefing covered, as
+   {"date": "2026-12-24", "papers": 12}, with the newest such date.
 2. the text between APARTURE-VISUALS-START and APARTURE-VISUALS-END, with the figures made
    for the day. A paragraph that holds only [[v-name]] puts the figure in that place.
 
@@ -653,6 +655,7 @@ const paper = (p) => `<article id="p-${esc(p.id)}"><h3><span class="n">${numberO
 const list = (items, field) => `<ul class="short">${items.map((p) => `<li id="p-${esc(p.id)}"><h3>${numberOf.get(p.id)}. ${out(abs(p.id), inline(p.title))}</h3><p>${inline(p[field])}</p>${by(p)}${score(p)}${acts(p)}</li>`).join('')}</ul>`;
 
 const total = minutes([D.lede, ...themes.flatMap((t) => [t.intro, ...t.papers.flatMap((p) => [p.pitch, p.text, p.for_reader])]), ...also.map((p) => p.line)].join(' '));
+const late = D.addedLater;
 const span = D.covers.from === D.covers.through ? day(D.covers.through, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : `${day(D.covers.from, { month: 'long', day: 'numeric' })} to ${day(D.covers.through, { month: 'long', day: 'numeric' })}`;
 document.title = `arXiv briefing, ${day(D.date, { month: 'long', day: 'numeric' })}`;
 
@@ -680,7 +683,7 @@ $('#page').innerHTML = `
 <div class="mast"><span class="brand">${document.getElementById('logo').innerHTML.trim() || 'Ap<b>ar</b>ture'}</span><span>${esc(span)}</span></div>
 <h1>${inline(D.headline)}</h1>
 <div class="facts"><span>${ICON.list}${main.length} papers explained from ${Number(D.counts.screened).toLocaleString()}</span><span>${ICON.time}About ${total} ${total === 1 ? 'minute' : 'minutes'}</span>${D.profile?.text ? `<a href="#profile">${ICON.who}Your profile</a>` : ''}</div>
-<p class="status">Written by an AI${D.again ? `, as a new run of the briefing of ${day(D.again.slice(0, 10), { month: 'long', day: 'numeric' })}` : ''}${D.updated ? `, updated ${day(D.updated, { month: 'long', day: 'numeric', year: 'numeric' })}` : ''}.</p>
+<p class="status">Written by an AI${D.again ? `, as a new run of the briefing of ${day(D.again.slice(0, 10), { month: 'long', day: 'numeric' })}` : ''}${D.updated ? `, updated ${day(D.updated, { month: 'long', day: 'numeric', year: 'numeric' })}` : ''}.${late ? ` ${late.papers.toLocaleString()} of the screened papers ${late.papers === 1 ? 'was' : 'were'} announced by ${day(late.date, { month: 'long', day: 'numeric' })}, but an earlier briefing did not have ${late.papers === 1 ? 'it' : 'them'} yet.` : ''}</p>
 <div class="lede text">${text(D.lede, place())}</div>
 ${D.gaps?.length ? `<div class="gaps">${ICON.info}<p>About this run: ${D.gaps.map(inline).join(' ')}</p></div>` : ''}
 ${main.length ? glance() : ''}
