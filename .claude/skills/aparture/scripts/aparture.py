@@ -878,6 +878,20 @@ def shortlist(args):
 # --- Full text --------------------------------------------------------------
 
 
+def with_range_dashes(tex, shown):
+    """Puts back the dash of a range such as 25–37, which arXiv shows but leaves out of its TeX."""
+    place = 0  # Behind the last number of the formula that was found in the TeX.
+    for before, part, after in zip(["", *shown], shown, [*shown[1:], ""]):
+        if re.search(r"[0-9]", part):
+            found = tex.find(part, place)
+            place = place if found < 0 else found + len(part)
+        elif part == "–" and re.search(r"[0-9]$", before) and re.match(r"[0-9]", after):
+            if tex[:place].endswith(before) and tex.startswith(after, place):
+                tex = f"{tex[:place]}–{tex[place:]}"
+                place += 1
+    return tex
+
+
 class PaperText(HTMLParser):
     """Turns arXiv's HTML version of a paper into plain text and figures."""
 
@@ -891,6 +905,7 @@ class PaperText(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.parts, self.figures = [], []
         self._skipped, self._depth = None, 0  # The element that is left out, and its nesting.
+        self._tex, self._shown, self._notes = "", [], 0  # A formula, its parts on the page, open annotations.
         self._open = []  # Figures that are open, innermost last.
 
     def handle_starttag(self, tag, attrs):
@@ -898,9 +913,10 @@ class PaperText(HTMLParser):
         attrs = {name: value or "" for name, value in attrs}
         if self._skipped:
             self._depth += tag == self._skipped
+            self._notes += tag.startswith("annotation")
             return
         if tag == "math":
-            self._emit(f"${attrs.get('alttext', '')}$")
+            self._tex, self._shown, self._notes = attrs.get("alttext", ""), [], 0
         if tag == "math" or tag in self.SKIP or self.LEFT_OUT.search(attrs.get("class", "")):
             self._skipped, self._depth = tag, 1
             return
@@ -920,7 +936,10 @@ class PaperText(HTMLParser):
         """Process a closing HTML tag and finalize completed figure metadata."""
         if self._skipped:
             self._depth -= tag == self._skipped
+            self._notes -= tag.startswith("annotation")
             if self._depth == 0:
+                if self._skipped == "math":
+                    self._emit(f"${with_range_dashes(self._tex, self._shown)}$")
                 self._skipped = None
             return
         if tag in self.BREAK:
@@ -940,6 +959,8 @@ class PaperText(HTMLParser):
         """Accumulate visible text data outside skipped elements."""
         if not self._skipped:
             self._emit(data)
+        elif self._skipped == "math" and not self._notes and data.strip():
+            self._shown.append(data.strip())
 
     def _emit(self, text):
         self.parts.append(text)
@@ -1040,13 +1061,14 @@ def tokens(value):
         except KeyError:
             return TEX_SYMBOLS.get(name, match.group())
 
+    value = re.sub(r"(?<=\d)\\,(?=\d{3}(?!\d))", " ", value)  # 65\,536 in TeX is 65 536.
     value = re.sub("[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+", lambda m: "^" + m.group().translate(SUPERSCRIPTS), value)
     value = re.sub(r"\\([A-Za-z]+)", symbol, value)
     value = unicodedata.normalize("NFKC", value).translate(QUOTE_MARKS).replace("\u223c", "~")
     value = re.sub("[\u00ad${}]", "", value).replace("\u2014", " \u2014 ")
     value = re.sub("[\u2010-\u2013\u2212]", "-", value)
     value = re.sub(r"(?<=[^\W\d_])-\n?(?=[^\W\d_])", "", value)
-    value = re.sub(r"(?<![\w.,])\d{1,3}(?: \d{3})+(?!\d)", lambda m: m.group().replace(" ", ""), value)
+    value = re.sub(r"(?<![\w.,^])\d{1,3}(?: \d{3})+(?!\d)", lambda m: m.group().replace(" ", ""), value)
     return [re.sub(r"\s", "", token) for token in TOKEN.findall(value)]
 
 
@@ -1112,7 +1134,9 @@ SHORT_SCALES = {"k": 3, "M": 6, "B": 9}
 # and TeX subscripts or multi-letter units ("50M_\odot", "50Mpc").
 SHORT_SCALE_VALUE = re.compile(r"(?<![\w.,])(\d+(?:,\d{3})*(?:\.\d+)?)([kMB])(?![^\W\d_]|_|\\)")
 SMALL_NUMBERS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
-SMALL_NUMBERS += ["eleven", "twelve"]
+SMALL_NUMBERS += ["eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen"]
+SMALL_NUMBERS += ["seventeen", "eighteen", "nineteen", "twenty"]
+TENS = {"twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"}
 # A single digit counts as a result when one of these follows it.
 UNITS = {"%", "percent", "times", "×", "σ", "sigma", "point", "points", "solar", "dex", "mag", "mas", "km"}
 UNITS |= {"pc", "kpc", "Mpc", "yr", "Myr", "Gyr", "year", "years", "day", "days", "hours", "K", "GB"}
@@ -1172,6 +1196,28 @@ def numbers_in(text):
     return found
 
 
+def number_word(words, i):
+    """The number word at `i`, or None. In "one hundred and twenty" and "twenty five", no word counts alone."""
+    word, after = words[i].lower(), after_word(words, i)
+    if word not in SMALL_NUMBERS:
+        return None
+    number = SMALL_NUMBERS.index(word) + 1
+    before = [w.lower() for w in words[max(0, i - 2) : i]]
+    if before[-1:] == ["and"]:
+        before = [w for w in before[:-1] if w not in TENS]
+    is_digit = after in SMALL_NUMBERS[:9]
+    if after == "hundred" or (word in TENS and is_digit) or {*before[-1:]} & {"hundred", *SCALES}:
+        return None
+    if before and before[-1] in TENS and number < 10:
+        return None
+    return Decimal(number)
+
+
+def after_word(words, i):
+    """The word behind the one at `i`, in small letters."""
+    return words[i + 1].lower() if i + 1 < len(words) else ""
+
+
 def source_numbers(*texts):
     """Every number that a source states, in each way a briefing could tell it.
 
@@ -1186,8 +1232,8 @@ def source_numbers(*texts):
         words = tokens(text)
         for i, word in enumerate(words):
             digits = word.lstrip("-").replace(",", "")
-            if word.lower() in SMALL_NUMBERS:
-                found.add(Decimal(SMALL_NUMBERS.index(word.lower()) + 1))
+            if small := number_word(words, i):
+                found |= {small.scaleb(SCALES.get(after_word(words, i), 0)), measured(small, words, i)} - {None}
             if not re.fullmatch(r"\d+(\.\d+)?", digits):
                 continue
             number, after = Decimal(digits), words[i + 1 : i + 5]
@@ -1965,7 +2011,7 @@ def save(args):
         return "The numbers used in the briefing were checked against these notes."
 
     texts = {
-        i: f"# {day['papers'][i]['title']}\n\narXiv:{i}. Run {run_id}, model {args.model}. "
+        i: f"# {day['papers'][i]['title']}\n\narXiv:{i}. Run {run_id}, model {note.get('model', args.model)}. "
         f"Read: {note['read']}. {note_check(note)}"
         f"\n\n{note['text']}"
         for i, note in notes.items()

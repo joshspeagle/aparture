@@ -102,3 +102,4 @@ When more than three announcements wait, the skill asks whether to cover all of 
 
 - **PDF only:** Install `pdftotext`, a program of the Poppler package, so that the scripts can read papers that arXiv offers only as a PDF.
 - **No network access:** The skill can read arXiv's pages in a browser that the model controls. The scripts cannot check quotes from a paper that was read this way.
+- **Declined by the model:** A safety filter can stop a model at an abstract or a paper. The page names such a paper. If your product can give a helper another model, name one in the chat, and ask to keep it as a rule. After the briefing is out, that model can read a paper whose full read was declined. The updated page then says which model did what.
