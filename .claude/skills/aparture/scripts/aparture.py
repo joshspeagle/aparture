@@ -714,7 +714,8 @@ def write_run(run, papers, left_out, dates, settings, again=None, added=None):
     """
     run = Path(run)
     (run / "run.json").unlink(missing_ok=True)  # New papers make a new run.
-    (run / "ungraded.json").unlink(missing_ok=True)
+    for left_over in ("ungraded.json", "shortlist.md"):
+        (run / left_over).unlink(missing_ok=True)
     papers = [{**paper, "own": True} if is_own(paper, settings["names"]) else paper for paper in papers]
     earlier = recall.Memory(remembered(settings["folder"], again))
 
@@ -836,7 +837,7 @@ def split(args):
 
 
 def shortlist(args):
-    """Print the highest-scoring graded candidates for ranking and full reads."""
+    """Print the highest-scoring graded candidates for ranking and full reads, and save the same text."""
     papers = load_day(args.run)["papers"]
     grades = load_grades(args.run, papers)
     ungraded = load_ungraded(args.run)
@@ -845,23 +846,29 @@ def shortlist(args):
     best = sorted(best, key=lambda i: grades[i][:2], reverse=True)[:SHORTLIST_SIZE]
     top = best[:SHORTLIST_ABSTRACTS]
     random.Random(len(papers)).shuffle(best)
-    print(
+    lines = [
         f"{len(grades)} of {len(papers)} papers are graded. The {len(best)} best fits follow in random order, "
         f"with the abstracts of the first {len(top)} by grade.\n"
-    )
+    ]
     if ungraded:
-        print(f"Without a grade, so name them in gaps: {', '.join(ungraded)}.\n")
+        lines.append(f"Without a grade, so name them in gaps: {', '.join(ungraded)}.\n")
     if own:
-        print("By the reader, so each gets one line under `also` and no full read:")
-        print("".join(f"{i}  {papers[i]['title']}\n    {papers[i].get('abstract') or ''}\n" for i in own))
+        lines.append("By the reader, so each gets one line under `also` and no full read:")
+        lines.append("".join(f"{i}  {papers[i]['title']}\n    {papers[i].get('abstract') or ''}\n" for i in own))
     for paper_id in best:
         fit, strength, reason, strength_reason = grades[paper_id]
-        print(f"{paper_id}  fit {fit:.1f}  strength {strength:.1f}  {papers[paper_id]['title']}")
-        print(f"    {reason}")
+        lines.append(f"{paper_id}  fit {fit:.1f}  strength {strength:.1f}  {papers[paper_id]['title']}")
+        lines.append(f"    {reason}")
         if strength_reason:
-            print(f"    Strength: {strength_reason}")
+            lines.append(f"    Strength: {strength_reason}")
         if paper_id in top and papers[paper_id].get("abstract"):
-            print(f"    {papers[paper_id]['abstract']}\n")
+            lines.append(f"    {papers[paper_id]['abstract']}\n")
+    listed = "\n".join(lines)
+    file = Path(args.run, "shortlist.md")
+    file.write_text(f"{listed.rstrip()}\n", encoding="utf-8", newline="\n")
+    # First, because some tools show only the start of a long output.
+    print(f"{file} holds this list of {len(best) + len(own)} papers. Read it to its end if the output is cut.\n")
+    print(listed)
 
 
 # --- Full text --------------------------------------------------------------

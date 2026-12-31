@@ -588,6 +588,18 @@ def test_shortlist_prints_every_paper_with_enough_fit(tmp_path, capsys):
     ]
 
 
+def test_the_shortlist_is_also_a_file_that_the_output_names_first(tmp_path, capsys):
+    args, _ = make_run(tmp_path)
+    grades = [[f"2612.0000{k}", 8, 5, "Reason σ", "Tested"] for k in range(1, 5)]
+    ap.save_json(args.run / "grades/01.json", grades)
+    ap.shortlist(args)
+    first, _, printed = capsys.readouterr().out.partition("\n\n")
+    assert first.startswith(f"{args.run / 'shortlist.md'} holds this list of 4 papers.")
+    saved = (args.run / "shortlist.md").read_text(encoding="utf-8")
+    assert saved.strip() == printed.strip()
+    assert all(row[0] in saved for row in grades) and "Reason σ" in saved
+
+
 def test_commands_read_and_write_utf8_on_every_system(tmp_path):
     folder = make_memory(tmp_path, covered="2026-12-24")
     script = ap.SKILL_DIR / "scripts/aparture.py"
