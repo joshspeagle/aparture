@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from test_aparture import ap
+from test_aparture import RANGES, ap, range_formula
 
 ROOT = Path(__file__).resolve().parents[2]
 CHECK = """
@@ -111,15 +111,18 @@ console.log(JSON.stringify(readPaperHtml(fs.readFileSync(0, 'utf8'))));
 
 @pytest.mark.skipif(not (ROOT / "node_modules/jsdom").exists(), reason="needs npm ci")
 def test_the_app_and_the_skill_read_the_same_text_from_a_page():
+    ranges = "".join(f"<p>{range_formula(tex, *parts)}</p>" for tex, parts, _ in RANGES)
+    page = PAGE.replace("</article>", f"{ranges}</article>")
     command = ["node", "--input-type=module", "-e", READ]
-    done = subprocess.run(command, cwd=ROOT, input=PAGE, capture_output=True, text=True, check=True)
+    done = subprocess.run(command, cwd=ROOT, input=page, capture_output=True, text=True, check=True)
     app = json.loads(done.stdout)
     parser = ap.PaperText()
-    parser.feed(PAGE)
+    parser.feed(page)
     parser.close()
     figures = [{key: figure[key] for key in ("id", "caption", "src")} for figure in parser.figures]
     assert app["figures"] == figures and figures[-1]["src"] == "x3.svg"
     assert app["text"].split() == parser.text().split()
+    assert app["text"].split("\n\n")[-len(RANGES) :] == [told for *_, told in RANGES]
 
 
 def test_parse_records_skips_empty_datestamp_and_edited_rejects_non_string_replace():

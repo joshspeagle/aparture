@@ -276,6 +276,34 @@ def test_text():
     assert p.figures == [{"id": "S1.F1", "caption": "Figure 1: The $z$ plot.", "src": "x1.png"}]
 
 
+def range_formula(tex, *parts):
+    shown = "".join(f"<mn>{part}</mn>" if part[0].isdigit() else f"<mtext>{part}</mtext>" for part in parts)
+    note = f'<annotation encoding="application/x-tex">{tex}</annotation>'
+    return f'<math alttext="{tex}"><semantics><mrow>{shown}</mrow>{note}</semantics></math>'
+
+
+RANGES = [
+    ("2537", ["25", "–", "37"], "$25–37$"),
+    ("250030,000", ["2500", "–", "30,000"], "$2500–30,000$"),
+    ("1313", ["1", "–", "3", " ", "1", "–", "3"], "$1–31–3$"),
+    ("N=13,\\ 13", ["N", "=", "13", ",", "1", "–", "3"], "$N=13,\\ 1–3$"),
+    ("12\\pm 0.5,12", ["12", "±", "0.5", ",", "1", "–", "2"], "$12\\pm 0.5,1–2$"),
+    ("2537", ["2537"], "$2537$"),
+    ("a37", ["a", "–", "37"], "$a37$"),
+    ("25-37", ["25", "–", "37"], "$25-37$"),
+    ("45^\\circ 90", ["45", "°", "–", "90"], "$45^\\circ 90$"),
+]
+
+
+@pytest.mark.parametrize(("tex", "parts", "told"), RANGES)
+def test_text_keeps_the_dash_of_a_range(tex, parts, told):
+    """arXiv shows 25–37 and writes 2537 as its TeX, so the dash comes from the page."""
+    p = ap.PaperText()
+    p.feed(f"<p>In {range_formula(tex, *parts)} of cases.</p>")
+    p.close()
+    assert p.text() == f"In {told} of cases."
+
+
 NOTES = (
     "---\nread: full\nsource: script\nminutes: 25\n---\n### Results\n\nA value of 72.7 for 78 "
     "galaxies, and 0.873 in one case.\n\n> We measure a value of $72.7 \\pm 3.3$ for the 78 "

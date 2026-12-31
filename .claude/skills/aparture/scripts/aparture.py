@@ -878,6 +878,20 @@ def shortlist(args):
 # --- Full text --------------------------------------------------------------
 
 
+def with_range_dashes(tex, shown):
+    """Puts back the dash of a range such as 25–37, which arXiv shows but leaves out of its TeX."""
+    place = 0  # Behind the last number of the formula that was found in the TeX.
+    for before, part, after in zip(["", *shown], shown, [*shown[1:], ""]):
+        if re.search(r"[0-9]", part):
+            found = tex.find(part, place)
+            place = place if found < 0 else found + len(part)
+        elif part == "–" and re.search(r"[0-9]$", before) and re.match(r"[0-9]", after):
+            if tex[:place].endswith(before) and tex.startswith(after, place):
+                tex = f"{tex[:place]}–{tex[place:]}"
+                place += 1
+    return tex
+
+
 class PaperText(HTMLParser):
     """Turns arXiv's HTML version of a paper into plain text and figures."""
 
@@ -891,6 +905,7 @@ class PaperText(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.parts, self.figures = [], []
         self._skipped, self._depth = None, 0  # The element that is left out, and its nesting.
+        self._tex, self._shown, self._notes = "", [], 0  # A formula, its parts on the page, open annotations.
         self._open = []  # Figures that are open, innermost last.
 
     def handle_starttag(self, tag, attrs):
@@ -898,9 +913,10 @@ class PaperText(HTMLParser):
         attrs = {name: value or "" for name, value in attrs}
         if self._skipped:
             self._depth += tag == self._skipped
+            self._notes += tag.startswith("annotation")
             return
         if tag == "math":
-            self._emit(f"${attrs.get('alttext', '')}$")
+            self._tex, self._shown, self._notes = attrs.get("alttext", ""), [], 0
         if tag == "math" or tag in self.SKIP or self.LEFT_OUT.search(attrs.get("class", "")):
             self._skipped, self._depth = tag, 1
             return
@@ -920,7 +936,10 @@ class PaperText(HTMLParser):
         """Process a closing HTML tag and finalize completed figure metadata."""
         if self._skipped:
             self._depth -= tag == self._skipped
+            self._notes -= tag.startswith("annotation")
             if self._depth == 0:
+                if self._skipped == "math":
+                    self._emit(f"${with_range_dashes(self._tex, self._shown)}$")
                 self._skipped = None
             return
         if tag in self.BREAK:
@@ -940,6 +959,8 @@ class PaperText(HTMLParser):
         """Accumulate visible text data outside skipped elements."""
         if not self._skipped:
             self._emit(data)
+        elif self._skipped == "math" and not self._notes and data.strip():
+            self._shown.append(data.strip())
 
     def _emit(self, text):
         self.parts.append(text)
