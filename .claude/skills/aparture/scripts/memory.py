@@ -938,7 +938,7 @@ def _without_model(reading: str) -> str:
     The name ends where the sentences begin that the skill and the app write
     after it. A line in other words stays whole, so that no difference is hidden.
     """
-    line = r"^(arXiv:.*?), model .+?\.(?= (?:Read: |Written by )|$)"
+    line = r"^(arXiv:.*?), model .+?\.(?= (?:Read: |Written by ))"
     return re.sub(line, r"\1.", reading, count=1, flags=re.MULTILINE).strip()
 
 

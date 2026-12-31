@@ -216,7 +216,7 @@ def test_join_is_silent_when_notes_differ_in_the_name_of_the_model_alone(tmp_pat
         ("A. Read: full. Its numbers.", "B 5.6 (v. New). Read: full. Its numbers.", True),
         ("A. Read: full. Its numbers.", "B. Read: part. Its numbers.", False),
         ("A. Written by a model.", "Llama 4. Instruct. Written by a model.", True),
-        ("A. 8 of 30 pages were read. The rest", "B. 30 of 30 pages were read. The rest", False),
+        ("A. 8 of 30 pages were read. The rest failed.", "B. 30 of 30 pages were read. All is well.", False),
     ],
 )
 def test_only_the_name_of_the_model_is_left_out_of_the_comparison(one, other, same):
