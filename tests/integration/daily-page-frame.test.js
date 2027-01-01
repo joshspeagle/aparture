@@ -366,6 +366,23 @@ it('saves once for two clicks, and starts a new comment after it', async () => {
   expect(heard.at(-1)).toMatchObject({ aparture: 'state', state: { done: ['note: First'] } });
 });
 
+it('counts only the new reactions in the app, which saves each once', async () => {
+  const { page, tell, find } = await openPage();
+  await tell({ state: {} });
+  const write = (id, words) => {
+    find(id).value = words;
+    find(id).dispatchEvent(new page.Event('input', { bubbles: true }));
+  };
+  find('[data-id="2612.00001"] [data-act="star"]').click();
+  write('#ap-comment', 'First');
+  expect(find('.go').textContent).toBe('Save 2 reactions');
+  find('#send').click();
+  await tell({ saved: true, words: 'Saved 2.' });
+  write('#ap-comment', 'Second');
+  expect(find('#ap-text').value.split('\n')).toHaveLength(3);
+  expect(find('.go').textContent).toBe('Save 1 reaction');
+});
+
 it('drops a kept state that it cannot read', async () => {
   const { tell, find } = await openPage();
   const state = { done: 3, sent: 'x', comment: { a: 1 }, '2612.00002': 'star' };
@@ -505,13 +522,35 @@ it('counts a reaction that the reader adds while a copy is on its way as new', a
   let finish;
   const writeText = () => new Promise((resolve) => (finish = resolve));
   Object.defineProperty(window.navigator, 'clipboard', { value: { writeText } });
-  const stars = [...window.document.querySelectorAll('article [data-act="star"]')];
-  stars[0].click();
+  const star = (id) => find(`article .acts[data-id="${id}"] [data-act="star"]`).click();
+  star('2612.00001');
   await press('.dock .go');
-  stars[1].click();
+  star('2612.00002');
   finish();
   await settle();
-  expect(find('.dock .go').textContent).toBe('Copy 1');
+  // The next copy holds both stars.
+  expect(find('.dock .go').textContent).toBe('Copy 2');
+});
+
+it('names as many reactions as it copies, also after an earlier copy', async () => {
+  const { find, press, settle, window } = await readPage();
+  const copied = [];
+  const writeText = async (text) => void copied.push(text);
+  Object.defineProperty(window.navigator, 'clipboard', { value: { writeText } });
+  for (const id of ['2612.00001', '2612.00002'])
+    find(`article .acts[data-id="${id}"] [data-act="star"]`).click();
+  await press('.dock .go');
+  await settle();
+  expect(find('.dock .go').textContent).toBe('Copied');
+
+  const comment = find('#ap-comment');
+  comment.value = 'Stricter grades, please.';
+  comment.dispatchEvent(new window.Event('input', { bubbles: true }));
+  expect(find('.dock .go').textContent).toBe('Copy 3');
+  await press('.dock .go');
+  await settle();
+  expect(copied[1].split('\n')).toHaveLength(4);
+  expect(copied[1]).toContain('star 1 (2612.00001)\nstar 2 (2612.00002)\nnote: Stricter grades');
 });
 
 it('measures equations and tables again when what they hold changes its width', async () => {
