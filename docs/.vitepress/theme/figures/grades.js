@@ -1,7 +1,7 @@
 // Fit against Strength for every paper of the example run.
 
 import { circle, line, rect, svg, text } from './kit.js';
-import { RANKED_FROM, READ_FROM } from './steps.js';
+import { RANKED_FROM, READ_FROM, STRONG_FROM } from './steps.js';
 
 export function gradesFigure({ papers, briefing }, isWide) {
   const [width, height] = isWide ? [640, 340] : [360, 380];
@@ -9,19 +9,20 @@ export function gradesFigure({ papers, briefing }, isWide) {
   const x = (fit) => plot.left + (fit / 10) * (plot.right - plot.left);
   const y = (strength) => plot.bottom - (strength / 10) * (plot.bottom - plot.top);
   const ticks = [0, 2, 4, 6, 8, 10];
-  let out = rect(x(READ_FROM), plot.top, x(10) - x(READ_FROM), plot.bottom - plot.top, 'zone');
+  let out = rect(x(READ_FROM), plot.top, x(10) - x(READ_FROM), y(STRONG_FROM) - plot.top, 'zone');
   for (const tick of ticks) {
     out += line(plot.left, y(tick), plot.right, y(tick), 'grid');
     out += text(plot.left - 8, y(tick) + 4, tick, 's mute', ' text-anchor="end"');
     out += text(x(tick), plot.bottom + 17, tick, 's mute', ' text-anchor="middle"');
   }
-  for (const [at, words] of [
-    [RANKED_FROM, 'ranked'],
-    [READ_FROM, 'can be read in full'],
+  for (const [at, words, bottom] of [
+    [RANKED_FROM, 'ranked', plot.bottom],
+    [READ_FROM, 'can be read in full', y(STRONG_FROM)],
   ]) {
-    out += line(x(at), plot.top, x(at), plot.bottom, 'limit');
+    out += line(x(at), plot.top, x(at), bottom, 'limit');
     out += text(x(at) + 5, plot.top - 8, words, 's ink');
   }
+  out += line(x(READ_FROM), y(STRONG_FROM), x(10), y(STRONG_FROM), 'limit');
   // The papers that were read come last, on top of the others.
   for (const paper of [...papers].sort((a, b) => a.isRead - b.isRead)) {
     out += circle(

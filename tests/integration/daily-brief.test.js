@@ -361,6 +361,14 @@ describe('aparture brief', () => {
     expect((await brief()).code).toBe(0);
   }, 30_000);
 
+  it('goes on without the only chosen paper when the model writes no notes on it', async () => {
+    writeJson('run/choice.json', { ...readJson('run/choice.json'), read: [idOf(1)] });
+    answer = (prompt) => (kindOf(prompt) === 'notes' ? '```\n\n```' : usualAnswer(prompt));
+    const { code, stderr } = await brief();
+    expect(code, stderr).toBe(0);
+    expect(readJson('run/briefing.json').gaps.join('\n')).toContain('The model wrote no notes on');
+  }, 30_000);
+
   it('stops when the model writes no notes on most papers', async () => {
     answer = (prompt) => (kindOf(prompt) === 'notes' ? '```\n\n```' : usualAnswer(prompt));
     const { code, stderr } = await brief();

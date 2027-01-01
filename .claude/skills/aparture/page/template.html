@@ -640,7 +640,7 @@ const grade = (x) => Number(x).toFixed(1);
 // What a grade means, in the words of rules/grading.md, and why this paper got it.
 const SCALE = {
   fit: ['little or no connection to your profile', 'a weak connection to your profile', 'a moderate connection to your profile', 'a strong overlap with your interests', 'the core of your work'],
-  strength: ['poorly executed or flawed', 'incremental, with limited novelty', 'competent work with standard approaches', 'a significant advance', 'likely a landmark in its field'],
+  strength: ['poorly executed or flawed', 'a small variation, or thin support', 'sound work that carries known ideas to one more case', 'a new idea, explanation or result', 'likely a landmark in its field'],
 };
 const meaning = (of, x) => SCALE[of][x >= 9 ? 4 : x >= 7 ? 3 : x >= 5 ? 2 : x >= 3 ? 1 : 0];
 const whyOf = new Map((D.all ?? []).map((a) => [a[0], { fit: a[4], strength: a[5] }]));

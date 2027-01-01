@@ -53,11 +53,11 @@ A figure of the paper appears when the paper's license allows a copy. Otherwise 
 Each paper has two grades from 0 to 10, and Aparture does not average them. Open the grades under a paper's title to see what each number means and why the paper got it.
 
 - **Fit** says how well the paper matches your profile. Only your core work reaches 9 or 10.
-- **Strength** says how significant and well executed the work appears from its abstract. It does not depend on your profile. Most competent work gets 4 to 6.
+- **Strength** says how much the paper adds to what is known, and how well that is supported, as far as its abstract shows. It does not depend on your profile. A 7 needs a new idea, explanation, or result. Sound work that carries known ideas to one more case gets 4 to 6.
 
-<Fig name="grades" alt="Forty-eight papers by Fit and Strength. Most have a Fit below 3. A dashed line at a Fit of 3 marks where the ranking starts, and one at 5 where a full read is possible. The five papers that were read have the highest Fit, from 7.4 to 9.4.">
+<Fig name="grades" alt="Forty-eight papers by Fit and Strength. Most have a Fit below 3. A dashed line at a Fit of 3 marks where the ranking starts, and lines at a Fit of 6 and a Strength of 7 enclose the papers that can be read in full. The five papers that were read have the highest Fit, from 7.4 to 9.4.">
 
-The 48 invented papers of the example. The five red ones were read in full, because this example is set to read at most five. Fit decides which papers are ranked and read, and Strength orders papers of similar Fit.
+The 48 invented papers of the example. The five red ones were read in full, because this example is set to read at most five. A full read needs both grades, and among those papers the stronger one comes first.
 
 </Fig>
 

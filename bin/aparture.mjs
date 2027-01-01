@@ -113,12 +113,13 @@ async function cmdChoose(flags) {
   const { day, choice, grades, runDir } = result;
   const titles = new Map(day.papers.map((p) => [p.id, p.title]));
   const lines = choice.order.flatMap((id, i) => {
-    const { fit, strength, reason } = grades.get(id);
+    const { fit, strength, reason, strengthReason } = grades.get(id);
     const mark = choice.read.includes(id) ? '*' : ' ';
     const scores = `${fit.toFixed(1)}  ${strength.toFixed(1)}`;
     return [
       `${mark} ${String(i + 1).padStart(2)}  ${id}  ${scores}  ${titles.get(id)}`,
       `      ${reason}`,
+      ...(strengthReason ? [`      ${strengthReason}`] : []),
     ];
   });
   const text = [

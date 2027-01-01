@@ -154,7 +154,7 @@ describe('withRunLock', () => {
 
 describe('choosePapers', () => {
   const grades = new Map(
-    papers(20).map(({ id }, i) => [id, { fit: 10 - i / 2, strength: 5, reason: 'r' }])
+    papers(20).map(({ id }, i) => [id, { fit: 10 - i / 2, strength: 7, reason: 'r' }])
   );
   const choose = (ask, fullReads = 3) =>
     choosePapers(papers(20), grades, { ...shared, ask, fullReads });
@@ -166,13 +166,52 @@ describe('choosePapers', () => {
       order: shownIn(prompt)
         .sort((a, b) => b.n - a.n)
         .map(({ index }) => index),
-      // Paper 14 has a Fit below 5, and the limit is three papers.
+      // Paper 14 has a Fit below 6, and the limit is three papers.
       read: [1, 2, 14, 7, 5].map((n) => indexOf(prompt, n)),
     }));
     // A Fit under 3 leaves papers 16 to 20 out.
     expect(order).toEqual(ids(15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1));
     expect(read).toEqual(ids(7, 5, 2));
     expect(isRanked).toBe(true);
+  });
+
+  it('chooses only papers that are good enough, and one paper when none is', async () => {
+    const reply = async ({ prompt }) => ({
+      order: shownIn(prompt)
+        .sort((a, b) => a.n - b.n)
+        .map(({ index }) => index),
+      read: [1, 2, 3].map((n) => indexOf(prompt, n)),
+    });
+    const graded = (...rows) =>
+      new Map(rows.map(([fit, strength], i) => [paper(i + 1).id, { fit, strength, reason: 'r' }]));
+    const readOf = async (table) =>
+      (await choosePapers(papers(3), table, { ...shared, ask: reply, fullReads: 3 })).read;
+    expect(await readOf(graded([9.5, 6.9], [6, 7], [5.9, 9]))).toEqual(ids(2));
+    expect(await readOf(graded([5.9, 9], [9.5, 6.9], [9, 6]))).toEqual(ids(2));
+    expect(await readOf(graded([5.9, 9], [5, 9], [4, 9]))).toEqual([]);
+  });
+
+  it('ranks a paper that is good enough, however many others fit better', async () => {
+    const many = papers(70);
+    const table = new Map(many.map(({ id }) => [id, { fit: 10, strength: 6.9, reason: 'r' }]));
+    table.set(paper(70).id, { fit: 6, strength: 7, reason: 'r' });
+    const ask = () => Promise.reject(failure({ code: 'CONTENT_REFUSAL' }));
+    const { order, read } = await choosePapers(many, table, { ...shared, ask, fullReads: 3 });
+    expect([order.length, order[0], read]).toEqual([60, paper(70).id, ids(70)]);
+  });
+
+  it('orders the papers that fit by Strength when the model does not', async () => {
+    const table = new Map(
+      [
+        [10, 4],
+        [6, 6.9],
+        [5.9, 9],
+        [8, 6.9],
+      ].map(([fit, strength], i) => [paper(i + 1).id, { fit, strength, reason: 'r' }])
+    );
+    const ask = () => Promise.reject(failure({ code: 'CONTENT_REFUSAL' }));
+    const { order, read } = await choosePapers(papers(4), table, { ...shared, ask, fullReads: 3 });
+    expect([order, read]).toEqual([ids(4, 2, 1, 3), ids(4)]);
   });
 
   it("does not rank or read the reader's own papers", async () => {

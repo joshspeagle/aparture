@@ -311,7 +311,7 @@ def test_the_page_and_the_rules_count_as_the_scripts_do():
     assert f"/ {limits['wordsPerMinute']})" in template
     rules = (ap.SKILL_DIR / "rules/writing.md").read_text(encoding="utf-8")
     most = limits["minutes"] * limits["wordsPerMinute"]
-    said = [f"10 to {limits['minutes']} minutes", f"{most:,} words", "At most eight papers", f"50 to {limits['briefText']} words"]
+    said = [f"at most {limits['minutes']} minutes", f"{most:,} words", "At most eight papers", f"50 to {limits['briefText']} words"]
     lengths = limits["words"]
     said += [f"120 to {lengths['lede']} words", f"40 to {lengths['intro']} words", f"up to {lengths['line']} words"]
     said += [f"up to {lengths['pitch']} words", f"up to {lengths['firstText']} words", f"130 to {lengths['text']} words"]

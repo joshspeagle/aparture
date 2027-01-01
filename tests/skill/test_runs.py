@@ -664,6 +664,24 @@ def test_shortlist_prints_every_paper_with_enough_fit(tmp_path, capsys):
     ]
 
 
+def test_the_shortlist_names_the_papers_that_are_good_enough(tmp_path, monkeypatch, capsys):
+    args, _ = make_run(tmp_path)
+    monkeypatch.setattr(ap, "SHORTLIST_SIZE", 3)
+
+    def listed(*grades):
+        rows = [[f"2612.0000{k}", fit, strength, "r", "s"] for k, (fit, strength) in enumerate(grades, 1)]
+        ap.save_json(args.run / "grades/01.json", rows)
+        ap.shortlist(args)
+        return capsys.readouterr().out
+
+    out = listed((10, 6.9), (9.9, 6.9), (6, 7), (9.8, 6.9))
+    assert "1 have at least a Fit of 6 and a Strength of 7" in out and "alone: 2612.00003." in out
+    assert "2612.00003  fit 6.0" in out and "2612.00004  fit" not in out, "A better fit does not push it off the list."
+    assert "None has a Fit of 6 and a Strength of 7" in listed((9, 6.9), (5.9, 9), (8, 5), (7, 5))
+    out = listed((10, 4), (9, 5), (8, 6), (6, 6.9))
+    assert "2612.00004  fit" in out and "2612.00001  fit" not in out, "Strength orders the papers that fit."
+
+
 def test_the_shortlist_is_also_a_file_that_the_output_names_first(tmp_path, capsys):
     args, _ = make_run(tmp_path)
     grades = [[f"2612.0000{k}", 8, 5, "Reason σ", "Tested"] for k in range(1, 5)]

@@ -7,14 +7,14 @@ The reader opens the page to find out what changed in their field today and whic
 ## The page, from top to bottom
 
 1. **Headline.** The day's most useful finding, in words the reader would use with a colleague.
-2. **Opening,** 120 to 200 words. The first paragraph explains that finding and why it happens. The second gives the strongest result of the other themes. The last names the one paper to read and says why, in a sentence or two. When nothing connects the day's papers, say so.
-3. **Two to five themes,** the most important first. The title makes a claim that all its papers support. The introduction takes 40 to 80 words. It explains the problem that the papers share, and says what they show together that none shows alone. When they show nothing together, say what still separates them.
+2. **Opening,** 120 to 200 words. The first paragraph explains that finding and why it happens. The second gives the strongest result of the other themes. The last names the one paper to read and says why, in a sentence or two. When nothing connects the day's papers, say so. When every paper in the themes has a Strength below 7, say that no new paper was good enough to recommend.
+3. **One to five themes,** the most important first. The title makes a claim that all its papers support. The introduction takes 40 to 80 words. It explains the problem that the papers share, and says what they show together that none shows alone. When they show nothing together, say what still separates them.
 4. **Papers inside the themes,** in reading order. Every paper here was read in full or in large part.
 5. **Also worth knowing.** Five to ten papers known from their abstracts, one or two full sentences each, up to 50 words. Start with the ones nearest the reader's own field. The reader wrote the papers marked "By the reader". Put those first, each with one line that says so, and leave them out of the themes and "Nearly made it".
 6. **Nearly made it.** The next papers in the ranking, each with the reason it stopped there.
 7. **Everything screened.** The page lists it from the grades.
 
-A usual day has about 10 papers in the themes, and a full one has 15. The open part takes 10 to 15 minutes, which is at most 3,450 words. It is the opening, the introductions, the list of "Also worth knowing", and the `pitch`, `text` and `for_reader` of every paper. A quiet day gets a short page.
+The themes have as many papers as were good enough to read in full: 15 on a full day, and one to three on a quiet one. The open part takes at most 15 minutes, which is at most 3,450 words. It is the opening, the introductions, the list of "Also worth knowing", and the `pitch`, `text` and `for_reader` of every paper. A quiet day gets a short page.
 
 ## One paper
 

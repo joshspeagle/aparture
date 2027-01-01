@@ -16,13 +16,13 @@ Aparture gets every arXiv announcement since the last run, up to 30 days back. A
 
 ## 2. Grade every abstract {#grading}
 
-The grading model reads the abstracts in groups of about 40. It gives each paper a Fit, a Strength, and a reason of at most 15 words for its Fit. A paper with a Fit of 5 or higher also gets a reason for its Strength. It sees your profile, your rules under **Selection**, and [your reactions to similar papers](/use/briefing#effect).
+The grading model reads the abstracts in groups of about 40. It gives each paper a Fit and a Strength. A Strength of 7 or higher needs a new idea, explanation, or result, and sound work that carries known ideas to one more case stays below it. A paper with a Fit of 5 or higher gets two sentences on each grade: the facts, and the verdict with what decided it. The other papers get a short reason for their Fit. It sees your profile, your rules under **Selection**, and [your reactions to similar papers](/use/briefing#effect).
 
 A model can decline a group because of one abstract. The group is then halved until that paper is alone, so that the others keep their grades. A paper that gets no grade after several tries is named on the page.
 
 ## 3. Rank and choose
 
-The ranking model puts up to 60 papers with a Fit of 3 or higher in order. It then chooses the ones to read in full, at most 12 by default. A paper needs a Fit of 5 or higher to be chosen.
+The ranking model puts up to 60 papers with a Fit of 3 or higher in order. Fit decides whether a paper belongs in the briefing, and Strength decides how high it stands. The model then chooses the ones to read in full, at most 12 by default. A paper needs a Fit of 6 or higher and a Strength of 7 or higher to be chosen, so a quiet day gives a short briefing. On a day without such a paper, Aparture reads the best one with a Fit of 6 or higher.
 
 With <span class="ui-action">Let me change the choice of papers</span>, the run waits here, and you mark the papers to read yourself.
 

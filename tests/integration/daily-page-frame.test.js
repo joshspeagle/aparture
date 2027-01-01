@@ -285,7 +285,7 @@ it('says why a paper has its grades', async () => {
   expect(find('article .score').open).toBe(false);
   expect(find('article .score dl').textContent).toBe(
     'Fit 8.0Close to: a strong overlap with your interests. Reason' +
-      'Strength 6.0Close to: competent work with standard approaches. One data set'
+      'Strength 6.0Close to: sound work that carries known ideas to one more case. One data set'
   );
 });
 

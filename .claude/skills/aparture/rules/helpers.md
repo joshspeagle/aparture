@@ -35,7 +35,7 @@ A safety filter can stop a helper because of one abstract, and the grades of its
 
 With a browser there are no groups to halve. Give the helper half of the page's papers by number.
 
-When a helper with two papers is declined, keep the notes that are finished. Give each of the other papers to a new helper of its own, once, because the filter does not say which paper it met. When a paper is declined alone, leave it out of the full reads, name it in `gaps`, and read the next one in the ranking. With a second model, the paper can still get an entry later, as the next section says. When a check is declined, make it yourself, as `rules/checking.md` allows without helpers.
+When a helper with two papers is declined, keep the notes that are finished. Give each of the other papers to a new helper of its own, once, because the filter does not say which paper it met. When a paper is declined alone, leave it out of the full reads, name it in `gaps`, and read the next one in the ranking that is good enough. With a second model, the paper can still get an entry later, as the next section says. When a check is declined, make it yourself, as `rules/checking.md` allows without helpers.
 
 ## A second model for declined papers
 
