@@ -1588,8 +1588,16 @@ def main(argv: list[str] | None = None) -> int:
         folders = [args.folder]
         if args.command == "join" and not args.other.is_file():
             folders.append(args.other)
-        if not all(is_memory(path) or is_packed(path) for path in folders):
-            print(f"This needs a memory folder of format {FORMAT}.", file=sys.stderr)
+        for path in folders:
+            if is_memory(path) or is_packed(path):
+                continue
+            if not path.exists():
+                print(f"{path} does not exist.", file=sys.stderr)
+                return 2
+            reason = f"no config.json in it names format {FORMAT}"
+            print(f"{path} is not a memory folder, because {reason}.", file=sys.stderr)
+            if path is not args.folder and (path / "feedback.jsonl").is_file():
+                print(f"To add its reactions alone, join the file {path / 'feedback.jsonl'}.", file=sys.stderr)
             return 2
         try:
             lines = pack(args.folder, args.file) if args.command == "pack" else join(args.folder, args.other)
