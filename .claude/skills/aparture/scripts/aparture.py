@@ -64,6 +64,7 @@ EARLIER_IN_GROUPS = 2  # Earlier papers printed under each abstract.
 SHORTLIST_SIZE = 60
 SHORTLIST_ABSTRACTS = 30  # So many of the best are ranked from their abstracts.
 SHORTLIST_MIN_FIT = 3.0
+READ_MIN_FIT, READ_MIN_STRENGTH = 6.0, 7.0  # rules/grading.md, "Choosing".
 FIRST_LOOKBACK_DAYS = 7  # Holds at least one announcement, also over holidays.
 MAX_CATCH_UP_DAYS = 30
 # UTC time from which the records of an announcement count as complete on its
@@ -848,13 +849,25 @@ def shortlist(args):
     ungraded = load_ungraded(args.run)
     own = [i for i in papers if papers[i].get("own") and i not in ungraded]
     best = [i for i in papers if i in grades and i not in own and grades[i][0] >= SHORTLIST_MIN_FIT]
-    best = sorted(best, key=lambda i: grades[i][:2], reverse=True)[:SHORTLIST_SIZE]
+    good = [i for i in best if grades[i][0] >= READ_MIN_FIT and grades[i][1] >= READ_MIN_STRENGTH]
+
+    def rank(i):
+        """As in "Ranking": Strength orders the papers that fit, and Fit the others behind them."""
+        fit, strength = grades[i][:2]
+        return (True, strength, fit) if fit >= READ_MIN_FIT else (False, fit, strength)
+
+    best = sorted(best, key=rank, reverse=True)[:SHORTLIST_SIZE]
     top = best[:SHORTLIST_ABSTRACTS]
     random.Random(len(papers)).shuffle(best)
     lines = [
         f"{len(grades)} of {len(papers)} papers are graded. The {len(best)} best fits follow in random order, "
         f"with the abstracts of the first {len(top)} by grade.\n"
     ]
+    least = f"a Fit of {READ_MIN_FIT:.0f} and a Strength of {READ_MIN_STRENGTH:.0f}"
+    if good:
+        lines.append(f"{len(good)} have at least {least}, so choose the full reads from these alone: {', '.join(sorted(good))}.\n")
+    else:
+        lines.append(f"None has {least}, so read one paper in full at most, by \"Choosing\".\n")
     if ungraded:
         lines.append(f"Without a grade, so name them in gaps: {', '.join(ungraded)}.\n")
     if own:

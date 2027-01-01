@@ -215,6 +215,26 @@ def test_a_packed_folder_is_not_used_as_an_empty_one(tmp_path, skill, folder, ca
         ap.read_memory(own)
 
 
+def test_join_names_the_folder_that_is_no_memory_and_the_file_to_join(tmp_path, folder, capsys):
+    part = tmp_path / "part"
+    part.mkdir()
+    assert memory.main(["join", str(folder), str(part)]) == 2
+    message = capsys.readouterr().err
+    assert str(part) in message and "feedback.jsonl" not in message
+    (part / "feedback.jsonl").write_text("")
+    assert memory.main(["join", str(folder), str(part)]) == 2
+    assert str(part / "feedback.jsonl") in capsys.readouterr().err
+    assert memory.main(["join", str(folder), str(part / "feedback.jsonl")]) == 0
+    capsys.readouterr()
+
+    for command in (["join", str(part), str(folder)], ["pack", str(part)]):
+        assert memory.main(command) == 2
+        message = capsys.readouterr().err
+        assert str(part) in message and "To add" not in message, "The first folder is the one to keep."
+    assert memory.main(["join", str(folder), str(tmp_path / "missing.skill")]) == 2
+    assert "missing.skill does not exist" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("damage", ["cut off", "one bit"])
 def test_a_damaged_history_stops_the_opening_and_stays(tmp_path, home, skill, folder, capsys, damage):  # noqa: F811
     memory.pack(folder, tmp_path / "aparture.skill")

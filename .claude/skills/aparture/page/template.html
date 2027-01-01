@@ -640,7 +640,7 @@ const grade = (x) => Number(x).toFixed(1);
 // What a grade means, in the words of rules/grading.md, and why this paper got it.
 const SCALE = {
   fit: ['little or no connection to your profile', 'a weak connection to your profile', 'a moderate connection to your profile', 'a strong overlap with your interests', 'the core of your work'],
-  strength: ['poorly executed or flawed', 'incremental, with limited novelty', 'competent work with standard approaches', 'a significant advance', 'likely a landmark in its field'],
+  strength: ['poorly executed or flawed', 'a small variation, or thin support', 'sound work that carries known ideas to one more case', 'a new idea, explanation or result', 'likely a landmark in its field'],
 };
 const meaning = (of, x) => SCALE[of][x >= 9 ? 4 : x >= 7 ? 3 : x >= 5 ? 2 : x >= 3 ? 1 : 0];
 const whyOf = new Map((D.all ?? []).map((a) => [a[0], { fit: a[4], strength: a[5] }]));
@@ -789,7 +789,7 @@ const words = () => {
 const message = (lines = words()) => `My reactions to the aparture briefing of ${D.date}${D.run ? `, run ${D.run}` : ''}:\n${lines.join('\n')}`;
 let keep = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 // The reader can change S while a message is on its way, so sent and lines are what went.
-// S.done holds the lines that went, so that the button counts the new ones.
+// S.done holds the lines that went, so that the button says when there is something new.
 const markSent = (sent, lines) => {
   for (const p of order) {
     const active = ['star', 'skip'].find((act) => act in (sent[p.id] ?? {}));
@@ -835,8 +835,10 @@ const paint = (isEdit = true) => {
   const lines = words(), n = lines.filter((line) => !S.done?.includes(line)).length;
   for (const b of document.querySelectorAll('.go')) {
     b.disabled = !lines.length;
-    const t = n ? `${way.act} ${n}` : lines.length ? way.done : way.act;
-    if ($('.todo', b)) $('.todo', b).textContent = t; else b.textContent = n ? `${t} ${n === 1 ? 'reaction' : 'reactions'}` : lines.length ? t : 'No reactions yet';
+    // Each copy and message holds all of the lines, so the button counts them all. The app saves the new ones.
+    const count = way.act === 'Save' ? n : lines.length;
+    const t = n ? `${way.act} ${count}` : lines.length ? way.done : way.act;
+    if ($('.todo', b)) $('.todo', b).textContent = t; else b.textContent = n ? `${t} ${count === 1 ? 'reaction' : 'reactions'}` : lines.length ? t : 'No reactions yet';
   }
   for (const id of ['#send', '#copy']) $(id).disabled = !lines.length;
   $('#ap-text').value = message(lines);

@@ -47,11 +47,11 @@ function PaperChoice({ run, view, onRead, disabled }) {
           : 'Mark the papers to read in full. The others can still appear in the briefing with a line from their abstract.'}
       </p>
       <ol style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-        {papers.map(({ id, title, fit, strength, reason, isChosen }) => (
+        {papers.map(({ id, title, fit, strength, reason, strengthReason, isChosen }) => (
           <li key={id} style={{ marginBottom: 'var(--aparture-space-3)' }}>
             <Checkbox
               label={title}
-              description={`${id} · Fit ${fit.toFixed(1)}, strength ${strength.toFixed(1)}. ${reason}`}
+              description={`${id} · Fit ${fit.toFixed(1)}, strength ${strength.toFixed(1)}. ${[reason, strengthReason].filter(Boolean).join(' ')}`}
               checked={isChosen}
               onChange={(e) => setMarks({ ...marks, [id]: e.target.checked })}
               disabled={disabled}

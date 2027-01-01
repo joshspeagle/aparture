@@ -6,6 +6,10 @@ The web app gives its models "Reading" and "Notes" word for word. Commands and f
 
 Get the text with `python3 scripts/aparture.py text --run RUN ID ID ID`. It saves arXiv's HTML version as `RUN/text/ID.txt`, with a list of figures in `RUN/text/ID.json`. When a paper has no HTML version it saves the PDF. Read it with your own PDF tool, and save its text as `RUN/text/ID.txt` if the script could not. The script waits 15 seconds between papers, as arXiv's site asks, so fetch every paper with one command before helpers start to read.
 
+When a result stands in a figure alone, open the image. Its address is `https://arxiv.org/html/` with the figure's `src` from `RUN/text/ID.json`, and with `ID/` before the `src` when that does not begin with the paper's number. The `src` is the first panel of a figure, and the page `https://arxiv.org/html/ID` has the others. Look at a picture, and read a drawing in SVG as text too. In the notes, name the figure and call a value that you read off it approximate. If you cannot open it, say there that the result stands in that figure alone.
+
+Open the figures that you need and no others, 15 seconds apart. Helpers read at the same time and cannot keep that pause between them. So a helper names the figure and the values that it needs in its answer, and the agent that started the helpers opens the image and adds the values to the notes.
+
 When another agent writes the briefing, end the notes with a section `### For the writer`. It holds what helps the writer alone, such as the values for a drawing, a doubt, the everyday case that shows the problem best, or a piece of the reader's own work that the paper changes. Most papers have none of the last. The page and the memory leave this section out, and `check` accepts no number from it, so a number that the briefing uses stands above it.
 
 Without internet access for scripts, open `https://arxiv.org/html/ID` in the browser and read the page to the end of the conclusions.

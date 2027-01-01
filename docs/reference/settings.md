@@ -11,7 +11,7 @@ The Settings page with the settings of the example briefing.
 ## Settings for every run
 
 - **Categories:** Every new paper of these is graded ([how to choose them](/use/profile#categories)).
-- **Papers to read in full, at most:** 12 by default. This number changes the price of a run more than any other setting. A run reads fewer when fewer papers have a Fit of 5 or higher.
+- **Papers to read in full, at most:** 12 by default. This number changes the price of a run more than any other setting. A run reads fewer when fewer papers have a Fit of 6 or higher and a Strength of 7 or higher.
 - **Models:** One menu for each step that uses a model ([Models for each step](/reference/models)).
 - **Memory folder:** The place of the folder, for the app and the skill on this computer ([where to keep it](/use/memory#where)).
 - **Your names as an author:** Add the names that you publish under to `config.json`, each as arXiv shows it, such as `"authorNames": ["Ada B. Author", "A. B. Author"]`. Your own new papers then get one line on the page, and leave the full reads to papers by others. An initial does not stand for a first name, so list both forms.

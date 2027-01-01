@@ -38,7 +38,7 @@ const gradeRows = (prompt) =>
     paperIndex: index,
     reason: `Paper ${n}`,
     fit: n / 10,
-    strength: 5,
+    strength: 7,
   }));
 const isGrading = (prompt) => prompt.includes('Papers to grade:');
 function usualAnswer(prompt) {
@@ -142,11 +142,11 @@ describe('aparture choose', () => {
     expect(papersIn(ranking)).toHaveLength(60);
     expect(ranking).toContain('At most 4 papers');
     // The 60 best are papers 31 to 90, and the model likes the lowest number best.
-    // Papers under a Fit of 5 are never read in full.
+    // Papers under a Fit of 6 are never read in full.
     const choice = readJson('run/choice.json');
     expect(choice.order).toHaveLength(60);
     expect(choice.order[0]).toBe(idOf(31));
-    expect(choice.read).toEqual([50, 51, 52, 53].map(idOf));
+    expect(choice.read).toEqual([60, 61, 62, 63].map(idOf));
     expect(choice.gaps).toEqual([]);
     expect(stderr).toContain('Paper 31 on stellar streams');
     expect(readJson('run/papers/01.json')).toMatchObject({

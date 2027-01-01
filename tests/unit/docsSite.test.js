@@ -7,8 +7,8 @@ import path from 'node:path';
 import { REDIRECTS, redirectPage } from '../../docs/.vitepress/redirects.mjs';
 import { drawFigures } from '../../docs/.vitepress/theme/figures/index.js';
 import { readExample } from '../../docs/.vitepress/theme/figures/example.js';
-import { RANKED_FROM, READ_FROM } from '../../docs/.vitepress/theme/figures/steps.js';
-import { READ_MIN_FIT, SHORTLIST_MIN_FIT } from '../../lib/daily/choose.js';
+import { RANKED_FROM, READ_FROM, STRONG_FROM } from '../../docs/.vitepress/theme/figures/steps.js';
+import { READ_MIN_FIT, READ_MIN_STRENGTH, SHORTLIST_MIN_FIT } from '../../lib/daily/choose.js';
 
 const docsRoot = path.resolve(__dirname, '../../docs');
 const pageFile = (page) => path.resolve(docsRoot, `${page}.md`);
@@ -54,7 +54,11 @@ function headingAnchors(markdown) {
 
 describe('the figures', () => {
   it('draw the thresholds that the run uses', () => {
-    expect([RANKED_FROM, READ_FROM]).toEqual([SHORTLIST_MIN_FIT, READ_MIN_FIT]);
+    expect([RANKED_FROM, READ_FROM, STRONG_FROM]).toEqual([
+      SHORTLIST_MIN_FIT,
+      READ_MIN_FIT,
+      READ_MIN_STRENGTH,
+    ]);
   });
 
   it('are described with the numbers of the example', () => {

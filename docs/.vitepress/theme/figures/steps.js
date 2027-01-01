@@ -4,7 +4,8 @@ import { circle, line, lines, rect, svg, text } from './kit.js';
 
 // lib/daily/choose.js
 export const RANKED_FROM = 3;
-export const READ_FROM = 5;
+export const READ_FROM = 6;
+export const STRONG_FROM = 7;
 
 export function stepsFigure({ papers }, isWide) {
   const ranked = papers.filter((paper) => paper.fit >= RANKED_FROM).length;
@@ -26,7 +27,7 @@ export function stepsFigure({ papers }, isWide) {
       'Rank',
       ranked,
       `Those with a Fit of ${RANKED_FROM} or higher, in order`,
-      `Only a Fit of ${READ_FROM} or higher can be read`,
+      `A full read needs a Fit of ${READ_FROM} and a Strength of ${STRONG_FROM}`,
     ],
     [
       'Read',

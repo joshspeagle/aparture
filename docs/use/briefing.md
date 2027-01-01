@@ -53,11 +53,11 @@ A figure of the paper appears when the paper's license allows a copy. Otherwise 
 Each paper has two grades from 0 to 10, and Aparture does not average them. Open the grades under a paper's title to see what each number means and why the paper got it.
 
 - **Fit** says how well the paper matches your profile. Only your core work reaches 9 or 10.
-- **Strength** says how significant and well executed the work appears from its abstract. It does not depend on your profile. Most competent work gets 4 to 6.
+- **Strength** says how much the paper adds to what is known, and how well that is supported, as far as its abstract shows. It does not depend on your profile. A 7 needs a new idea, explanation, or result. Sound work that carries known ideas to one more case gets 4 to 6.
 
-<Fig name="grades" alt="Forty-eight papers by Fit and Strength. Most have a Fit below 3. A dashed line at a Fit of 3 marks where the ranking starts, and one at 5 where a full read is possible. The five papers that were read have the highest Fit, from 7.4 to 9.4.">
+<Fig name="grades" alt="Forty-eight papers by Fit and Strength. Most have a Fit below 3. A dashed line at a Fit of 3 marks where the ranking starts, and lines at a Fit of 6 and a Strength of 7 enclose the papers that can be read in full. The five papers that were read have the highest Fit, from 7.4 to 9.4.">
 
-The 48 invented papers of the example. The five red ones were read in full, because this example is set to read at most five. Fit decides which papers are ranked and read, and Strength orders papers of similar Fit.
+The 48 invented papers of the example. The five red ones were read in full, because this example is set to read at most five. A full read needs both grades, and among those papers the stronger one comes first.
 
 </Fig>
 
@@ -80,7 +80,7 @@ On a page from the skill, the other papers have **Read it in full**. It asks the
 
 Press a button again to take the reaction back. To remove a note, clear its text. A star replaces a skip of the same paper and removes its reason, and a skip replaces a star.
 
-Under **Your reactions**, near the end of the page, are the list of what you pressed and a field for a comment on the whole briefing. **In the app,** click <span class="ui-action">Save</span>. **With the skill,** click <span class="ui-action">Copy for the chat</span> and paste the text into the chat. On a page that Claude published, <span class="ui-action">Send to Claude</span> can do both steps. The bar and the contents have the same button, with the number of new reactions. Until you save or send them, reactions stay in the browser where you pressed them. You can also say your reactions in your own words. When you are done, say "close this out". The skill saves what is left, proposes changes to your profile and rules for you to accept, and checks that the memory folder holds everything.
+Under **Your reactions**, near the end of the page, are the list of what you pressed and a field for a comment on the whole briefing. **In the app,** click <span class="ui-action">Save</span>. **With the skill,** click <span class="ui-action">Copy for the chat</span> and paste the text into the chat. On a page that Claude published, <span class="ui-action">Send to Claude</span> can do both steps. The bar and the contents have the same button. It shows how many reactions it copies or sends, which includes earlier ones. In the app, it shows how many new ones it saves. Until you save or send them, reactions stay in the browser where you pressed them. You can also say your reactions in your own words. When you are done, say "close this out". The skill saves what is left, proposes changes to your profile and rules for you to accept, and checks that the memory folder holds everything.
 
 You can take back a star, or a skip with its reason, after you save it. A saved note, comment, or "Already knew it" stays in the memory folder.
 
