@@ -67,6 +67,6 @@ Aparture builds the page, and saves the grades, the notes, and the briefing in t
 - **Coverage:** When arXiv's interface for lists fails, the skill can read arXiv's pages in a browser, and the app uses arXiv's search interface.
 - **Spending:** The skill has no spending limit, because the product bills the work under your plan.
 - **Checks:** The skill's script writes the material for the fact check and for the reading without sources, and builds no page before both are done and every remark is settled. Helpers (separate copies of the model) that have not seen the work do these checks, and they can also open the whole text of a paper. Where the product has no helpers, the model does both itself. The app has two rounds of corrections, and the page names what remains.
-- **Figures:** Both show figures from the papers. The skill can also draw new ones for the page, as in the example.
+- **Figures:** Both show figures from the papers. The skill can also draw new ones for the page, as in the example, and it can open a paper's figure when a result stands in the figure alone.
 - **Repeats:** The skill can read a finished day once more, as a run with a name of its own.
 - **Afterward:** You can ask it to read one more paper and add its entry to the page.
