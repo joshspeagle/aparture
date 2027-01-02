@@ -11,7 +11,7 @@
   "author": "",
   "license": "MIT",
   "devDependencies": {
-    "@fontsource-variable/source-serif-4": "^6.0.0",
+    "@fontsource-variable/source-serif-4": "^6.0.2",
     "vitepress": "^1.6.4"
   }
 }
